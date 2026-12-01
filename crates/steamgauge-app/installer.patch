@@ -1,9 +1,9 @@
 --- installer.nsi
 +++ installer.nsi
-@@ -165,9 +165,38 @@
+@@ -219,9 +219,38 @@
  !define MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
  !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
-
+ 
 +; SteamGauge: an upgrade installs over the older copy where it is, as Tauri's own updater does
 +; with /UPDATE, and past the welcome page it asks nothing: not whether to uninstall first, whose
 +; default runs the old uninstaller and its offer to delete the library of downloaded reviews and
@@ -37,54 +37,53 @@
  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 +!define MUI_PAGE_CUSTOMFUNCTION_SHOW WelcomeShow
  !insertmacro MUI_PAGE_WELCOME
-
+ 
  ; 2. License Page (if defined)
-@@ -241,6 +270,8 @@
-     !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseMaintenanceOption)"
-   ; Upgrading
-   ${ElseIf} $R0 = 1
-+    ; SteamGauge: see DetectUpgrade.
-+    Abort
-     StrCpy $R1 "$(olderOrUnknownVersionInstalled)"
-     StrCpy $R2 "$(uninstallBeforeInstalling)"
-     StrCpy $R3 "$(dontUninstall)"
-@@ -386,13 +417,13 @@
- FunctionEnd
-
+@@ -239,15 +268,20 @@
+ ; 4. Custom page to ask user if he wants to reinstall/uninstall
+ ;    only if a previous installation was detected
+ !include "pages\reinstall.nsh"
+-Page custom PageReinstall PageLeaveReinstall
++; SteamGauge: see DetectUpgrade.
++Function SteamGaugePageReinstall
++  ${IfThen} $Upgrading = 1 ${|} Abort ${|}
++  Call PageReinstall
++FunctionEnd
++Page custom SteamGaugePageReinstall PageLeaveReinstall
+ 
  ; 5. Choose install directory page
 -!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 +!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassiveOrUpgrading
  !insertmacro MUI_PAGE_DIRECTORY
-
+ 
  ; 6. Start menu shortcut page
- Var AppStartMenuFolder
  !if "${STARTMENUFOLDER}" != ""
 -  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 +  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassiveOrUpgrading
    !define MUI_STARTMENUPAGE_DEFAULTFOLDER "${STARTMENUFOLDER}"
  !else
    !define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
-@@ -649,7 +680,7 @@
+@@ -404,7 +438,7 @@
      !insertmacro NSIS_HOOK_PREINSTALL
    !endif
-
+ 
 -  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 +  ; SteamGauge: NSIS_HOOK_PREINSTALL closes the window alone, leaving the assistants' copies running.
-
+ 
    ; Copy main executable
    File "${MAINBINARYSRCPATH}"
-@@ -828,11 +859,12 @@
-
+@@ -562,11 +596,12 @@
+ 
    ; Delete the app directory and its content from disk
    ; Copy main executable
 -  Delete "$INSTDIR\${MAINBINARYNAME}.exe"
 +  ; SteamGauge: the program and the DLLs among the resources may still be held by what was just ended.
 +  !insertmacro SteamGaugeRemoveFile "$INSTDIR\${MAINBINARYNAME}.exe"
-
+ 
    ; Delete resources
    {{#each resources}}
 -    Delete "$INSTDIR\\{{this.[1]}}"
 +    !insertmacro SteamGaugeRemoveFile "$INSTDIR\\{{this.[1]}}"
    {{/each}}
-
+ 
    ; Delete external binaries
