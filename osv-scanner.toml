@@ -10,16 +10,6 @@
 # osv-scanner scan source --no-resolve --config osv-scanner.toml -L Cargo.lock -L requirements.txt:training/requirements.lock
 
 [[IgnoredVulns]]
-id = "RUSTSEC-2024-0429"
-ignoreUntil = 2027-03-27
-reason = "glib 0.18.5: VariantStrIter's Iterator and DoubleEndedIterator impls are unsound. glib is compiled only for Linux, pulled in by Tauri 2's GTK3 stack (gtk 0.18 under tauri, wry, tao and muda); it is absent from the Windows and macOS graphs. The fix is glib 0.20, and gtk 0.19 is the first GTK3 binding on it, but the newest tauri 2.12.0, wry 0.57.0, tao 0.37.1 and muda 0.20.0 all still require gtk ^0.18. Unreachable: VariantStrIter is only constructed by Variant::array_iter_str, and no crate in Cargo.lock other than glib itself names either (grep of every locked crate's source for VariantStrIter, array_iter_str and str_iter), nor does this workspace use glib at all."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0370"
-ignoreUntil = 2027-03-27
-reason = "proc-macro-error 1.0.4 is unmaintained; no vulnerability is reported. It is a proc-macro dependency of glib-macros 0.18.5 and gtk3-macros 0.18.2, so it runs only inside the compiler on a Linux build and none of its code is in the binary. glib-macros 0.20 and later drop it, which arrives with glib 0.20 when Tauri leaves gtk 0.18 (see RUSTSEC-2024-0429)."
-
-[[IgnoredVulns]]
 id = "RUSTSEC-2024-0436"
 ignoreUntil = 2027-03-27
 reason = "paste 1.0.15 is unmaintained; no vulnerability is reported. It is a proc-macro dependency of tokenizers 0.23.2, the newest stable release, so it runs only inside the compiler and none of its code is in the binary. tokenizers 1.0 drops it and is only at 1.0.0-rc.2."
