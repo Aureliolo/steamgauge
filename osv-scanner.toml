@@ -17,7 +17,7 @@ reason = "paste 1.0.15 is unmaintained; no vulnerability is reported. It is a pr
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-01-18
-reason = "chrono 0.4 is unmaintained; no vulnerability is reported and no release fixes it. No steamgauge crate depends on it directly. arrow-array and parquet 60.1.0 and rmcp 3.11.0, each the newest release, require it with no feature to turn it off, so it leaves the graph only when they move to jiff or time."
+reason = "chrono 0.4 is unmaintained; no vulnerability is reported and no release fixes it. No steamgauge crate depends on it directly. arrow-array and parquet 60.2.0, the newest release, require it with no feature to turn it off, so it leaves the graph only when they move to jiff or time."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
