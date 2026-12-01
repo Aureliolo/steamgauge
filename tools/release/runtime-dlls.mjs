@@ -41,6 +41,7 @@ const WINDOWS = new Set([
   'gdi32.dll',
   'imm32.dll',
   'kernel32.dll',
+  'msimg32.dll',
   'ntdll.dll',
   'ole32.dll',
   'oleaut32.dll',
