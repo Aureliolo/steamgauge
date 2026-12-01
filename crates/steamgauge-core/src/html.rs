@@ -198,9 +198,9 @@ fn overview(out: &mut String, report: &Report) {
     corpora(out, report);
     let _ = writeln!(
         out,
-        "<p class=\"note\">Mention rates for {} reviews of {} games. The game that raises each \
-         subject most is named beside it, and its cell outlined, where one clears every other \
-         by more than rounding. Read down a column for one game and across a row to compare \
+        "<p class=\"note\">A mention rate is the share of a game's reviews that raise a \
+         subject, here over {} reviews of {} games. The game that raises each subject most is \
+         named beside it, where one clears every other by more than rounding. Read down a column for one game and across a row to compare \
          them all. The table scrolls sideways. Deeper shading is a higher rate, and the rates \
          are not comparable to any other set of reviews.</p>",
         thousands(total),
@@ -254,7 +254,8 @@ fn corpora(out: &mut String, report: &Report) {
     }
     out.push_str("</tbody>\n</table>\n</div>\n");
     out.push_str(
-        "<p class=\"note\">Agreement with a labeller, over the claims the reader answered. \
+        "<p class=\"note\">Agreement is how often the reader named what a labeller named, over \
+         the claims the reader answered. \
          Quote the pooled figure at the end of this section. A game the reader trained on \
          shows none.</p>\n",
     );
@@ -3721,7 +3722,7 @@ mod tests {
             // thousand mention it.
             app.reading.subjects[1].mention_reviews = mentions;
         }
-        // Bugs is loud on both games and loudest on one of them, so it keeps its outline.
+        // Bugs is loud on both games and loudest on one of them, so it keeps its mark.
         report.apps[1].reading.subjects[0].mention_reviews = 300;
 
         let matrix = |report: &Report| {

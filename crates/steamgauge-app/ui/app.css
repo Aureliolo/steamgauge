@@ -736,8 +736,8 @@ input[type="checkbox"]:checked::before {
 /* A setting that is on or off is a switch, not a box in a form. */
 input[type="checkbox"].switch {
   place-content: center start;
-  width: 36px;
-  height: 20px;
+  width: 40px;
+  height: 24px;
   padding: 2px;
   background: var(--line-strong);
   border: 0;
@@ -745,8 +745,8 @@ input[type="checkbox"].switch {
 }
 
 input[type="checkbox"].switch::before {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   background: #fff;
   border-radius: 50%;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
@@ -1534,8 +1534,8 @@ label.choice {
 .chip button {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   color: var(--ink-3);
   background: none;
@@ -2241,7 +2241,7 @@ table.games .tick {
 .game-meta .pill,
 .game-meta .tag {
   height: 20px;
-  font-size: 11px;
+  font-size: var(--t-xs);
 }
 
 td.figure {
@@ -2761,7 +2761,7 @@ figure.timeline .update-line.chosen {
   min-width: 12px;
   height: 18px;
   padding: 0 5px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -3028,7 +3028,7 @@ figure.timeline .update-line.chosen {
 }
 
 .who-marks .pill {
-  font-size: 11px;
+  font-size: var(--t-xs);
 }
 
 .counts td.num {
@@ -3060,7 +3060,7 @@ figure.timeline .update-line.chosen {
   width: 16px;
   height: 16px;
   margin-left: var(--s2);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 800;
   vertical-align: 1px;
   color: var(--warn);
@@ -3268,7 +3268,7 @@ figure.timeline .update-line.chosen {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
   color: var(--ink-3);
   background: var(--sunken);
@@ -4224,7 +4224,7 @@ table.games.cards tbody td:nth-child(2) {
 
 table.games.cards tbody td[data-label]::before {
   display: block;
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 600;
   color: var(--ink-3);
   text-transform: uppercase;

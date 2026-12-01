@@ -113,12 +113,12 @@ h1 {
 
 h2 {
   margin: 0 0 0.75rem;
-  font-size: clamp(1.3rem, 1.1rem + 1vw, 1.8rem);
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 1.8rem);
 }
 
 h3 {
   margin: 2.5rem 0 0.5rem;
-  font-size: 1.1rem;
+  font-size: 1.3rem;
 }
 
 /* Narrowed away by the filter. Distinct from the hidden attribute, which on these same rows
@@ -377,13 +377,6 @@ td.heat {
   background: color-mix(in srgb, var(--accent) calc(var(--heat) * 45%), transparent);
 }
 
-/* Marked by weight and an outline rather than by colour alone, which a shaded cell has
-   already spent. */
-td.loudest {
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
 section.game {
   padding: 2.5rem 0 3rem;
   border-bottom: 1px solid var(--line);
@@ -448,9 +441,9 @@ dl.induced summary {
   cursor: pointer;
 }
 
+/* A callout runs as wide as the tables beside it, and its text keeps the 52rem measure. */
 .headline {
-  max-width: 52rem;
-  padding: 1rem 1.25rem;
+  padding: 1rem max(1.25rem, 100% - 50.75rem) 1rem 1.25rem;
   margin: 0 0 0.5rem;
   font-size: 1.05rem;
   background: var(--card);
@@ -530,8 +523,7 @@ dl.induced summary {
 }
 
 .warn {
-  max-width: 52rem;
-  padding: 0.85rem 1.1rem;
+  padding: 0.85rem max(1.1rem, 100% - 50.9rem) 0.85rem 1.1rem;
   font-size: 0.92rem;
   background: var(--warn-bg);
   border: 1px solid var(--warn-line);
@@ -1085,7 +1077,7 @@ ol.reviews {
    as the bar opened up rather than as a second thing. */
 h4.side {
   margin: 1rem 0 0.5rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-weight: 600;
 }
 
@@ -1313,7 +1305,7 @@ table.who tr.too-few td {
 
 h4:not(.side) {
   margin: 1.5rem 0 0.4rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
 }
 
 ul.differ {
@@ -1405,6 +1397,12 @@ footer.page li {
 
   .source {
     margin-left: 0;
+  }
+
+  /* Out of the corner, where it would sit over the title. */
+  .theme {
+    position: static;
+    margin-top: 0.75rem;
   }
 }
 
