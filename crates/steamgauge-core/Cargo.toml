@@ -33,12 +33,12 @@ name = "prepare-cost"
 test = true
 
 [dependencies]
-arrow = "=60.1.0"
+arrow = "=60.2.0"
 csv = "=1.4.0"
 jieba-rs = "=0.11.0"
 ndarray = "=0.17.2"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-31", "ndarray", "std", "tracing"] }
-parquet = "=60.1.0"
+parquet = "=60.2.0"
 percent-encoding = "=2.3.2"
 reqwest = { version = "=0.13.5", default-features = false, features = ["gzip", "http2", "json", "rustls-no-provider"] }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
