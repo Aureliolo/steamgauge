@@ -502,6 +502,57 @@ fn ingest_induced_keeps_a_subject_three_reviews_support() {
 }
 
 #[test]
+fn ingest_induced_says_where_a_handout_is_missing_and_where_it_cannot_be_read() {
+    let dir = Dir::new();
+    let from = dir.path().join("returned.json");
+    std::fs::write(&from, b"{}").unwrap();
+    let missing = dir.path().join("no-handout.json");
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-induced",
+            "5",
+            "--from",
+            text(&from),
+            "--handout",
+            text(&missing),
+        ],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(
+        done.err
+            .contains(&format!("no handout at {}", missing.display())),
+        "{}",
+        done.err
+    );
+    assert!(done.err.contains("steamgauge distinct 5"), "{}", done.err);
+
+    // A folder where the handout should be exists and cannot be read, which is not the same
+    // as there being none.
+    let folder = dir.path().join("a-folder");
+    std::fs::create_dir(&folder).unwrap();
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-induced",
+            "5",
+            "--from",
+            text(&from),
+            "--handout",
+            text(&folder),
+        ],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(
+        done.err
+            .contains(&format!("{} cannot be read", folder.display())),
+        "{}",
+        done.err
+    );
+    assert!(!done.err.contains("no handout at"), "{}", done.err);
+}
+
+#[test]
 fn compare_labels_counts_where_two_readings_differ() {
     let dir = Dir::new();
     let (_, reference) = labelled(dir.path());

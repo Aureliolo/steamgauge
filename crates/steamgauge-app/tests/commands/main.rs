@@ -109,6 +109,7 @@ const TESTED: &[&str] = &[
     "crawl",
     "declined",
     "disconnect",
+    "distinct",
     "export-data",
     "export-pool",
     "export-review-facts",
@@ -133,16 +134,10 @@ const TESTED: &[&str] = &[
 ];
 
 /// The commands no test starts, each with why.
-const UNTESTED: &[(&str, &str)] = &[
-    (
-        "embed",
-        "its encoder is a pinned download checked by hash, and the core tests `embed_corpus` on a tiny graph",
-    ),
-    (
-        "distinct",
-        "it reads the vectors only `embed` writes, and the core tests `diverse::handout`",
-    ),
-];
+const UNTESTED: &[(&str, &str)] = &[(
+    "embed",
+    "its encoder is a pinned download checked by hash, and the core tests `embed_corpus` on a tiny graph",
+)];
 
 /// The first literal of the argument slice of every `ran(`, `ran_with(` and `started(` call in
 /// `source`, which has no whitespace.
@@ -177,7 +172,7 @@ fn every_command_has_a_test_or_a_reason() {
         .join()
         .unwrap();
     let untested: Vec<&str> = UNTESTED.iter().map(|(name, _)| *name).collect();
-    assert_eq!(untested, ["embed", "distinct"]);
+    assert_eq!(untested, ["embed"]);
     assert!(
         UNTESTED.iter().all(|(_, why)| !why.is_empty()),
         "an untested command needs its reason"

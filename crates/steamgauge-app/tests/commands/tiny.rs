@@ -92,13 +92,18 @@ pub(crate) fn captured(folder: &Path) -> PathBuf {
 
 /// A tiny reader for the sheet's subjects, under `<folder>/reader`.
 pub(crate) fn reader(folder: &Path) -> PathBuf {
+    reader_with(folder, &json!({}))
+}
+
+/// `reader`, with `settings` laid over its record.
+pub(crate) fn reader_with(folder: &Path, settings: &Value) -> PathBuf {
     let reader = folder.join("reader");
     std::fs::create_dir_all(&reader).unwrap();
     let subjects: Vec<&str> = steamgauge_core::taxonomy::SHEET
         .iter()
         .map(|subject| subject.id)
         .collect();
-    steamgauge_stand_ins::tiny_model::reader(&reader, &subjects, &json!({}));
+    steamgauge_stand_ins::tiny_model::reader(&reader, &subjects, settings);
     reader
 }
 

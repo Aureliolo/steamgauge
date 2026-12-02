@@ -1024,6 +1024,43 @@ fn asked() -> Command {
     asked.unwrap_or_else(|| std::process::exit(command().print_help().map_or(1, |()| 0)))
 }
 
+/// A crawl resumes what it finds on disk unless it is told to start over.
+const fn crawl_options(
+    out: PathBuf,
+    concurrency: usize,
+    shard_target: u64,
+    restart: bool,
+) -> CrawlOptions {
+    CrawlOptions {
+        out_dir: out,
+        concurrency,
+        shard_target,
+        resume: !restart,
+    }
+}
+
+/// What a read is asked to do, from the flags it was given.
+fn read_options(
+    out: PathBuf,
+    top_helpful: usize,
+    batch_size: usize,
+    language: Option<String>,
+    depth: Reading,
+    card_share: f64,
+    afresh: bool,
+) -> steamgauge_core::read::ReadOptions {
+    steamgauge_core::read::ReadOptions {
+        out_dir: out,
+        top_helpful,
+        batch_size,
+        language,
+        depth: depth.into(),
+        card_share,
+        afresh,
+        ..steamgauge_core::read::ReadOptions::default()
+    }
+}
+
 pub(crate) async fn run() -> Result<()> {
     let command = asked();
     command.library().map_or(Ok(()), bring_library)?;
@@ -1039,12 +1076,7 @@ pub(crate) async fn run() -> Result<()> {
             shard_target,
             restart,
         } => {
-            let options = CrawlOptions {
-                out_dir: out,
-                concurrency,
-                shard_target,
-                resume: !restart,
-            };
+            let options = crawl_options(out, concurrency, shard_target, restart);
             run_crawl(app_id, &options, Duration::from_millis(pace_ms)).await
         }
         Command::Sweep {
@@ -1070,16 +1102,15 @@ pub(crate) async fn run() -> Result<()> {
             afresh,
         } => {
             let model_dir = ready_to_read(reader.as_deref(), model, &app_ids, &out).await?;
-            let options = steamgauge_core::read::ReadOptions {
-                out_dir: out,
+            let options = read_options(
+                out,
                 top_helpful,
                 batch_size,
                 language,
-                depth: depth.into(),
+                depth,
                 card_share,
                 afresh,
-                ..steamgauge_core::read::ReadOptions::default()
-            };
+            );
             run_read(&app_ids, &model_dir, &options)
         }
         Command::Recount {
@@ -1496,7 +1527,7 @@ fn run_export_data(app_id: u32, out: &Path, to: &Path) -> Result<()> {
         to,
         &std::sync::atomic::AtomicBool::new(false),
         |walked, of| {
-            if told.elapsed() >= Duration::from_secs(2) {
+            if is_time_to_tell(told.elapsed()) {
                 eprintln!(
                     "  points    {} of {} reviews walked",
                     thousands(walked),
@@ -1508,11 +1539,8 @@ fn run_export_data(app_id: u32, out: &Path, to: &Path) -> Result<()> {
     )?;
     println!("data        {}", exported.folder.display());
     println!("  points     {}", thousands(exported.points));
-    if exported.left_out > 0 {
-        println!(
-            "  left out   {} points of reviews edited since they were read",
-            thousands(exported.left_out)
-        );
+    if let Some(line) = left_out_line(exported.left_out) {
+        println!("{line}");
     }
     println!(
         "\nsubjects, months, points and updates, each as .csv and .json, and a README.txt saying\n\
@@ -1521,20 +1549,36 @@ fn run_export_data(app_id: u32, out: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The line about points an export left out, said only where there were some.
+fn left_out_line(left_out: u64) -> Option<String> {
+    (left_out > 0).then(|| {
+        format!(
+            "  left out   {} points of reviews edited since they were read",
+            thousands(left_out)
+        )
+    })
+}
+
+/// Each client as its id, its name and where it stands, the first two padded to the longest of
+/// their column and two spaces over.
+fn client_lines(rows: &[(&str, &str, String)]) -> Vec<String> {
+    let widest =
+        |field: fn(&(&str, &str, String)) -> usize| rows.iter().map(field).max().unwrap_or(0) + 2;
+    let (ids, names) = (
+        widest(|(id, ..)| id.chars().count()),
+        widest(|(_, name, _)| name.chars().count()),
+    );
+    rows.iter()
+        .map(|(id, name, state)| format!("{id:<ids$}{name:<names$}{state}"))
+        .collect()
+}
+
 fn run_clients() -> Result<()> {
     use crate::clients::{self, Folders, Launch, State};
 
     let folders = Folders::of_this_user()?;
     let launch = Launch::this_copy()?;
-    let width = |field: fn(&clients::Client) -> &str| {
-        clients::CLIENTS
-            .iter()
-            .map(|client| field(client).chars().count())
-            .max()
-            .unwrap_or(0)
-            + 2
-    };
-    let (ids, names) = (width(|client| client.id), width(|client| client.name));
+    let mut rows = Vec::new();
     for client in clients::CLIENTS {
         let state = match clients::state(client, &folders, &launch) {
             State::Absent => "not on this computer".to_owned(),
@@ -1543,7 +1587,10 @@ fn run_clients() -> Result<()> {
             State::Elsewhere { command } => format!("starts {command}"),
             State::Unreadable { reason } => format!("configuration does not parse: {reason}"),
         };
-        println!("{:<ids$}{:<names$}{state}", client.id, client.name);
+        rows.push((client.id, client.name, state));
+    }
+    for line in client_lines(&rows) {
+        println!("{line}");
     }
     println!(
         "\nAny other MCP client takes this command in its own settings:\n  {}",
@@ -1581,6 +1628,27 @@ fn run_disconnect(id: &str) -> Result<()> {
     Ok(())
 }
 
+/// How long a command works before it says how far it has got.
+const TELLS_EVERY: Duration = Duration::from_secs(2);
+
+/// Whether it is time to say how far a long step has got, `since` the last time it said.
+fn is_time_to_tell(since: Duration) -> bool {
+    since >= TELLS_EVERY
+}
+
+/// The line for a download that has got as far as `done` of `total` bytes, or none while it is
+/// not yet time to say. The last chunk is always said, so a finished download ends on its size.
+fn download_line(since_told: Duration, done: u64, total: Option<u64>) -> Option<String> {
+    (is_time_to_tell(since_told) || total == Some(done)).then(|| match total {
+        Some(total) => format!(
+            "  download  {} of {} bytes",
+            thousands(done),
+            thousands(total)
+        ),
+        None => format!("  download  {} bytes", thousands(done)),
+    })
+}
+
 /// Asks for the newest release itself rather than reading what the window last heard, so a copy
 /// whose window has never opened is updated too.
 async fn run_update() -> Result<()> {
@@ -1609,15 +1677,8 @@ async fn run_update() -> Result<()> {
     let mut told = Instant::now();
     let mut tell = |step: Step| match step {
         Step::Downloading { done, total } => {
-            if told.elapsed() >= Duration::from_secs(2) || total == Some(done) {
-                match total {
-                    Some(total) => eprintln!(
-                        "  download  {} of {} bytes",
-                        thousands(done),
-                        thousands(total)
-                    ),
-                    None => eprintln!("  download  {} bytes", thousands(done)),
-                }
+            if let Some(line) = download_line(told.elapsed(), done, total) {
+                eprintln!("{line}");
                 told = Instant::now();
             }
         }
@@ -1817,35 +1878,50 @@ fn run_export_review_facts(from: &Path, captures: &Path, to: &Path) -> Result<()
 
 fn run_export_training(from: &Path, to: &Path) -> Result<()> {
     let report = steamgauge_core::claimset::export_training(from, to)?;
-    println!(
+    Ok(say_training_export(&mut std::io::stdout(), &report, to)?)
+}
+
+/// What the training export wrote, then each kind of row it held back, said only where there
+/// were some.
+fn say_training_export(
+    out: &mut impl std::io::Write,
+    report: &steamgauge_core::claimset::ExportReport,
+    to: &Path,
+) -> std::io::Result<()> {
+    writeln!(
+        out,
         "{} labelled claims -> {}",
         thousands(report.written as u64),
         to.display()
-    );
+    )?;
     if report.no_claim > 0 {
-        println!(
+        writeln!(
+            out,
             "{} rows held back for carrying no claim: an option nobody ticked, or a piece \
              with no word in it",
             thousands(report.no_claim as u64)
-        );
+        )?;
     }
     if report.twice > 0 {
-        println!(
+        writeln!(
+            out,
             "{} claims two draws both handed out, folded into one row: the random draw's \
              answer, with the other kept beside it as a second reading",
             thousands(report.twice as u64)
-        );
+        )?;
     }
     if report.recut > 0 {
-        println!(
+        writeln!(
+            out,
             "{} rows held back for naming bytes this build cuts no claim at: what they were \
              written about is not something the reader will ever be handed",
             thousands(report.recut as u64)
-        );
+        )?;
     }
-    print_other_words(&mut std::io::stdout(), report.other_words)?;
+    print_other_words(out, report.other_words)?;
     if report.measured_on > 0 {
-        println!(
+        writeln!(
+            out,
             "{} teaching rows held back for sitting on {}, which the model is measured on \
              and never trains on",
             thousands(report.measured_on as u64),
@@ -1855,7 +1931,7 @@ fn run_export_training(from: &Path, to: &Path) -> Result<()> {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join(", ")
-        );
+        )?;
     }
     Ok(())
 }
@@ -1977,7 +2053,6 @@ fn run_export_pool(
         );
         total.reviews += report.reviews;
         total.claims += report.claims;
-        total.labelled += report.labelled;
     }
     std::io::Write::flush(&mut file)?;
     println!(
@@ -2082,10 +2157,19 @@ fn reader_size(asked: Option<&str>) -> Result<&'static steamgauge_core::reader::
     }
     let card = steamgauge_core::card::largest();
     let size = fits(card, steamgauge_core::model::REACHES_A_CARD);
-    let why = match card {
-        _ if !steamgauge_core::model::REACHES_A_CARD => {
-            "this build reads on the processor".to_owned()
-        }
+    let why = reader_reason(card, steamgauge_core::model::REACHES_A_CARD);
+    eprintln!(
+        "reader       {} ({why}; --reader chooses another)",
+        size.name
+    );
+    Ok(size)
+}
+
+/// What the choice of a reader size rests on: the processor where this build reaches no card,
+/// else the card there is.
+fn reader_reason(card: Option<steamgauge_core::card::Card>, reaches_a_card: bool) -> String {
+    match card {
+        _ if !reaches_a_card => "this build reads on the processor".to_owned(),
         Some(card) => format!(
             "a {} GB card{}",
             thousands(card.bytes / 1_000_000_000),
@@ -2096,12 +2180,7 @@ fn reader_size(asked: Option<&str>) -> Result<&'static steamgauge_core::reader::
             }
         ),
         None => "no card reported".to_owned(),
-    };
-    eprintln!(
-        "reader       {} ({why}; --reader chooses another)",
-        size.name
-    );
-    Ok(size)
+    }
 }
 
 /// Fetches the published reader where none is here.
@@ -2128,18 +2207,26 @@ async fn fetch_reader(size: &steamgauge_core::reader::Size, model_dir: &Path) ->
     // One line every ten megabytes rather than one per chunk, which would be thousands.
     let mut shown = (String::new(), 0_u64);
     steamgauge_core::reader::ensure(size, model_dir, |progress| {
-        let step = progress.downloaded / 10_000_000;
-        if (progress.file, step) == (shown.0.as_str(), shown.1) {
-            return;
+        if worth_saying(&mut shown, progress.file, progress.downloaded) {
+            eprintln!(
+                "{}",
+                reader_progress_line(progress.file, progress.downloaded, progress.total)
+            );
         }
-        shown = (progress.file.to_owned(), step);
-        eprintln!(
-            "{}",
-            reader_progress_line(progress.file, progress.downloaded, progress.total)
-        );
     })
     .await?;
     Ok(())
+}
+
+/// Whether a download that has reached `downloaded` bytes of `file` is worth a line: the first
+/// of each file, then one per ten megabytes. `shown` holds the file and step last said.
+fn worth_saying(shown: &mut (String, u64), file: &str, downloaded: u64) -> bool {
+    let step = downloaded / 10_000_000;
+    if (file, step) == (shown.0.as_str(), shown.1) {
+        return false;
+    }
+    *shown = (file.to_owned(), step);
+    true
 }
 
 /// One line of a reader download: the file, and its megabytes so far out of all of them where
@@ -2196,24 +2283,79 @@ fn run_read(
 /// What the model was asked, and what the read answered without it: a claim written before
 /// in the corpus, or one the last reading answered for a review unchanged since.
 fn print_asked(report: &steamgauge_core::read::ReadReport) {
-    if report.forward_passes > 0 && report.claims > 0 {
+    if let Some(line) = asked_line(report.forward_passes, report.kept, report.claims) {
+        println!("{line}");
+    }
+    if let Some(line) = kept_line(report.kept) {
+        println!("{line}");
+    }
+}
+
+/// How many claims the model was asked, and what share of the corpus it was spared.
+fn asked_line(forward_passes: u64, kept: u64, claims: u64) -> Option<String> {
+    (forward_passes > 0 && claims > 0).then(|| {
         #[expect(
             clippy::cast_precision_loss,
             reason = "a corpus is millions of claims, not 2^53 of them"
         )]
-        let repeated = 1.0 - (report.forward_passes + report.kept) as f64 / report.claims as f64;
-        println!(
+        let repeated = 1.0 - (forward_passes + kept) as f64 / claims as f64;
+        format!(
             "asked        {} of them ({} of the corpus was written before)",
-            thousands(report.forward_passes),
+            thousands(forward_passes),
             percent(repeated)
-        );
-    }
-    if report.kept > 0 {
-        println!(
+        )
+    })
+}
+
+/// How many answers the last reading supplied, said only where it supplied some.
+fn kept_line(kept: u64) -> Option<String> {
+    (kept > 0).then(|| {
+        format!(
             "kept         {} answers from the last reading, their reviews unchanged",
-            thousands(report.kept)
-        );
+            thousands(kept)
+        )
+    })
+}
+
+/// The claim count a read has just passed an announcement at, one per 25,000 distinct claims,
+/// when that is past the last `announced`.
+fn announcement(claims_read: u64, announced: u64) -> Option<u64> {
+    let step = claims_read / 25_000;
+    (step > announced).then_some(step)
+}
+
+/// The time a read took, with its rate in claims asked a second where there is one.
+fn took_line(took: Duration, forward_passes: u64) -> String {
+    match forward_passes.checked_div(took.as_secs()) {
+        Some(rate) if rate > 0 => format!(
+            "took         {} ({} claims a second)",
+            elapsed(took),
+            thousands(rate)
+        ),
+        _ => format!("took         {}", elapsed(took)),
     }
+}
+
+/// The subjects a reading found mentioned at all, the most mentioned first.
+fn mentioned(
+    subjects: &[steamgauge_core::read::SubjectCount],
+) -> Vec<&steamgauge_core::read::SubjectCount> {
+    let mut ranked: Vec<_> = subjects
+        .iter()
+        .filter(|subject| subject.mention_reviews > 0)
+        .collect();
+    ranked.sort_by_key(|subject| std::cmp::Reverse(subject.mention_reviews));
+    ranked
+}
+
+/// The reviews the splitter found no claim in, said only where there were some.
+fn claimless_line(claimless: u64) -> Option<String> {
+    (claimless > 0).then(|| {
+        format!(
+            "no claim     {} reviews the splitter found no point in at all",
+            thousands(claimless)
+        )
+    })
 }
 
 fn read_one(
@@ -2228,10 +2370,10 @@ fn read_one(
     // hours, and a log with nothing in it is indistinguishable from a hang.
     let mut announced = 0;
     let report = steamgauge_core::read::read_corpus(model, app_id, options, |progress| {
-        if progress.claims_read / 25_000 <= announced {
+        let Some(step) = announcement(progress.claims_read, announced) else {
             return;
-        }
-        announced = progress.claims_read / 25_000;
+        };
+        announced = step;
         eprintln!(
             "  {} distinct claims read, {} reviews counted",
             thousands(progress.claims_read),
@@ -2262,11 +2404,8 @@ fn read_one(
             thousands(report.silent_reviews)
         );
     }
-    if report.claimless_reviews > 0 {
-        println!(
-            "no claim     {} reviews the splitter found no point in at all",
-            thousands(report.claimless_reviews)
-        );
+    if let Some(line) = claimless_line(report.claimless_reviews) {
+        println!("{line}");
     }
     if let Some(ratio) = report.declined_against_usual()
         && report.declined_unusually()
@@ -2279,28 +2418,14 @@ fn read_one(
     }
     // Beside the time, because a reading is the one thing here that takes hours and the only
     // way to tell a slow machine from a slow build is a rate.
-    let seconds = report.elapsed.as_secs();
-    match report.forward_passes.checked_div(seconds) {
-        Some(rate) if rate > 0 => println!(
-            "took         {} ({} claims a second)",
-            elapsed(report.elapsed),
-            thousands(rate)
-        ),
-        _ => println!("took         {}", elapsed(report.elapsed)),
-    }
+    println!("{}", took_line(report.elapsed, report.forward_passes));
     println!("written to   {}\n", path.display());
 
-    let mut ranked: Vec<&steamgauge_core::read::SubjectCount> = report
-        .subjects
-        .iter()
-        .filter(|subject| subject.mention_reviews > 0)
-        .collect();
-    ranked.sort_by_key(|subject| std::cmp::Reverse(subject.mention_reviews));
     println!(
         "{:<26} {:>9} {:>8} {:>8} {:>9} {:>8}",
         "subject", "reviews", "rate", "praise", "complaint", "mixed"
     );
-    for subject in ranked {
+    for subject in mentioned(&report.subjects) {
         println!(
             "{:<26} {:>9} {:>8} {:>8} {:>9} {:>8}",
             subject.label,
@@ -2378,6 +2503,31 @@ fn labelled_with(reference: &Path, set: Option<&str>) -> Result<Vec<u32>> {
         .collect())
 }
 
+/// What a revisit asks about: the claims that use these words or sit under these subjects, in
+/// these games or in every game where none is named.
+fn revisit_question(
+    words: &[String],
+    subjects: &[String],
+    app_ids: &[u32],
+) -> steamgauge_core::claimset::Question {
+    steamgauge_core::claimset::Question {
+        words: words.to_vec(),
+        subjects: subjects.to_vec(),
+        apps: app_ids.to_vec(),
+        ..steamgauge_core::claimset::Question::default()
+    }
+}
+
+/// The sets a draw cleared because it no longer asks about them, said only where there were some.
+fn cleared_line(cleared: usize) -> Option<String> {
+    (cleared > 0).then(|| {
+        format!(
+            "cleared    {} sets this draw no longer asks about",
+            thousands(cleared as u64)
+        )
+    })
+}
+
 /// Draws the claims a revision puts back in question, one set per game.
 fn run_revisit(
     words: &[String],
@@ -2386,12 +2536,7 @@ fn run_revisit(
     reference: &Path,
     batch_size: usize,
 ) -> Result<()> {
-    let question = steamgauge_core::claimset::Question {
-        words: words.to_vec(),
-        subjects: subjects.to_vec(),
-        apps: app_ids.to_vec(),
-        ..steamgauge_core::claimset::Question::default()
-    };
+    let question = revisit_question(words, subjects, app_ids);
     let drawn = steamgauge_core::claimset::draw_revisits(reference, &[question], batch_size)?;
     if drawn.sets.is_empty() {
         anyhow::bail!("no labelled claim uses any of those words; nothing to revisit");
@@ -2421,11 +2566,8 @@ fn run_revisit(
         thousands(claims as u64),
         thousands(games.len() as u64)
     );
-    if drawn.cleared > 0 {
-        println!(
-            "cleared    {} sets this draw no longer asks about",
-            thousands(drawn.cleared as u64)
-        );
+    if let Some(line) = cleared_line(drawn.cleared) {
+        println!("{line}");
     }
     println!(
         "\nHand these to a labeller with the current sheet, exactly as a fresh set. Ingest\n\
@@ -2588,7 +2730,7 @@ fn run_gold(
     }
     let page = steamgauge_core::gold::render(&questions, &found, person);
 
-    say_what_was_drawn(&found, reading)?;
+    say_what_was_drawn(&mut std::io::stdout(), &found, reading)?;
 
     deliver(page, delivery)
 }
@@ -2596,34 +2738,40 @@ fn run_gold(
 /// What a draw turned out to be, in the order a person reads it: what they are being asked,
 /// then what was held back from them and why.
 fn say_what_was_drawn(
+    out: &mut impl std::io::Write,
     found: &steamgauge_core::gold::GoldDraw,
     reading: &str,
 ) -> std::io::Result<()> {
     let languages = &found.languages;
     let boundaries = &found.boundaries;
-    println!("games      {} held out", thousands(found.games as u64));
+    writeln!(out, "games      {} held out", thousands(found.games as u64))?;
     if !languages.is_empty() {
-        println!(
+        writeln!(
+            out,
             "languages  {} only, so every figure from this is about {} rather than the corpus",
             languages.join(" and "),
             languages.join(" and ")
-        );
+        )?;
     }
-    println!(
+    writeln!(
+        out,
         "blind      {} claims, no answer shown",
         thousands(found.blind as u64)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "settled    {} of them are claims both labellers already answered the same way, drawn \
          in their own proportion and scored apart afterwards",
         thousands(found.settled as u64)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "split      {} claims the `{reading}` reading answered differently, asked first",
         thousands(found.split as u64)
-    );
+    )?;
     if !boundaries.is_empty() {
-        println!(
+        writeln!(
+            out,
             "aimed at   {}, leaving {} disagreements on other boundaries unasked",
             boundaries
                 .iter()
@@ -2631,31 +2779,35 @@ fn say_what_was_drawn(
                 .collect::<Vec<_>>()
                 .join(", "),
             thousands(found.elsewhere as u64)
-        );
+        )?;
     }
-    println!(
+    writeln!(
+        out,
         "contested  {} of those had neither labeller hedging, which is where an hour buys most",
         thousands(found.contested_sure as u64)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "agreed     {} claims both labellers already answered the same way",
         thousands(found.agreed as u64)
-    );
+    )?;
     if found.declined > 0 {
-        println!(
+        writeln!(
+            out,
             "held back  {} template options the reviewer left blank, which no adjudicator can \
              answer and which the current splitter would never have cut",
             thousands(found.declined as u64)
-        );
+        )?;
     }
-    print_recut(&mut std::io::stdout(), found.recut)?;
-    print_other_words(&mut std::io::stdout(), found.other_words)?;
+    print_recut(out, found.recut)?;
+    print_other_words(out, found.other_words)?;
     if found.mistagged > 0 {
-        println!(
+        writeln!(
+            out,
             "mistagged  {} claims are written in a script their Steam language tag does not \
              use, which the language filter reads and a person cannot",
             thousands(found.mistagged as u64)
-        );
+        )?;
     }
     Ok(())
 }
@@ -4436,6 +4588,463 @@ mod tests {
         assert_eq!(part_of(0, 5), "0%");
     }
 
+    /// A flag's value must name the library's own value for it: every variant is tried, so none
+    /// can be answered by a default.
+    #[test]
+    fn each_flag_value_names_its_own_library_value() {
+        use steamgauge_core::{Encoder, model::Precision, read::Depth, taxonomy::Unit};
+
+        use super::{Grain, Reading};
+
+        assert_eq!(Precision::from(super::Precision::Fp16), Precision::Float16);
+        assert_eq!(Precision::from(super::Precision::Fp32), Precision::Float32);
+        assert_eq!(Encoder::from(Model::E5Small), Encoder::E5Small);
+        assert_eq!(Encoder::from(Model::E5Base), Encoder::E5Base);
+        assert_eq!(Encoder::from(Model::ArcticM2), Encoder::ArcticMediumV2);
+        assert_eq!(Encoder::from(Model::GteBase), Encoder::GteBase);
+        assert_eq!(Unit::from(Grain::Claim), Unit::Claim);
+        assert_eq!(Unit::from(Grain::Review), Unit::Review);
+        assert_eq!(Depth::from(Reading::Deep), Depth::Deep);
+        assert_eq!(Depth::from(Reading::Shallow), Depth::Shallow);
+    }
+
+    #[test]
+    fn a_command_names_the_library_it_works_in_or_none() {
+        let library = |args: &[&str]| {
+            Cli::parse_from(args)
+                .command
+                .unwrap()
+                .library()
+                .map(std::path::Path::to_path_buf)
+        };
+        assert_eq!(
+            library(&["steamgauge", "crawl", "5", "--out", "somewhere"]),
+            Some("somewhere".into())
+        );
+        assert_eq!(library(&["steamgauge", "update"]), None);
+    }
+
+    #[test]
+    fn a_crawl_resumes_unless_it_is_told_to_restart() {
+        let options = |restart| super::crawl_options("out".into(), 3, 40, restart);
+        assert!(options(false).resume);
+        assert!(!options(true).resume);
+        assert_eq!(options(false).out_dir, std::path::Path::new("out"));
+        assert_eq!(options(false).concurrency, 3);
+        assert_eq!(options(false).shard_target, 40);
+    }
+
+    #[test]
+    fn every_flag_of_a_read_reaches_its_options() {
+        use steamgauge_core::read::Depth;
+
+        use super::Reading;
+
+        let options = super::read_options(
+            "lib".into(),
+            7,
+            64,
+            Some("french".into()),
+            Reading::Shallow,
+            0.5,
+            true,
+        );
+        assert_eq!(options.out_dir, std::path::Path::new("lib"));
+        assert_eq!(options.top_helpful, 7);
+        assert_eq!(options.batch_size, 64);
+        assert_eq!(options.language.as_deref(), Some("french"));
+        assert_eq!(options.depth, Depth::Shallow);
+        assert!((options.card_share - 0.5).abs() < f64::EPSILON);
+        assert!(options.afresh);
+
+        let plain = super::read_options("lib".into(), 7, 64, None, Reading::Deep, 1.0, false);
+        assert_eq!(plain.language, None);
+        assert_eq!(plain.depth, Depth::Deep);
+        assert!(!plain.afresh);
+    }
+
+    #[test]
+    fn a_long_step_speaks_every_two_seconds() {
+        use std::time::Duration;
+
+        use super::is_time_to_tell;
+
+        assert!(!is_time_to_tell(Duration::ZERO));
+        assert!(!is_time_to_tell(Duration::from_millis(1_999)));
+        assert!(is_time_to_tell(Duration::from_secs(2)));
+        assert!(is_time_to_tell(Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn a_download_is_said_when_it_is_time_or_it_is_done() {
+        use std::time::Duration;
+
+        use super::download_line;
+
+        let soon = Duration::ZERO;
+        let late = Duration::from_secs(3);
+        assert_eq!(download_line(soon, 5, Some(10)), None);
+        assert_eq!(download_line(soon, 5, None), None);
+        assert_eq!(
+            download_line(late, 5, Some(10)).as_deref(),
+            Some("  download  5 of 10 bytes")
+        );
+        assert_eq!(
+            download_line(soon, 10, Some(10)).as_deref(),
+            Some("  download  10 of 10 bytes")
+        );
+        assert_eq!(
+            download_line(late, 1_234, None).as_deref(),
+            Some("  download  1,234 bytes")
+        );
+    }
+
+    #[test]
+    fn points_left_out_of_an_export_are_said_only_when_there_are_some() {
+        use super::left_out_line;
+
+        assert_eq!(left_out_line(0), None);
+        assert_eq!(
+            left_out_line(1).as_deref(),
+            Some("  left out   1 points of reviews edited since they were read")
+        );
+        assert_eq!(
+            left_out_line(1_234).as_deref(),
+            Some("  left out   1,234 points of reviews edited since they were read")
+        );
+    }
+
+    #[test]
+    fn the_clients_are_set_in_columns_two_spaces_wider_than_their_longest() {
+        let lines = super::client_lines(&[
+            ("a", "Alpha", "one".to_owned()),
+            ("claude", "B", "two".to_owned()),
+        ]);
+        assert_eq!(
+            lines,
+            [
+                format!("a{}Alpha  one", " ".repeat(7)),
+                format!("claude  B{}two", " ".repeat(6))
+            ]
+        );
+    }
+
+    #[test]
+    fn the_reader_is_explained_by_the_processor_or_by_the_card() {
+        use steamgauge_core::card::Card;
+
+        use super::reader_reason;
+
+        let processor = "this build reads on the processor";
+        let own = Card {
+            bytes: 8_000_000_000,
+            shared: false,
+        };
+        let shared = Card {
+            bytes: 24_000_000_000,
+            shared: true,
+        };
+        assert_eq!(reader_reason(None, false), processor);
+        assert_eq!(reader_reason(Some(own), false), processor);
+        assert_eq!(reader_reason(Some(own), true), "a 8 GB card");
+        assert_eq!(
+            reader_reason(Some(shared), true),
+            "a 24 GB card, shared with the processor"
+        );
+        assert_eq!(reader_reason(None, true), "no card reported");
+    }
+
+    /// A download line comes at the first chunk of each file and then once per ten megabytes.
+    #[test]
+    fn a_download_is_said_once_per_ten_megabytes_of_each_file() {
+        use super::worth_saying;
+
+        let mut shown = (String::new(), 0);
+        assert!(worth_saying(&mut shown, "model.onnx", 0));
+        assert!(!worth_saying(&mut shown, "model.onnx", 9_999_999));
+        assert!(worth_saying(&mut shown, "model.onnx", 10_000_000));
+        assert!(!worth_saying(&mut shown, "model.onnx", 19_999_999));
+        assert!(worth_saying(&mut shown, "model.onnx", 25_000_000));
+        assert!(!worth_saying(&mut shown, "model.onnx", 29_999_999));
+        assert!(worth_saying(&mut shown, "tokenizer.json", 29_999_999));
+        assert!(!worth_saying(&mut shown, "tokenizer.json", 29_999_999));
+    }
+
+    #[test]
+    fn what_the_model_was_asked_is_said_only_when_it_was_asked_something() {
+        use super::{asked_line, kept_line};
+
+        assert_eq!(asked_line(0, 0, 10), None);
+        assert_eq!(asked_line(5, 0, 0), None);
+        assert_eq!(
+            asked_line(4, 0, 5).as_deref(),
+            Some("asked        4 of them (20% of the corpus was written before)")
+        );
+        // The answers kept from the last reading were not written before either.
+        assert_eq!(
+            asked_line(3, 1, 5).as_deref(),
+            Some("asked        3 of them (20% of the corpus was written before)")
+        );
+        assert_eq!(kept_line(0), None);
+        assert_eq!(
+            kept_line(1_200).as_deref(),
+            Some("kept         1,200 answers from the last reading, their reviews unchanged")
+        );
+    }
+
+    #[test]
+    fn a_read_announces_each_twenty_five_thousand_claims_once() {
+        use super::announcement;
+
+        assert_eq!(announcement(24_999, 0), None);
+        assert_eq!(announcement(25_000, 0), Some(1));
+        assert_eq!(announcement(30_000, 1), None);
+        assert_eq!(announcement(50_000, 1), Some(2));
+        assert_eq!(announcement(10, 5), None);
+    }
+
+    #[test]
+    fn a_read_gives_its_rate_only_when_it_has_one() {
+        use std::time::Duration;
+
+        use super::took_line;
+
+        let seconds = Duration::from_secs;
+        assert_eq!(
+            took_line(seconds(10), 100),
+            "took         10.0s (10 claims a second)"
+        );
+        assert_eq!(took_line(seconds(10), 5), "took         10.0s");
+        assert_eq!(took_line(seconds(0), 5), "took         0.0s");
+        assert_eq!(took_line(seconds(10), 0), "took         10.0s");
+    }
+
+    #[test]
+    fn the_subjects_listed_are_the_mentioned_ones_most_mentioned_first() {
+        use steamgauge_core::read::SubjectCount;
+
+        let subject = |id: &str, mention_reviews| SubjectCount {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            mention_reviews,
+            primary_reviews: 0,
+            claims: 0,
+            praised: 0,
+            criticised: 0,
+            mixed: 0,
+            top_mention_reviews: 0,
+            positive_mentions: 0,
+        };
+        let subjects = [subject("a", 0), subject("b", 3), subject("c", 5)];
+        let listed: Vec<&str> = super::mentioned(&subjects)
+            .iter()
+            .map(|subject| subject.id.as_str())
+            .collect();
+        assert_eq!(listed, ["c", "b"]);
+    }
+
+    #[test]
+    fn reviews_with_no_claim_are_said_only_when_there_are_some() {
+        use super::claimless_line;
+
+        assert_eq!(claimless_line(0), None);
+        assert_eq!(
+            claimless_line(1_500).as_deref(),
+            Some("no claim     1,500 reviews the splitter found no point in at all")
+        );
+    }
+
+    #[test]
+    fn the_training_export_says_each_kind_of_held_back_row_only_when_there_is_one() {
+        use steamgauge_core::claimset::ExportReport;
+
+        let said = |report: &ExportReport| {
+            let mut out = Vec::new();
+            super::say_training_export(&mut out, report, std::path::Path::new("t.jsonl")).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        assert_eq!(
+            said(&ExportReport::default()),
+            "0 labelled claims -> t.jsonl\n"
+        );
+
+        let everything = said(&ExportReport {
+            written: 1_234,
+            no_claim: 2,
+            measured_on: 6,
+            measured_on_games: [7, 8].into(),
+            recut: 4,
+            other_words: 5,
+            twice: 3,
+        });
+        let lines: Vec<&str> = everything.lines().collect();
+        assert_eq!(lines.len(), 6, "{everything}");
+        for (line, start) in lines.iter().zip([
+            "1,234 labelled claims -> t.jsonl",
+            "2 rows held back for carrying no claim",
+            "3 claims two draws both handed out",
+            "4 rows held back for naming bytes this build cuts no claim at",
+            "5 rows held back because the kept review does not hold their words",
+            "6 teaching rows held back for sitting on 7, 8,",
+        ]) {
+            assert!(line.starts_with(start), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_draw_says_the_languages_it_was_limited_to_only_when_it_was() {
+        use steamgauge_core::gold::GoldDraw;
+
+        let said = |found: &GoldDraw| {
+            let mut out = Vec::new();
+            super::say_what_was_drawn(&mut out, found, "second").unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let plain = said(&GoldDraw::default());
+        assert!(
+            plain.starts_with("games      0 held out\nblind      0 claims"),
+            "{plain}"
+        );
+        assert!(!plain.contains("languages"), "{plain}");
+
+        let limited = said(&GoldDraw {
+            languages: vec!["english".to_owned(), "french".to_owned()],
+            ..GoldDraw::default()
+        });
+        assert!(
+            limited.contains(
+                "languages  english and french only, so every figure from this is about \
+                 english and french rather than the corpus\n"
+            ),
+            "{limited}"
+        );
+
+        assert!(!plain.contains("aimed at"), "{plain}");
+        let aimed = said(&GoldDraw {
+            boundaries: vec![("a".to_owned(), "b".to_owned())],
+            elsewhere: 1_500,
+            ..GoldDraw::default()
+        });
+        assert!(
+            aimed.contains(
+                "aimed at   a/b, leaving 1,500 disagreements on other boundaries unasked\n"
+            ),
+            "{aimed}"
+        );
+    }
+
+    #[test]
+    fn a_revisit_asks_about_the_words_subjects_and_games_it_was_given() {
+        let question =
+            super::revisit_question(&["door".to_owned()], &["bugs".to_owned()], &[5, 27]);
+        assert_eq!(question.words, ["door"]);
+        assert_eq!(question.subjects, ["bugs"]);
+        assert_eq!(question.apps, [5, 27]);
+    }
+
+    #[test]
+    fn cleared_sets_are_said_only_when_there_are_some() {
+        assert_eq!(super::cleared_line(0), None);
+        assert_eq!(
+            super::cleared_line(2_000).as_deref(),
+            Some("cleared    2,000 sets this draw no longer asks about")
+        );
+    }
+
+    #[test]
+    fn answers_land_in_a_file_named_for_the_kind_and_the_person() {
+        use std::path::Path;
+
+        assert_eq!(
+            super::answers_file(false, "ada"),
+            Path::new("gold-answers-ada.json")
+        );
+        assert_eq!(
+            super::answers_file(true, "ada"),
+            Path::new("gold-acceptable-ada.json")
+        );
+    }
+
+    #[test]
+    fn a_person_is_named_as_a_handle_is_written() {
+        use super::a_person;
+
+        assert_eq!(a_person("ada-1"), Ok("ada-1".to_owned()));
+        let refused = a_person("Ada Lovelace").unwrap_err();
+        assert!(
+            refused.contains("cannot name a person's answers"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_share_of_the_card_is_above_nothing_and_at_most_all_of_it() {
+        use super::card_share;
+
+        assert_eq!(card_share("0.5"), Ok(0.5));
+        assert_eq!(card_share("1"), Ok(1.0));
+        for refused in ["0", "-1", "1.5"] {
+            let why = card_share(refused).unwrap_err();
+            assert!(why.contains("is not a share of the card's time"), "{why}");
+        }
+        assert!(card_share("half").unwrap_err().contains("is not a number"));
+    }
+
+    #[test]
+    fn a_boundary_is_two_different_subjects_of_the_sheet() {
+        use super::a_boundary;
+
+        assert_eq!(
+            a_boundary("bugs/graphics"),
+            Ok(("bugs".to_owned(), "graphics".to_owned()))
+        );
+        assert!(
+            a_boundary("bugs")
+                .unwrap_err()
+                .contains("separated by a slash")
+        );
+        assert!(
+            a_boundary("bugs/nosuch")
+                .unwrap_err()
+                .contains("nosuch is not a subject on the sheet")
+        );
+        assert!(
+            a_boundary("bugs/bugs")
+                .unwrap_err()
+                .contains("bugs is not a boundary with itself")
+        );
+    }
+
+    #[test]
+    fn the_command_list_is_set_in_columns_with_each_command_in_its_own_group() {
+        let mut command = command();
+        let help = command.render_help().to_string();
+        let (everyday, measuring) = help
+            .split_once(&format!("{MEASURING_HEADING}:"))
+            .expect("the measuring commands have their heading");
+        for name in MEASURING {
+            assert!(!everyday.contains(&format!("\n  {name} ")), "{name}");
+        }
+        for name in ["crawl", "read", "report", "connect", "help"] {
+            assert!(!measuring.contains(&format!("\n  {name} ")), "{name}");
+        }
+        // The longest name is followed by two spaces and then its description.
+        let longest = command
+            .get_subcommands()
+            .map(clap::Command::get_name)
+            .chain(["help"])
+            .max_by_key(|name| name.len())
+            .unwrap();
+        let after = help
+            .split_once(&format!("\n  {longest}  "))
+            .unwrap_or_else(|| panic!("{longest} is not followed by two spaces\n{help}"))
+            .1;
+        assert!(
+            !after.starts_with(' '),
+            "{longest} is followed by more than two spaces"
+        );
+    }
+
     /// An empty origin would send every request nowhere, so it names no stand-in.
     #[test]
     fn an_empty_stand_in_names_nothing() {
@@ -4653,7 +5262,21 @@ mod tests {
 
         let fetched = super::fetch_reader(size, &file.join("reader")).await;
 
-        assert!(fetched.is_err());
+        let said = fetched.unwrap_err().to_string();
+        assert!(!said.contains("none has been published yet"), "{said}");
+    }
+
+    /// A size whose release is not pinned is never fetched, and the failure says why.
+    #[tokio::test]
+    async fn a_reader_with_no_pinned_release_is_not_fetched() {
+        let dir = steamgauge_stand_ins::tempdir::Dir::new();
+        let mut size = *steamgauge_core::reader::Size::named("small").unwrap();
+        size.published.revision = "";
+
+        let fetched = super::fetch_reader(&size, &dir.path().join("reader")).await;
+
+        let said = fetched.unwrap_err().to_string();
+        assert!(said.contains("none has been published yet"), "{said}");
     }
 
     /// A line is said only when something was cut away.
