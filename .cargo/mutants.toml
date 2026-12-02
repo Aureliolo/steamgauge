@@ -94,6 +94,19 @@ exclude_re = [
   # tested and stays mutated.
   'src[/\\]ui[/\\]cockpit\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(Releases::fetch|reader_run)( ->| with|$)',
   'src[/\\]ui[/\\]work\.rs:\d+:\d+: replace answering_reader -> ',
+  # What the store answers to a search by name, which only the network can say; the window's
+  # command hands its words to the client and its answer back unchanged.
+  'src[/\\]ui[/\\]mod\.rs:\d+:\d+: replace find_games -> ',
+  # Whether this machine reads on a card, from the card the platform reports. `on_the_processor`
+  # decides from that answer, is tested in the core and stays mutated.
+  'src[/\\]ui[/\\]mod\.rs:\d+:\d+: (replace meaning_on_card -> |delete ! in meaning_on_card$)',
+  # The reference sets live under the working directory's `reference/claims`, which no test runs
+  # beside, so a test can only ever see a game without one. What is decided from whether a game
+  # has labels (`measured`) is tested and stays mutated.
+  'src[/\\]ui[/\\]mod\.rs:\d+:\d+: replace measurement -> \(bool, Option<steamgauge_core::ClaimAgreement>\) with \(false, None\)$',
+  # The search models are kept in a slot each, and letting one go is the slot's own work, tested
+  # on `Kept`. No test can load the encoder or the reranker to see one let go.
+  'src[/\\]ui[/\\]mod\.rs:\d+:\d+: replace Models::let_go(_if_idle|_of_search)? with \(\)$',
   # A Windows path begins with a drive prefix and no other path does, so the arm that names the
   # drive by its letter is never entered by the run, which tests Linux's paths.
   'src[/\\]ui[/\\]storage\.rs:\d+:\d+: delete match arm Some\(std::path::Component::Prefix\(prefix\)\) in drive_name$',

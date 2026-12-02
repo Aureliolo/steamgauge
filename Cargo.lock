@@ -5448,6 +5448,7 @@ name = "steamgauge-app"
 version = "0.4.1"
 dependencies = [
  "anyhow",
+ "arrow",
  "base64 0.23.1",
  "bytes",
  "clap",
@@ -5461,6 +5462,7 @@ dependencies = [
  "interprocess",
  "jsonc-parser",
  "notify-rust",
+ "parquet",
  "rfd",
  "rmcp",
  "schemars 1.2.3",
