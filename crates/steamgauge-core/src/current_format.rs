@@ -52,7 +52,7 @@ pub fn bring_library(library: &Path) -> Result<Brought> {
         {
             continue;
         }
-        // Held until the game is brought, so a removal waits for the whole of it.
+        // Held until the game is brought, so a removal is refused until the whole of it is done.
         let _writing = match crate::lock_file::writing_in(&game) {
             Ok(held) => held,
             Err(refused) => {
@@ -204,7 +204,8 @@ pub(crate) fn replace_keeping_time(partial: &Path, file: &Path) -> std::io::Resu
 }
 
 fn remove_reading(snapshot: &Path, why: &str, brought: &mut Brought) -> Result<()> {
-    // The readings first: they make a game read, so a failure part way leaves it whole.
+    // The readings file first: if it cannot be removed, `reading.json` stays and the reading is
+    // left whole.
     for file in ["readings.parquet", "reading.json"] {
         match std::fs::remove_file(snapshot.join(file)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {

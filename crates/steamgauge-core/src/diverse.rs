@@ -1,5 +1,4 @@
-//! Samples a corpus so that each review says something the others do not, rather than resembling
-//! the corpus.
+//! Samples a corpus for reviews that each say something the others do not.
 //!
 //! Farthest-point traversal over a bounded pool of candidates drawn by hash, so the same corpus and
 //! seed give the same draw. The exact traversal is quadratic in the corpus, which is too slow for a
@@ -20,7 +19,7 @@ pub struct Distinct {
     pub novelty: f32,
 }
 
-/// Returns them in the order chosen, which is decreasing novelty.
+/// Returns the picks in the order chosen. Novelty never rises after the first pick, which has none.
 ///
 /// # Errors
 ///
@@ -28,7 +27,7 @@ pub struct Distinct {
 pub fn draw(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<Vec<Distinct>> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
 
-    // By hash of the text hash, so the same corpus gives the same pool.
+    // Ranked by a hash of the seed and the text hash, so the same corpus and seed give the same pool.
     let mut pool: Smallest<[u8; 32], (String, Vec<f32>)> = Smallest::new(POOL);
     crate::embed::for_each_vector(&snapshot, |hash, vector| {
         pool.offer(
@@ -144,7 +143,7 @@ mod tests {
 
     #[test]
     fn the_second_pick_is_the_farthest_point_from_the_first() {
-        // Whatever comes first, the opposite one is second.
+        // The first is `a`, so the opposite one is second.
         let candidates = vec![
             ("a".to_owned(), unit(1.0, 0.0)),
             ("b".to_owned(), unit(1.0, 0.1)),

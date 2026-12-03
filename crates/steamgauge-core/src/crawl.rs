@@ -622,7 +622,7 @@ const SWEEP_SLACK: i64 = 24 * 60 * 60;
 ///
 /// Fails if the capture is missing, the network does, or the files cannot be written.
 /// [`crate::Error::Refused`] while another job holds the capture's lock or the game's files are
-/// being removed. Steam's totals are asked before the walk, so a refusal writes no file.
+/// being removed. Steam's totals are asked before the walk, so a failure there writes no file.
 pub async fn sweep(
     client: &SteamClient,
     app_id: u32,
@@ -661,8 +661,8 @@ pub async fn sweep(
     };
     let path = dir.join(crate::capture::sweep_file(started));
     // Valve's total moves with the corpus, so coverage is read against today's figure rather
-    // than the one the crawl saw. Asked before the walk, which makes the sweep's file whole, so
-    // a refusal leaves no file the record has not reached.
+    // than the one the crawl saw. Asked before the walk, so a failed request cannot leave a
+    // finished sweep file the record has not reached.
     let summary = client.summary(app_id).await?;
     let walked = walk_since(
         client,
@@ -1824,8 +1824,8 @@ mod tests {
             out.path(),
             &json!({"snapshot_unix": WATERMARK, "swept_unix": WATERMARK, "rows_unique": 2, "name": "A Game"}),
         );
-        // Written while the sweep before this one was walking, and fetched by it.
         std::fs::write(dir.join("sweep-1.parquet.partial"), b"stopped").unwrap();
+        // Written while the sweep before this one was walking, and fetched by it.
         let recorded = dir.join(crate::capture::sweep_file(WATERMARK));
         written_to(&recorded, &[review("r9", WATERMARK + 2, WATERMARK + 2)]);
 
