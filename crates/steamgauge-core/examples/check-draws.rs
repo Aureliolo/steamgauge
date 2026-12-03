@@ -15,8 +15,8 @@ use steamgauge_core::{figure_text::thousands, read::Depth};
 struct Drawn {
     id: String,
     claims: Vec<Span>,
-    /// Claims this draw asks about. A revisit hands over the whole review but asks about two of its
-    /// claims, and counting the rest would flag a draw that is not at risk.
+    /// Claims this draw asks about. A revisit hands over the whole review but asks about a few of
+    /// its claims, and counting the rest would flag a draw that is not at risk.
     #[serde(default)]
     asked: Option<Vec<u16>>,
 }

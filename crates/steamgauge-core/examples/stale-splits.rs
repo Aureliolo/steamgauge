@@ -4,7 +4,7 @@
 //! because the published rate covers random draws alone and a teaching draw is chosen for being
 //! hard.
 //!
-//! cargo run --release -p steamgauge-core --example stale-splits -- training/data/claims.jsonl
+//!     cargo run --release -p steamgauge-core --example stale-splits -- training/data/claims.jsonl
 
 use std::collections::HashMap;
 

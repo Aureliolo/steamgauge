@@ -2,8 +2,9 @@
 //!
 //! The export joins a label to the text stored in the draw, so where this build no longer cuts at
 //! a label's span the model is taught spans it will never be handed. Counts coarser and finer cuts.
+//! A coarser cut leaves a true label inside a larger claim, a finer one teaches two under one.
 //!
-//!     cargo run --release --example recut-labels
+//!     cargo run --release -p steamgauge-core --example recut-labels
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;

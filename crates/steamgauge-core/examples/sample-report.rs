@@ -144,8 +144,8 @@ fn themes() -> Themes {
 }
 
 fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
-    // Corpora differ in size by more than an order of magnitude, which is why the page compares
-    // games and lets its table be reordered on any column.
+    // Corpora differ in size, which is why the page compares games and lets its table be
+    // reordered on any column.
     let reviews = 2_000 + u64::from(app_id % 11) * 900;
     let positive = reviews * 7 / 10;
     let subjects = subjects(app_id, reviews);
@@ -265,8 +265,8 @@ fn subjects(app_id: u32, reviews: u64) -> Vec<SubjectCount> {
         .iter()
         .enumerate()
         .map(|(slot, category)| {
-            // Descending, so sorting has something to reorder. The last subject is raised by
-            // nobody, the only thing that puts a dash in the rightmost column.
+            // Falling with the slot, so sorting has something to reorder. The last subject is raised
+            // by nobody, the only thing that puts a dash in the rightmost column.
             let quiet = slot + 1 == SHEET.len();
             // A game leads a subject only where it clears every other in the printed figures. The
             // spread is distinct per game except on one subject where all land together, which the

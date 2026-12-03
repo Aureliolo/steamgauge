@@ -4,7 +4,7 @@
 //! claim, and nothing else checks that they agree. Rows, declines, order and reviews must
 //! reconcile.
 //!
-//! cargo run --release -p steamgauge-core --example check-readings -- data
+//!     cargo run --release -p steamgauge-core --example check-readings -- data
 
 use std::collections::HashMap;
 
