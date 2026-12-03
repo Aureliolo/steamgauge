@@ -35,7 +35,10 @@ function listener() {
       resolve({
         origin: `http://127.0.0.1:${server.address().port}`,
         heard: () => heard,
-        close: () => new Promise((closed) => server.close(closed)),
+        close: () =>
+          new Promise((closed) => {
+            server.close(closed);
+          }),
       });
     });
   });

@@ -282,7 +282,7 @@ def _split_by_review(
 ) -> tuple[list[Claim], list[Claim], list[Claim]]:
     reviews = sorted({(claim.app_id, claim.review_id) for claim in claims})
     shuffled = list(reviews)
-    random.Random(seed).shuffle(shuffled)  # noqa: S311 a reproducible split, not a secret
+    random.Random(seed).shuffle(shuffled)  # ruff: ignore[suspicious-non-cryptographic-random-usage] a reproducible split, not a secret
 
     held = max(1, round(len(shuffled) * shares.test))
     checked = max(1, round(len(shuffled) * shares.validation))

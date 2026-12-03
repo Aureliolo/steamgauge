@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import operator
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -198,7 +199,7 @@ def table(found: list[Run], against: Run | None) -> None:
                 "minutes": run["seconds"] / 60,
             }
         )
-    rows.sort(key=lambda row: row["coverage"], reverse=True)
+    rows.sort(key=operator.itemgetter("coverage"), reverse=True)
 
     width = max(len(row["id"]) for row in rows)
     what = max((len(row["what"]) for row in rows), default=0)
@@ -246,7 +247,7 @@ def index(found: list[Run], shipped: dict[str, str], to: Path) -> None:
     baseline = dict(usual)
 
     rows: list[tuple[str, str, str, Any, str, Any, Any, Any]] = []
-    for run in sorted(found, key=lambda run: run["id"]):
+    for run in sorted(found, key=operator.itemgetter("id")):
         result: dict[str, Any] = run.get("validation") or {}
         changed = [
             shown(key, setting(run, key))

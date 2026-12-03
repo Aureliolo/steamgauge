@@ -90,17 +90,18 @@ def test_the_scores_count_what_lies_beyond_the_first_subject_on_its_own() -> Non
             logits[row, subject, answer] = 9.0
     scores = aspect_scores(logits, claims, SUBJECTS)
     assert "all" in scores
-    assert scores["all"]["f1"] == pytest.approx(1.0)
-    assert scores["beyond_the_first"]["covered"] == 1
-    assert scores["beyond_the_first"]["recall"] == pytest.approx(1.0)
-    assert scores["polarity_where_both_say_covered"] == pytest.approx(1.0)
+    # ty narrows `in` on the empty Nothing to a TypedDict without the other keys.
+    assert scores["all"]["f1"] == pytest.approx(1.0)  # ty: ignore[not-subscriptable]
+    assert scores["beyond_the_first"]["covered"] == 1  # ty: ignore[invalid-typed-dict-key]
+    assert scores["beyond_the_first"]["recall"] == pytest.approx(1.0)  # ty: ignore[invalid-typed-dict-key]
+    assert scores["polarity_where_both_say_covered"] == pytest.approx(1.0)  # ty: ignore[invalid-typed-dict-key]
 
     # Missing the second subject costs the part beyond the first and nothing else.
     logits[0, 1] = torch.tensor([9.0, -9.0, -9.0, -9.0])
     missed = aspect_scores(logits, claims, SUBJECTS)
     assert "beyond_the_first" in missed
-    assert missed["beyond_the_first"]["recall"] == 0.0
-    assert missed["per_subject"]["audio"]["f1"] == pytest.approx(1.0)
+    assert missed["beyond_the_first"]["recall"] == 0.0  # ty: ignore[not-subscriptable]
+    assert missed["per_subject"]["audio"]["f1"] == pytest.approx(1.0)  # ty: ignore[invalid-typed-dict-key]
 
 
 def test_a_polarity_outside_the_known_three_is_scored_as_neutral() -> None:
@@ -110,7 +111,7 @@ def test_a_polarity_outside_the_known_three_is_scored_as_neutral() -> None:
         logits[0, subject, answer] = 9.0
     scores = aspect_scores(logits, claims, SUBJECTS)
     assert "all" in scores
-    assert scores["polarity_where_both_say_covered"] == pytest.approx(1.0)
+    assert scores["polarity_where_both_say_covered"] == pytest.approx(1.0)  # ty: ignore[invalid-typed-dict-key]
 
 
 def test_a_line_per_subject_keeps_the_promise_or_is_not_drawn(tmp_path: Path) -> None:

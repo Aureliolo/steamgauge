@@ -1,6 +1,9 @@
 //! The stand-in for Valve: how its review and store endpoints count, page and name a game.
 
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 use serde_json::{Value, json};
 
@@ -76,7 +79,7 @@ pub fn valve(
     stalled: Option<i64>,
     stalls: usize,
 ) -> impl Fn(&Asked) -> Answer + Send + Sync + 'static {
-    let walks = std::sync::Mutex::new(0_usize);
+    let walks = AtomicUsize::new(0);
     move |asked| {
         if asked.path() == "/api/appdetails" {
             return name_of_the_game(app_id, "A Game");
@@ -107,11 +110,12 @@ pub fn valve(
         }
         let from = offset(asked);
         if stalled == Some(start) && !by_edit {
-            let mut walks = walks.lock().unwrap();
-            if from == 0 {
-                *walks += 1;
-            }
-            if *walks <= stalls && from > 0 {
+            let walked = if from == 0 {
+                walks.fetch_add(1, Ordering::Relaxed) + 1
+            } else {
+                walks.load(Ordering::Relaxed)
+            };
+            if walked <= stalls && from > 0 {
                 return page_of(&served, served.len(), page);
             }
         }

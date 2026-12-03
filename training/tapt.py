@@ -17,7 +17,7 @@ import json
 import math
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import torch
 from torch.utils.data import DataLoader, Dataset
@@ -70,12 +70,13 @@ class Reviews(Dataset[BatchEncoding]):
         """Return the number of reviews."""
         return len(self.texts)
 
-    def __getitem__(self, at: int) -> BatchEncoding:
-        """Return review `at` tokenised, with its special-token mask."""
+    @override
+    def __getitem__(self, index: int) -> BatchEncoding:
+        """Return review `index` tokenised, with its special-token mask."""
         # Truncated from the end: a review's opening is where most of its language sits, and
         # the fine-tune windows every claim anyway.
         return self.tokenizer(
-            self.texts[at],
+            self.texts[index],
             truncation=True,
             max_length=self.max_length,
             return_special_tokens_mask=True,

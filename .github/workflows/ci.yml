@@ -269,9 +269,13 @@ jobs:
             -r "$RUNNER_TEMP/requirements.txt" "$torch+cpu"
       - run: python -m pytest -q
         working-directory: training
-      # Strict, against the packages just installed (training/pyrightconfig.json).
+      # Strict, against the packages just installed (training/pyproject.toml).
       - shell: bash
         run: pipx run pyright==1.1.414 --pythonpath "$(python -c 'import sys; print(sys.executable)')" .
+        working-directory: training
+      # Every rule an error, against the same packages (training/ty.toml).
+      - shell: bash
+        run: pipx run ty==1.0.0 check --python "$(python -c 'import sys; print(sys.executable)')" .
         working-directory: training
 
   # The report's folding, filtering, sorting and deep links only exist once a browser has run
@@ -659,7 +663,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: tools
       - name: Check
-        run: npx --prefix tools biome ci .
+        run: npx --prefix tools biome ci --error-on-warnings .
 
   # The PowerShell scripts, with PSScriptAnalyzer's optional rules on (PSScriptAnalyzerSettings.psd1).
   powershell:

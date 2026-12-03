@@ -152,7 +152,7 @@ def main() -> None:
                     ]
                 )
             )
-        except Exception as failure:  # noqa: BLE001 - a candidate that cannot be loaded is a result too
+        except Exception as failure:  # ruff: ignore[blind-except] - a candidate that cannot be loaded is a result too
             print(f"  {backbone} failed: {failure}")
             results.append({"backbone": backbone, "error": str(failure)})
             continue

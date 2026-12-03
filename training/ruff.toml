@@ -1,21 +1,30 @@
 line-length = 100
 
 [lint]
+preview = true
 select = ["ALL"]
 ignore = [
-  "COM812",  # trailing-comma rule fights `ruff format`
-  "ISC001",  # implicit-concatenation rule fights `ruff format`
-  "CPY001",  # no per-file copyright headers here (the licence file covers the repository)
-  "T201",  # these are command-line scripts, so printing to stdout is their interface
-  "TRY003",  # long messages at the raise site are the Python idiom, a class per message is not
+  "missing-trailing-comma",  # trailing-comma rule fights `ruff format`
+  "single-line-implicit-string-concatenation",  # implicit-concatenation rule fights `ruff format`
+  "missing-copyright-notice",  # no per-file copyright headers here (the licence file covers the repository)
+  "print",  # these are command-line scripts, so printing to stdout is their interface
+  "raise-vanilla-args",  # long messages at the raise site are the Python idiom, a class per message is not
+  "docstring-missing-returns",  # a Returns section would restate the annotation, which the comment rule drops
+  "docstring-missing-exception",  # a Raises section would restate the raise statement, and SystemExit is the exit path of a script
+  "too-many-locals",  # the training and report functions are one linear pass, and splitting them only passes state around
+  "float-equality-comparison",  # tests assert exact sentinel results, and the two source sites compare against an exact 1.0
+  "non-augmented-assignment",  # `+=` on a tensor updates it in place, which changes what autograd records
+  "suspicious-subprocess-import",  # the import is not the risk, and the calls are judged by their own rules
+  "compare-to-empty-string",  # the operands are numpy arrays, where `not array` is not an element-wise test
+  "shared-clock-mock",  # monkeypatch restores the clock after each test, and nothing here runs threads
   # The comment rule keeps a docstring only where the code cannot show it.
-  "D101",
-  "D102",
-  "D103",
-  "D104",
-  "D105",
-  "D106",
-  "D107",
+  "undocumented-public-class",
+  "undocumented-public-method",
+  "undocumented-public-function",
+  "undocumented-public-package",
+  "undocumented-magic-method",
+  "undocumented-public-nested-class",
+  "undocumented-public-init",
 ]
 
 [lint.pydocstyle]
@@ -23,12 +32,12 @@ convention = "google"
 
 [lint.per-file-ignores]
 "typings/**/*.pyi" = [
-  "ANN401",  # stubs mirror libraries whose own signatures are untyped (sparse matrices, run options)
-  "N803",  # parameter names (X, C) must match the library's keyword arguments
+  "any-type",  # stubs mirror libraries whose own signatures are untyped (sparse matrices, run options)
+  "invalid-argument-name",  # parameter names (X, C) must match the library's keyword arguments
 ]
 "test_*.py" = [
-  "S101",  # pytest tests use bare assert
+  "assert",  # pytest tests use bare assert
   "D",  # test names state the behaviour, a docstring would repeat them
-  "PLR2004",  # expected values in assertions are the point of a test
-  "SLF001",  # tests reach into private helpers on purpose
+  "magic-value-comparison",  # expected values in assertions are the point of a test
+  "private-member-access",  # tests reach into private helpers on purpose
 ]

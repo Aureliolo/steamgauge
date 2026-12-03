@@ -34,7 +34,10 @@ function browser() {
   return found;
 }
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const sleep = (ms) =>
+  new Promise((done) => {
+    setTimeout(done, ms);
+  });
 
 const START_LIMIT_MS = 90_000;
 
@@ -108,7 +111,9 @@ async function close(chrome, profile) {
   // Chrome holds its profile open for a moment after the signal, and on Windows unlinking a
   // file it still has is an error rather than a wait. A Chrome that ignores the signal is
   // taken down for good, because the next check would find its port and its profile.
-  const gone = new Promise((done) => chrome.once('exit', done));
+  const gone = new Promise((done) => {
+    chrome.once('exit', done);
+  });
   const forced = setTimeout(() => chrome.kill('SIGKILL'), 5000);
   await gone;
   clearTimeout(forced);

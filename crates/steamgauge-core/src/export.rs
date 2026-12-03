@@ -1245,7 +1245,7 @@ mod tests {
         );
         let text = std::str::from_utf8(&bytes).unwrap();
         assert!(text.ends_with("\r\n"), "{name}.csv ends its last row");
-        let mut reader = csv::ReaderBuilder::new().from_reader(&bytes[..]);
+        let mut reader = csv::ReaderBuilder::new().from_reader(&*bytes);
         let header: Vec<String> = reader
             .headers()
             .unwrap()

@@ -165,7 +165,7 @@ def snapshot(name: str) -> Path:
         msg = f"{name!r} runs code of its own, so load it through `load`"
         raise UnpinnedBackboneError(msg)
     # Heavy import, kept out of module start-up.
-    import huggingface_hub  # noqa: PLC0415
+    import huggingface_hub  # ruff: ignore[import-outside-top-level]
 
     # huggingface_hub annotates its proxies parameter with a bare Dict.
     download = cast("Callable[..., str]", huggingface_hub.snapshot_download)  # pyright: ignore[reportUnknownMemberType]
@@ -178,8 +178,8 @@ def shape(name: str | Path, **options: object) -> PreTrainedModel:
     For a caller about to `load_state_dict(..., assign=True)`. Buffers are built for real,
     because a module computes some itself and a checkpoint does not carry them.
     """
-    from accelerate import init_empty_weights  # noqa: PLC0415
-    from transformers import AutoConfig, AutoModel  # noqa: PLC0415
+    from accelerate import init_empty_weights  # ruff: ignore[import-outside-top-level]
+    from transformers import AutoConfig, AutoModel  # ruff: ignore[import-outside-top-level]
 
     overridden = DECIDED & options.keys()
     if overridden:

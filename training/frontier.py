@@ -71,7 +71,7 @@ def drawn(claims: Sequence[claimdata.Claim], per_subject: int, seed: int) -> lis
     by_subject: defaultdict[str, list[claimdata.Claim]] = defaultdict(list)
     for claim in claims:
         by_subject[claim.subject].append(claim)
-    rng = random.Random(seed)  # noqa: S311 a reproducible draw, not a secret
+    rng = random.Random(seed)  # ruff: ignore[suspicious-non-cryptographic-random-usage] a reproducible draw, not a secret
     picked: list[claimdata.Claim] = []
     for subject in sorted(by_subject):
         pool = by_subject[subject]
@@ -173,7 +173,7 @@ def score(
             missing += 1
             continue
         per_subject[row["subject"]]["wanted"] += 1
-        if said.get("subject") in (None, "", "unsure"):
+        if said.get("subject") in {None, "", "unsure"}:
             continue
         answered += 1
         # A subject the sheet does not have is a wrong answer, but it is a different kind of
@@ -253,7 +253,7 @@ def readable(key: Path, data: str) -> tuple[list[KeyRow], list[claimdata.Claim]]
     rows = [
         row for row in key_rows if (row["app_id"], row["review_id"], row["claim_index"]) in held
     ]
-    return rows, [held[(row["app_id"], row["review_id"], row["claim_index"])] for row in rows]
+    return rows, [held[row["app_id"], row["review_id"], row["claim_index"]] for row in rows]
 
 
 class Encoding(Protocol):
@@ -273,7 +273,7 @@ class Encoder(Protocol):
 
 def open_tokenizer(model_dir: Path) -> tuple[Tokenizer, Encoder]:
     # Local so that the commands that never read a model start without loading the library.
-    from tokenizers import Tokenizer  # noqa: PLC0415 heavy import, only reader runs need it
+    from tokenizers import Tokenizer  # ruff: ignore[import-outside-top-level] heavy import, only reader runs need it
 
     loaded = cast(
         "Tokenizer",
@@ -300,10 +300,10 @@ def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], s
     numbers from two distributions would not be a comparison.
     """
     # Local so that `handout` and `score` start without loading the reader's runtime.
-    import numpy as np  # noqa: PLC0415 heavy import, only the reader run needs it
-    import onnxruntime  # noqa: PLC0415 heavy optional import, only the reader run needs it
+    import numpy as np  # ruff: ignore[import-outside-top-level] heavy import, only the reader run needs it
+    import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional import, only the reader run needs it
 
-    from train import Claims, Reading, ShippedTokenizer  # noqa: PLC0415 train imports torch
+    from train import Claims, Reading, ShippedTokenizer  # ruff: ignore[import-outside-top-level] train imports torch
 
     provenance = json.loads((model_dir / "reader.json").read_text(encoding="utf-8"))
     subjects = provenance["subjects"]

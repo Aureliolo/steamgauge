@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import operator
 from pathlib import Path
 
 import numpy as np
@@ -53,8 +54,8 @@ def _print_gaps(enough: list[Row]) -> None:
     english = next((row for row in enough if row[1] == "english"), None)
     if not english:
         return
-    worst = min(enough, key=lambda row: row[2])
-    best = max(enough, key=lambda row: row[2])
+    worst = min(enough, key=operator.itemgetter(2))
+    best = max(enough, key=operator.itemgetter(2))
     print(
         f"against english at {100 * english[2]:.1f}%, the measured spread runs from "
         f"{worst[1]} at {100 * worst[2]:.1f}% to {best[1]} at {100 * best[2]:.1f}%"
@@ -63,7 +64,7 @@ def _print_gaps(enough: list[Row]) -> None:
     # survives is the reading. They want different work and the difference is not visible in an
     # agreement figure, which is the whole reason this column exists.
     print("\nhow much of each gap survives on the claims the labeller was sure of:")
-    for _, name, rate, _, _, clean, _ in sorted(enough, key=lambda row: row[2]):
+    for _, name, rate, _, _, clean, _ in sorted(enough, key=operator.itemgetter(2)):
         if name == "english":
             continue
         whole_gap = 100 * (rate - english[2])

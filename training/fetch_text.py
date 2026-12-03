@@ -66,14 +66,14 @@ def steam_page(app: int, query: Row) -> Row:
     arguments = json.dumps({"appid": app, **query})
     url = ENDPOINT + "?" + urllib.parse.urlencode({"input_json": arguments})
     # ENDPOINT is a fixed https address, so the scheme is not caller-controlled.
-    request = urllib.request.Request(  # noqa: S310
+    request = urllib.request.Request(  # ruff: ignore[suspicious-url-open-usage]
         url, headers={"User-Agent": "game-review-claims fetch"}
     )
     refusals, waited = 0, 0.0
     while True:
         told = None
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310 - https only, see above
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # ruff: ignore[suspicious-url-open-usage] - https only, see above
                 answer: Row = json.load(response).get("response", {})
         except urllib.error.HTTPError as refused:
             if refused.code != HTTPStatus.TOO_MANY_REQUESTS and (

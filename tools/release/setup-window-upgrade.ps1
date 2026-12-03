@@ -26,12 +26,14 @@ $WM_COMMAND = 0x0111
 # Finish as the page needs.
 $NEXT = 1
 
-function Texts($window) {
+function Texts {
+  param($window)
   $names = $window.FindAll($Descendants, $Any) | ForEach-Object { $_.Current.Name }
   @($window.Current.Name) + @($names | Where-Object { $_ })
 }
 
-function Label($button) {
+function Label {
+  param($button)
   $text = New-Object System.Text.StringBuilder 256
   [void][Setup.Window]::GetWindowText($button, $text, $text.Capacity)
   $text.ToString().Replace('&', '')

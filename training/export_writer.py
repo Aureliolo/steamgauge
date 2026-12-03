@@ -189,7 +189,7 @@ def build(source: Path, out: Path, cache: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     # The builder's own rounding, to nearest in blocks of 32. k_quant and mixed precision round
     # better, but both hold the whole graph in single precision beside the model, over 25 GB.
-    subprocess.run(  # noqa: S603 the interpreter and builder module are fixed, no shell is involved
+    subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] the interpreter and builder module are fixed, no shell is involved
         [
             sys.executable,
             "-m",
@@ -216,7 +216,7 @@ def build(source: Path, out: Path, cache: Path) -> None:
 class Graph:
     def __init__(self, path: Path, provider: str) -> None:
         # The processor build of onnxruntime exists only in uv's environment for this script.
-        import onnxruntime  # noqa: PLC0415 heavy optional dependency, loaded only for the check
+        import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only for the check
 
         self.session = onnxruntime.InferenceSession(str(path / "model.onnx"), providers=[provider])
         inputs = {given.name: given for given in self.session.get_inputs()}
@@ -277,8 +277,8 @@ class Graph:
 
 def full_answer(source: Path, prompt: list[int]) -> list[int]:
     # Heavy libraries the export step never needs.
-    import torch  # noqa: PLC0415 heavy optional dependency, loaded only for the reference answer
-    from transformers import AutoModelForCausalLM  # noqa: PLC0415 same reason
+    import torch  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only for the reference answer
+    from transformers import AutoModelForCausalLM  # ruff: ignore[import-outside-top-level] same reason
 
     model = cast(
         "Generates", backbones.load(AutoModelForCausalLM, source, dtype=torch.bfloat16).eval()
@@ -317,7 +317,7 @@ def main() -> None:
         build(source, out, cache)
         shutil.rmtree(cache, ignore_errors=True)
 
-    from tokenizers import Tokenizer  # noqa: PLC0415 only the checking half needs it
+    from tokenizers import Tokenizer  # ruff: ignore[import-outside-top-level] only the checking half needs it
 
     tokenizer = cast(
         "WriterTokenizer",

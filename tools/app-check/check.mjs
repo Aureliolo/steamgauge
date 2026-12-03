@@ -57,7 +57,9 @@ const server = createServer(async (request, response) => {
     response.end();
   }
 });
-await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+await new Promise((ready) => {
+  server.listen(0, '127.0.0.1', ready);
+});
 const page = `http://127.0.0.1:${server.address().port}/index.html`;
 
 // Runs in the page and returns every failure, not just the first.

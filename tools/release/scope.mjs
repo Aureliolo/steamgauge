@@ -61,7 +61,7 @@ function fuzzedBy(changed) {
 
 // A change that lists no path is not known to leave macOS alone.
 function macosBy(changed) {
-  return changed.length === 0 || !changed.every((path) => SAME_ON_MACOS.test(path));
+  return changed.length === 0 || changed.some((path) => !SAME_ON_MACOS.test(path));
 }
 
 function onlyTheVersion(before, after) {

@@ -26,7 +26,7 @@ import os
 import random
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast, override
 
 import numpy as np
 import torch
@@ -101,6 +101,7 @@ class SearchEncoder(torch.nn.Module):
         trunk.config.use_cache = False
         self.trunk = LengthFree(trunk)
 
+    @override
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
         """Return the unit-length vector of each text."""
         hidden = self.trunk(input_ids, attention_mask).last_hidden_state
@@ -120,6 +121,7 @@ class SearchReranker(torch.nn.Module):
         with torch.no_grad():
             self.head.weight.copy_(causal.lm_head.weight[[no, yes]])
 
+    @override
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
         """Return how surely each text says "yes" rather than "no" at its last token."""
         hidden = self.trunk(input_ids, attention_mask).last_hidden_state
@@ -183,7 +185,7 @@ def asked_on(
     output: str,
 ) -> npt.NDArray[np.float32]:
     """Return what the graph at `path` gives for every row when run on `provider`."""
-    import onnxruntime  # noqa: PLC0415 heavy optional dependency, loaded only for the check
+    import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only for the check
 
     session = onnxruntime.InferenceSession(str(path), providers=[provider])
     print(f"  asked on {session.get_providers()[0]}")
@@ -205,7 +207,7 @@ def asked_on(
 def sample(data: Path, count: int) -> list[str]:
     """Return `count` claim texts from `data`, in an order fixed by a seed."""
     claims = [json.loads(line)["text"] for line in data.open(encoding="utf-8")]
-    random.Random(1).shuffle(claims)  # noqa: S311 a fixed seed makes the sample repeatable, no security use
+    random.Random(1).shuffle(claims)  # ruff: ignore[suspicious-non-cryptographic-random-usage] a fixed seed makes the sample repeatable, no security use
     return claims[:count]
 
 

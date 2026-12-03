@@ -15,16 +15,16 @@ import torch
 # The module is skipped as a whole where ONNX Runtime is absent, so everything that needs it
 # is imported after this line.
 onnxruntime = pytest.importorskip("onnxruntime")
-import onnx  # noqa: E402 must follow the importorskip above
-from onnx import TensorProto, helper, numpy_helper  # noqa: E402 same reason
-from transformers import (  # noqa: E402 same reason
+import onnx  # ruff: ignore[module-import-not-at-top-of-file] must follow the importorskip above
+from onnx import TensorProto, helper, numpy_helper  # ruff: ignore[module-import-not-at-top-of-file] same reason
+from transformers import (  # ruff: ignore[module-import-not-at-top-of-file] same reason
     Qwen3Config,
     Qwen3Model,
     XLMRobertaConfig,
     XLMRobertaModel,
 )
 
-from export import (  # noqa: E402 same reason
+from export import (  # ruff: ignore[module-import-not-at-top-of-file] same reason
     WEIGHT_ALIGNMENT,
     crossed_the_line,
     full_precision_answers,
@@ -35,8 +35,8 @@ from export import (  # noqa: E402 same reason
     save_graph,
     trace_graph,
 )
-from train import ClaimReader  # noqa: E402 same reason
-from typed_calls import manual_seed, save_pretrained  # noqa: E402 same reason
+from train import ClaimReader  # ruff: ignore[module-import-not-at-top-of-file] same reason
+from typed_calls import manual_seed, save_pretrained  # ruff: ignore[module-import-not-at-top-of-file] same reason
 
 if TYPE_CHECKING:
     from collections.abc import Callable

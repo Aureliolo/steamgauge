@@ -20,6 +20,7 @@ cargo test --locked --workspace
 pipx run ruff==0.17.6 check training && pipx run ruff==0.17.6 format --check training
 bash -c "cd training && python -m pytest -q"
 bash -c "cd training && pipx run pyright==1.1.414 --pythonpath .venv/Scripts/python.exe ."
+bash -c "cd training && pipx run ty==1.0.0 check --python .venv ."
 node --test tools/release/release.test.mjs
 bash tools/release/winget-submit-test.sh
 ```
@@ -39,7 +40,7 @@ typos                                                              # British spe
 npx markdownlint-cli2                                              # .markdownlint-cli2.jsonc
 git ls-files -z '*.sh' | xargs -0 shellcheck --enable=all
 git ls-files -z '*Dockerfile' | xargs -0 hadolint --failure-threshold style
-npx --prefix tools biome ci .                                     # JavaScript, CSS, JSON: biome.jsonc
+npx --prefix tools biome ci --error-on-warnings .                  # JavaScript, CSS, JSON: biome.jsonc
 git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.11.3 lint     # and `format --check`
 git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict       # .yamllint.yaml
 git ls-files '*.ps1' '*.psd1' | % { Invoke-ScriptAnalyzer $_ -Settings ./PSScriptAnalyzerSettings.psd1 }   # in pwsh

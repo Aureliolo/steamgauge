@@ -54,12 +54,15 @@
         // The release tests use node:test, and this rule reads its describe calls as Playwright's.
         "usePlaywrightValidDescribeCallback": "off"
       },
+      "nursery": "error",
       "preset": "all",
       "security": {
         // Its entropy guess fires on markup, selectors and paths, and no file holds a credential.
         "noSecrets": "off"
       },
       "style": {
+        // Reordering rules to satisfy it would change the cascade, which is ordered on purpose.
+        "noDescendingSpecificity": "off",
         "noContinue": "off", // an early continue is the guard clause of a loop
         "noExcessiveLinesPerFile": "off", // a line count says nothing about cohesion
         "noHexColors": "off", // a stylesheet's custom properties are where colours are written
@@ -81,6 +84,48 @@
     }
   },
   "overrides": [
+    {
+      // Each nursery rule below fights the code's idiom at many sites.
+      "includes": ["**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noExcessiveStatementsPerFunction": "off", // a statement count says nothing about cohesion
+            "noArrayForEach": "off", // indexed forEach on a list reads better than a for-of over entries()
+            "noDanglingUnderscore": "off", // Tauri names its bridge globalThis.__TAURI__
+            "noDynamicDelete": "off", // a computed name is deleted from a copy of the environment
+            "noFloatingPromises": "off", // handlers start work that reports its own failures, and a void on each would add nothing
+            "noMapSpread": "off", // spreading a mapped array into a call or literal is the shortest form here
+            "noNestedTemplateLiterals": "off", // a nested template is the clearest way to build these strings
+            "noPlaywrightNthMethods": "off", // a false match on a stub object, since nothing here uses Playwright
+            "noUndeclaredCustomProperties": "off", // the report page sets them from the template that wraps this stylesheet
+            "noUnmodifiedLoopCondition": "off", // the loop leaves through its return, not through its condition
+            "noUnreadableForOfExpression": "off", // destructured entries in a for-of are how these loops are written
+            "noUselessSpread": "off", // the copy is needed where the loop deletes from the set it walks
+            "noUnsafeReturn": "off", // plain JavaScript has no types to be unsafe in
+            "noUnusedClasses": "off", // classes are used from the scripts and from HTML written by Rust
+            "noUselessAssignment": "off", // a value set before a try is what its catch leaves in place
+            "useAtomicUpdates": "off", // each of these awaits before it assigns a variable only its own call reads
+            "useBlockStatementOverIife": "off", // a script-level function keeps its names out of the page
+            "usePackageJsonCpu": "off", // the checks run on every CPU the app supports
+            "usePackageJsonEngines": "off", // CI and the maintainers both run the latest node
+            "useStrictBooleanExpressions": "off", // truthiness tests on strings, lists and nodes are the idiom throughout
+            "useTopLevelDescribe": "off", // node:test files are flat, with one test per behaviour
+            "useValidTestTitle": "off", // it reads a plain function named describe as a test
+            "noNegatedArrayPredicate": "off", // its rewrite turns `!some(a === b)` into `every(!(a === b))`
+            "noNull": "off", // the DOM, JSON and the Rust core's replies all speak null
+            "noProcessExit": "off", // the check scripts end with the exit code that fails CI
+            "noSyncMethods": "off", // the check scripts run once, top to bottom, on node
+            "useCatchErrorName": "off", // a catch names its error for what it handles
+            "useConsistentBooleanName": "off", // is/has prefixes would rename fields the Rust core serialises
+            "useConsistentFunctionStyle": "off", // declarations and arrows are both used for their hoisting and `this`
+            "useEarlyContinue": "off", // noContinue is off, so this rule would demand what that forbids
+            "useLayeredStyles": "off", // layers change the cascade between the page and the window styles
+            "useLogicalProperties": "off" // the layout is left-to-right only, and logical names would change nothing it does
+          }
+        }
+      }
+    },
     {
       "includes": ["tools/**"],
       "linter": {
