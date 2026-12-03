@@ -1995,9 +1995,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     # The averaged weights are the run's weights from here on: what is scored below, what the
     # held-out games are read with, and what is saved.
     if optimisation.averaged is not None:
-        averaged_module: torch.nn.Module = (
-            optimisation.averaged.module
-        )  # AveragedModel.module is unannotated in torch
+        averaged_module: torch.nn.Module = optimisation.averaged.module
         model.load_state_dict(averaged_module.state_dict())
 
     # Scored once more outside the loop, so what `run.json` reports is measured from the same
