@@ -2,9 +2,7 @@
 //!
 //! Each is counted once per review and compared within each language, then pooled, so a language
 //! leaning one way cannot make its words distinctive.
-//!
-//! A negation that is not next to what it negates ("I never ran into any performance issues") is
-//! missed, so every term opens onto its claims.
+//! A negation that is not next to what it negates is missed, so every term opens onto its claims.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -41,8 +39,7 @@ const KEPT: usize = 4_096;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Term {
     pub text: String,
-    /// An undercount by at most a few where rare terms had to be forgotten to stay in memory,
-    /// never an overcount.
+    /// An undercount where rare terms had to be forgotten to stay in memory, never an overcount.
     pub reviews: u64,
 }
 
@@ -229,7 +226,7 @@ impl Counter {
 
     /// Keeps the commonest half. A term that comes back after being dropped starts again
     /// from one, so what survives is an undercount rather than an estimate, and a term used
-    /// by many reviewers is never in the half that goes.
+    /// by many reviewers is almost never in the half that goes.
     fn forget(&mut self) {
         let mut kept: Vec<(String, u64)> = self.terms.drain().collect();
         kept.sort_unstable_by(|(left_term, left), (right_term, right)| {
@@ -406,11 +403,9 @@ fn shares_a_word(left: &str, right: &str) -> bool {
 /// plural in -ies is the one pair allowed to differ on both sides.
 const ENDINGS: &[&str] = &["", "s", "es", "ed", "ing"];
 
-/// The shared beginning has to be a word's worth of characters:
+/// Whether two words share three bytes and then differ only by endings from [`ENDINGS`].
 ///
-/// "mode" and "mods" share "mod" and are two findings. Public so a diagnostic can ask the same
-/// question of every page that has been counted, which is how the rule is checked at the size it
-/// has to hold at.
+/// Public so a diagnostic can ask it of every counted page, to check the rule at real size.
 #[must_use]
 pub fn one_word_inflected(left: &str, right: &str) -> bool {
     if left == right {
@@ -439,7 +434,7 @@ const fn is_hangul(ch: char) -> bool {
     matches!(ch as u32, 0xAC00..=0xD7AF)
 }
 
-/// Longest first, so 에서 comes off before 서 would be looked for, and a word that is nothing but a
+/// Longest first, so 으로 comes off before 로 would be looked for, and a word that is nothing but a
 /// particle keeps itself.
 const HANGUL_PARTICLES: [&str; 26] = [
     "에서는",
@@ -470,7 +465,7 @@ const HANGUL_PARTICLES: [&str; 26] = [
     "만",
 ];
 
-/// Longest first, so a longer ending comes off before a shorter one it contains.
+/// A longer ending is listed before any shorter one it ends with, so it comes off first.
 const HANGUL_ENDINGS: [&str; 30] = [
     "했습니다",
     "됐습니다",
@@ -590,7 +585,7 @@ fn pooled_log_odds(term: &str, by_language: &[(&Counter, &Counter)]) -> (f64, f6
     (delta, delta * weight.sqrt())
 }
 
-/// A run of Chinese is cut into words by a dictionary first, and a run of Japanese or Korean into
+/// A run of Chinese is cut into words by a dictionary first, and a run of Japanese into
 /// pairs of adjacent characters, the best that can be done without one. Reused across claims so a
 /// corpus of millions does not allocate a buffer per word.
 #[derive(Debug, Default)]
@@ -605,7 +600,7 @@ struct Terms {
 }
 
 /// The Chinese dictionary, loaded on the first Chinese claim and kept, with the words of
-/// the trade added: a general dictionary cuts 掉帧 into "drop" and "frame".
+/// the trade added: a general dictionary cuts 掉帧 into 掉 and 帧.
 fn segmenter() -> &'static jieba_rs::Jieba {
     static JIEBA: std::sync::LazyLock<jieba_rs::Jieba> = std::sync::LazyLock::new(|| {
         let mut jieba = jieba_rs::Jieba::new();
@@ -694,7 +689,7 @@ const HAN_LEXICON: [&str; 72] = [
     "跳票",
 ];
 
-/// Single characters that turn the Chinese word after them: 不好 is "not good" and 太贵 is "too
+/// Words that turn the Chinese word after them: 不好 is "not good" and 太贵 is "too
 /// expensive", and neither half says it alone.
 const HAN_MODIFIERS: [&str; 11] = [
     "不", "没", "无", "太", "很", "更", "最", "超", "不太", "不够", "超级",
@@ -741,7 +736,7 @@ impl Terms {
     }
 
     /// A run of Chinese alone goes through the dictionary, since a pair straddling two words (作手
-    /// out of 操作手感) is not a word anybody used. A run holding kana or hangul keeps the pairs of
+    /// out of 操作手感) is not a word anybody used. A run holding kana keeps the pairs of
     /// characters: a Japanese sentence through the Chinese dictionary is cut wrongly with
     /// confidence.
     fn close_run(&mut self, visit: &mut impl FnMut(&str)) {
@@ -772,8 +767,8 @@ impl Terms {
                     continue;
                 }
                 // A lone character is heard in the pair it makes with the one before it. Two in a
-                // row are a word the dictionary lacks (掉帧), so they pair. One before a whole word
-                // is the tail of something (手 out of 上手 before 难度) and leads no pair.
+                // row are a word the dictionary lacks, so they pair. One before a whole word is
+                // the tail of something and leads no pair.
                 let whole = word.chars().count() >= 2;
                 if whole {
                     visit(word);
@@ -819,7 +814,7 @@ impl Terms {
         if word.chars().all(is_hangul) {
             word = without_particle(word);
         }
-        // "runs at 60 fps" must not yield "at fps": a word not worth counting still breaks
+        // "hits 60 fps" must not yield "hits fps": a word not worth counting still breaks
         // the chain of pairs.
         if word.chars().count() < 2 || word.chars().all(|ch| ch.is_ascii_digit()) {
             self.word.clear();
@@ -848,7 +843,7 @@ impl Terms {
         }
         // A pair ends on a content word and starts on one, or on the few function words that
         // change what follows: "not worth" and "on sale" are findings, "worth it" and "is
-        // great" are not, and "it on" was the best a thousand price claims had to offer.
+        // great" are not.
         self.turning.clear();
         if kind == Word::Content && kind_of(&self.previous) == Word::Modifier {
             self.turning.push_str(&self.previous);
@@ -1720,8 +1715,7 @@ mod tests {
         // Modifiers stack, and the pair keeps all of them: "not too friendly" is not "too
         // friendly".
         assert_eq!(terms("不太友好"), ["友好", "不太友好"]);
-        // Two lone characters are a word the dictionary lacks. A lone character before a
-        // whole word does not lead into it.
+        // A lone character is heard in the pair it makes with what comes before it.
         assert_eq!(terms("帧数很低"), ["帧数", "很低"]);
         assert_eq!(terms("画面渣"), ["画面", "画面渣"]);
         assert_eq!(terms("超好玩"), ["好玩", "超好玩"]);
@@ -1816,7 +1810,7 @@ mod tests {
     #[test]
     fn a_language_that_leans_one_way_does_not_make_its_words_distinctive() {
         // Spanish speakers praise the story three times as often as they complain about it, and
-        // call it "historia" either way. Against the whole other side the word is twelve times
+        // call it "historia" either way. Against the whole other side the word is about three times
         // likelier in praise. Within Spanish it is even.
         let mut said = Said::new(1);
         for turn in 0..120 {
@@ -2012,8 +2006,8 @@ mod tests {
     #[test]
     fn of_two_forms_the_one_more_reviewers_used_is_shown_and_a_tie_keeps_the_clearer() {
         // "server" stands out more clearly than "servers", which complaints use too, and fewer
-        // reviewers used it. "listening" and "listened" were used by as many, and the one
-        // complaints use less is the clearer.
+        // reviewers used it. "listening" and "listened" were used by as many, so the one that
+        // scores higher is kept.
         let mut said = Said::new(1);
         for review in 0..300 {
             let mut note = |polarity, word: &str| {
@@ -2272,7 +2266,7 @@ mod tests {
         let praised: Vec<&str> = found[0].praised.iter().map(|t| t.text.as_str()).collect();
         assert!(praised.iter().any(|t| t.contains("combat")), "{praised:?}");
         // "love" leans entirely to praise and clears every bar but one: it is a fifth of
-        // every subject's praise, so it belongs to none of them.
+        // all its uses, one subject each, so it belongs to none of them.
         assert!(!praised.iter().any(|t| t.contains("love")), "{praised:?}");
         assert!(!praised.iter().any(|t| t.contains("you")), "{praised:?}");
     }

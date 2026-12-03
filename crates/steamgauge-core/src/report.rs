@@ -2,8 +2,7 @@
 //!
 //! Counts come from the sidecar the reading pass writes, so a report never recomputes a pass and
 //! cannot disagree with the run it describes. A bounded, deterministic handful of the claims behind
-//! every number is fetched from the capture so a reader can check it. Claims rather than whole
-//! reviews, because a claim is what the count is made of.
+//! every number is fetched from the capture, because a claim is what the count is made of.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -355,8 +354,8 @@ pub fn crawl_facts(out_dir: &Path, app_id: u32) -> Result<CrawlFacts> {
     read_json(&snapshot.join("crawl.json"))
 }
 
-/// Every subject a claim names counts, not only the one it is chiefly about, so a claim sits next
-/// to the rest of its author's point.
+/// Per review, every subject any of its claims names, not only the one it is chiefly about, so a
+/// claim sits next to the rest of its author's point.
 fn raised_by(snapshot: &Path, wanted: &HashSet<String>) -> Result<HashMap<String, Vec<String>>> {
     let mut raised: HashMap<String, Vec<String>> = HashMap::new();
     crate::read::for_each_full_reading(
@@ -385,8 +384,7 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
     let crawl = crawl_facts(&options.out_dir, app_id)?;
 
     // A reading made against a different taxonomy counts subjects this build does not have,
-    // and one whose claims were cut by another splitter quotes, at every index, whatever
-    // sentence sits there now. Either would render perfectly and be wrong.
+    // and would render perfectly and be wrong.
     let read_as: Vec<String> = reading
         .subjects
         .iter()
@@ -562,7 +560,7 @@ fn top_of_the_pile(
     Ok(ranked.take().into_iter().collect())
 }
 
-/// Ranked by a hash of the review id and span, so new reviews do not reshuffle the evidence shown.
+/// Ranked by a hash of the review id, span and subject, so new reviews do not reshuffle the evidence shown.
 /// Drawn per polarity, so a subject nine parts praise to one complaint still shows the complaint.
 /// More are drawn than shown, since an edited review may no longer be quotable.
 fn shortlist(snapshot: &Path, options: &ReportOptions) -> Result<HashMap<String, Vec<DrawnClaim>>> {

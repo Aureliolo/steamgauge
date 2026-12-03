@@ -1,5 +1,4 @@
-//! Searches a game's reviews for the words somebody typed, counted once per review like every other
-//! figure.
+//! Searches a game's reviews for the words somebody typed.
 //!
 //! It matches words, not meaning: "Steam Deck" does not find "the Deck" or a review in Russian. The
 //! forms that matched are returned beside the count.
@@ -156,8 +155,8 @@ struct Filed {
 
 /// Loading is most of a search of a large game, so a window keeps the game it searches.
 ///
-/// One flat list, not a map of reviews, whose million keys took longer to build and free than the
-/// capture takes to walk. A review id that is not a number is no review Steam served and finds
+/// One flat list keyed by the review's number, not a map of reviews, whose million keys took longer
+/// to build and free than the capture takes to walk. A review id that is not a number is no review Steam served and finds
 /// nothing.
 pub struct Readings(Vec<(u64, Filed)>);
 
