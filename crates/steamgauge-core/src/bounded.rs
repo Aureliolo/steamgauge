@@ -1,20 +1,10 @@
-//! Keeping the best few rows of a corpus without ever holding the corpus.
-//!
-//! Several passes here want the same shape: the handful of rows with the smallest keys out
-//! of millions, in memory that does not grow with the corpus. Collecting everything and
-//! sorting it is the obvious way to get that and the reason a million-review game used to
-//! need gigabytes to answer a question about fifty reviews.
-//!
-//! Pruning on a doubling threshold costs an occasional sort of twice the limit instead of
-//! one sort of everything, and the result is identical to sorting the corpus and taking the
-//! front of it, which is what the tests assert.
+//! Keeping the best few rows of a corpus without holding it, so memory does not grow with it.
+//! Pruning on a doubling threshold costs an occasional sort of twice the limit, and the result
+//! equals sorting the corpus and taking the front, which the tests assert.
 
-/// Ranks a row deterministically for a given seed and purpose.
-///
-/// Hashing rather than shuffling means the choice depends only on the row, so a corpus that
-/// gains reviews does not renumber the ones already drawn, and two runs against the same
-/// corpus quote the same evidence. The purpose keeps two draws over the same corpus from
-/// being the same draw.
+/// Hashing rather than shuffling, so the choice depends only on the row: a corpus that gains
+/// reviews does not renumber those already drawn. The purpose keeps two draws over one corpus
+/// from being the same draw.
 #[must_use]
 pub(crate) fn rank(seed: u64, purpose: &str, id: &str) -> [u8; 32] {
     use sha2::{Digest as _, Sha256};
@@ -26,11 +16,8 @@ pub(crate) fn rank(seed: u64, purpose: &str, id: &str) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// Keeps the `limit` items with the smallest keys offered so far.
-///
-/// Smallest rather than largest because every caller here ranks by a hash, where "smallest"
-/// is an arbitrary but fixed choice that makes selection reproducible. A caller wanting the
-/// largest can offer a reversed key.
+/// Smallest rather than largest because every caller ranks by a hash, where either is arbitrary
+/// but fixed. A caller wanting the largest can offer a reversed key.
 pub(crate) struct Smallest<K: Ord, T> {
     limit: usize,
     kept: Vec<(K, T)>,
@@ -61,7 +48,6 @@ impl<K: Ord, T> Smallest<K, T> {
         self.kept.truncate(self.limit);
     }
 
-    /// The kept items, smallest key first.
     pub(crate) fn take(self) -> Vec<T> {
         self.take_with_keys()
             .into_iter()
@@ -69,8 +55,7 @@ impl<K: Ord, T> Smallest<K, T> {
             .collect()
     }
 
-    /// The kept items with their keys, for a caller that has to order them again later
-    /// against items from another pass.
+    /// The kept items with their keys, to order against items from another pass.
     pub(crate) fn take_with_keys(mut self) -> Vec<(K, T)> {
         self.prune();
         self.kept

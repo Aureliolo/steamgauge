@@ -1,9 +1,5 @@
-//! Writes the three committed briefs from the sheet this build carries, as `steamgauge brief
-//! reference` does, without building the app.
-//!
-//! The app crate pulls in the whole of Tauri, which cannot be built beside a training run, and a
-//! rule written while the card is busy still has to reach the sheet the labellers read before
-//! its revisit can be drawn.
+//! Writes the three committed briefs as `steamgauge brief reference` does. The app crate pulls in
+//! Tauri, which cannot be built beside a training run, so this builds from the core alone.
 //!
 //!     tools/cargo-beside-training.sh run -p steamgauge-core --example write-briefs -- reference
 

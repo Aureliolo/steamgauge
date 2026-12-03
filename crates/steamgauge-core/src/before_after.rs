@@ -1,12 +1,6 @@
-//! Each subject before and after one of a game's updates.
-//!
-//! The four weeks before an update was posted against the four weeks after it, counted from the
-//! reviews written in each: the share recommending the game, and for each subject the share of
-//! reviews praising it and the share complaining about it. The rules are those of what moved
-//! lately ([`crate::moves`]): a share is compared only where both windows hold enough reviews for
-//! it to mean something, and a difference is called a change only where it spans three standard
-//! errors and two points. A change found here happened across the update. Nothing here says the
-//! update is why.
+//! Each subject before and after one of a game's updates: the four weeks either side, compared by
+//! the rules of what moved lately ([`crate::moves`]). A change found here happened across the
+//! update. Nothing here says the update is why.
 
 use std::{collections::HashMap, path::Path};
 
@@ -22,12 +16,9 @@ use crate::{
     who::Membership,
 };
 
-/// Days in each window.
-///
-/// Four whole weeks, so each window holds every day of the week four times
-/// and neither leans on an extra weekend. That is close to the thirty days Steam's own recent
-/// reviews cover, which players already read as lately, and short enough that a game patched
-/// every month has most of each window to itself.
+/// Four whole weeks, so each window holds every weekday four times. Close to the thirty days of
+/// Steam's recent reviews, and short enough that a game patched monthly has most of each window
+/// to itself.
 pub const WINDOW_DAYS: i64 = 28;
 
 const WINDOW: i64 = WINDOW_DAYS * 86_400;
@@ -36,8 +27,8 @@ const WINDOW: i64 = WINDOW_DAYS * 86_400;
 /// its shorter window to: here the two windows are the same length, so both are held to it.
 pub const ENOUGH: u64 = crate::moves::ENOUGH_RECENT;
 
-/// One review a reading counted: when it was written, whether it recommends the game, and the
-/// subjects it praises and complains about, a bit each in taxonomy order.
+/// One review a reading counted. The subjects it praises and complains about are a bit each, in
+/// taxonomy order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dated {
     pub created: i64,
@@ -58,12 +49,8 @@ pub fn written_by(reviews: &[Dated], kind: usize) -> Vec<Dated> {
         .collect()
 }
 
-/// Every review a game's reading counted, oldest first, with the sides its stored answers take.
-///
-/// The capture says when each review was written and the readings what each says, so an update
-/// splits the reviews at the second it was posted rather than at a month's end. Counted as the
-/// reading counts: the reviews in its language, each praising a subject where any of its claims
-/// does, whether as the subject the claim is chiefly about or one named beside it.
+/// Every review a game's reading counted, oldest first. Splits at the second an update was posted.
+/// A review praises a subject where any of its claims does, chiefly or beside another.
 ///
 /// # Errors
 ///
@@ -132,7 +119,6 @@ pub struct Window {
     pub reviews: u64,
 }
 
-/// One share in each window, and whether the difference is a change.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Compared {
     pub before: f64,
@@ -154,14 +140,11 @@ impl From<Shift> for Compared {
     }
 }
 
-/// A subject's praise and complaints either side of an update.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Subject {
     pub subject: &'static str,
     pub label: &'static str,
-    /// The share of each window's reviews praising it.
     pub praise: Compared,
-    /// The share of each window's reviews complaining about it.
     pub complaint: Compared,
 }
 
@@ -181,7 +164,6 @@ impl Subject {
     }
 }
 
-/// What changed across one update.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Around {
     pub update: Update,
@@ -202,7 +184,6 @@ pub struct Around {
     pub nearby: usize,
 }
 
-/// Reviews, recommendations and each subject's sides, counted over one window.
 struct Counts {
     reviews: u64,
     recommending: u64,
@@ -315,7 +296,6 @@ pub fn held_until(reading: &ReadReport, reviews: &[Dated]) -> i64 {
     }
 }
 
-/// A game's updates, each with its subjects either side.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Updates {
     /// When Steam was last asked for the game's announcements, or none where it never was.
@@ -352,11 +332,9 @@ pub fn of_game(out_dir: &Path, snapshot: &Path, reading: &ReadReport) -> Result<
     })
 }
 
-/// The updates the most reviews followed, up to `how_many`, oldest first.
-///
-/// Only updates with
-/// enough reviews either side are taken, and none within four weeks of one already taken, so a
-/// launch and its week of hotfixes are one moment rather than four.
+/// The updates the most reviews followed, up to `how_many`, oldest first. Updates with too few
+/// reviews either side, or within four weeks of one taken, are skipped, so a launch and its
+/// hotfixes are one moment.
 #[must_use]
 pub fn biggest(arounds: &[Around], how_many: usize) -> Vec<&Around> {
     let mut ranked: Vec<&Around> = arounds.iter().filter(|one| one.enough).collect();
@@ -377,12 +355,9 @@ pub fn biggest(arounds: &[Around], how_many: usize) -> Vec<&Around> {
     chosen
 }
 
-/// Where a moment falls on a timeline of `months` (oldest first, a column each), in columns
-/// from its left edge: the month it falls in and how far through that month.
-///
-/// A month with no
-/// reviews has no column, so a moment in one sits where the next column starts. None outside
-/// the months drawn.
+/// Where a moment falls on a timeline of `months` (oldest first, a column each), in columns from
+/// its left edge. A month with no reviews has no column, so a moment in one sits where the next
+/// column starts. None outside the months drawn.
 #[must_use]
 pub fn position(at: i64, months: &[Month]) -> Option<f64> {
     let label = crate::time::year_month(at);
@@ -432,7 +407,6 @@ mod tests {
     use crate::moves::{CLEAR, WORTH_SAYING};
 
     const DAY: i64 = 86_400;
-    /// Midday on 1 March 2024, where the test corpus starts.
     const MARCH: i64 = 1_709_294_400;
 
     fn slot(id: &str) -> usize {
@@ -477,7 +451,6 @@ mod tests {
             "one review can praise and damn the same subject"
         );
 
-        // Counted by month, the sides are the reading's own months, subject by subject.
         for month in &reading.months {
             let within: Vec<&Dated> = reviews
                 .iter()
@@ -520,8 +493,6 @@ mod tests {
         }
     }
 
-    /// `count` reviews written half a minute apart from `from`, the first `complaining` of them
-    /// complaining about bugs and the first `recommending` recommending the game.
     fn written(from: i64, count: u64, complaining: u64, recommending: u64) -> Vec<Dated> {
         (0..count)
             .map(|at| Dated {
@@ -534,8 +505,6 @@ mod tests {
             .collect()
     }
 
-    /// Posted at day 100, with 400 reviews in the four weeks before, a tenth of them about bugs,
-    /// and 300 in the four weeks after, a quarter of them.
     fn patched() -> (Update, Vec<Dated>) {
         let posted = 100 * DAY;
         let mut reviews = written(posted - WINDOW, 400, 40, 360);
@@ -871,7 +840,6 @@ mod tests {
 
     #[test]
     fn an_update_sits_on_the_timeline_where_it_falls_in_its_month() {
-        // 1 March 2024 at midday, 16 March at midday, 29 February at midnight.
         let chart = months(&["2024-02", "2024-03", "2024-05"]);
         assert!((position(MARCH, &chart).unwrap() - (1.0 + 0.5 / 31.0)).abs() < 1e-12);
         let mid = MARCH + 15 * DAY;
@@ -929,8 +897,8 @@ mod tests {
         .unwrap();
         let found = of_game(out.path(), &snapshot, &reading).unwrap().around;
         assert_eq!(found.len(), 1);
-        // The capture was last swept on the evening of 1 April, after only one of April's
-        // reviews in this corpus could have been written.
+        // The capture was last swept after only one of the last month's reviews could have been
+        // written.
         assert_eq!(reading.captured_unix, crate::read::tests::SWEPT);
         assert_eq!((found[0].before.reviews, found[0].after.reviews), (2, 1));
         assert!(!found[0].enough && !found[0].after_whole);

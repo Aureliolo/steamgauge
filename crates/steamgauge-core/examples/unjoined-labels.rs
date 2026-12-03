@@ -1,14 +1,7 @@
-//! Which of a game's labels name a span this build no longer cuts, and what it cuts there now.
-//!
-//! `measure-claims` counts them. A count says how much of the set the splitter has moved past.
-//! It cannot say whether the move was right, and that is the question every splitter change
-//! puts. This prints each such label beside the claims this build cuts across the same bytes,
-//! so the change can be read: a ballot answer now carrying its heading is a repair, and a
-//! sentence now cut in two is a regression.
-//!
-//! Grouped by what happened, because the two are not the same finding: a label whose bytes
-//! now sit inside one larger claim (the splitter joined) and one whose bytes are now cut into
-//! several (the splitter split).
+//! Prints each label whose span this build no longer cuts, beside the claims it cuts there now.
+//! A count cannot say whether the move was right: a ballot answer now carrying its heading is a
+//! repair, a sentence now cut in two is a regression. Grouped by joined or split, which are
+//! different findings.
 //!
 //!     cargo run --release -p steamgauge-core --example unjoined-labels -- 774361
 //!     SHOW=20 cargo run --release -p steamgauge-core --example unjoined-labels -- 774361
