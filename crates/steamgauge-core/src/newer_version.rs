@@ -1,9 +1,8 @@
 //! Whether a newer `SteamGauge` has been released, and what was last heard about it.
 //!
-//! GitHub answers a repository's `/releases/latest` with a redirect to the newest release's tag.
-//! The tag is read from where the redirect points, and the redirect is never followed: one small
-//! request, with no API, no token and no account, so no key exists anywhere that could be taken
-//! and used to push a build. Nothing is downloaded here; `self_update` installs a release.
+//! The newest release is read from where GitHub's `/releases/latest` redirects, and the redirect is
+//! never followed. One small request with no API, token or account, so no key exists that could
+//! push a build.
 
 use std::{path::Path, time::Duration};
 
@@ -11,35 +10,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 
-/// Where this repository's releases are listed. Every page the notice links to is under it.
 pub const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 
-/// The page that redirects to the newest release, which is the question [`Asked::ask`] asks.
 pub const LATEST: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
 
-/// How long an answer stands, in an app left open, before it is asked for again, in seconds.
-/// Opening the app always asks.
 pub const ASK_EVERY: i64 = 6 * 60 * 60;
 
-/// The question runs behind the window and nothing waits on it, so this only bounds how long a
-/// dead connection holds a socket open.
+/// Only bounds how long a dead connection holds a socket, as nothing waits on the question.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 const FILE: &str = "newer-version.json";
 
-/// The last time the release page was asked, and what it said.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Asked {
     /// When it was last asked, in Unix seconds. Zero for never.
     pub at: i64,
     /// When an answer last came back, in Unix seconds. Behind `at` when the last question went
-    /// unanswered. None where no answer ever has.
+    /// unanswered. None before any answer.
     pub answered: Option<i64>,
-    /// The version of the newest release, from the last answer that came back.
     pub latest: Option<String>,
 }
 
-/// A release newer than the running build, as the window shows it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
@@ -50,7 +41,7 @@ pub struct Release {
 }
 
 impl Asked {
-    /// What was last heard, or never asked where there is no file or it cannot be read.
+    /// Never asked where the file is missing or unreadable.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(FILE))
@@ -75,8 +66,7 @@ impl Asked {
         now < self.at || now - self.at >= ASK_EVERY
     }
 
-    /// Asks `page`, which is [`LATEST`], and records the answer. A question that fails, offline
-    /// or otherwise, still counts as a question and keeps the answer before it.
+    /// A failed question still counts as one and keeps the answer before it.
     pub async fn ask(self, page: &str, now: i64) -> Self {
         match latest(page).await {
             Ok(latest) => Self {
@@ -88,13 +78,11 @@ impl Asked {
         }
     }
 
-    /// Whether the last question was answered.
     #[must_use]
     pub fn reached(&self) -> bool {
         self.at != 0 && self.answered == Some(self.at)
     }
 
-    /// The release newer than `running`, where the last answer named one.
     #[must_use]
     pub fn newer_than(&self, running: &str) -> Option<Release> {
         let latest = version(self.latest.as_deref()?)?;
@@ -114,20 +102,15 @@ fn keep(value: &impl Serialize, dir: &Path, file: &str) -> std::io::Result<()> {
 
 const OPENED: &str = "opened-version.json";
 
-/// The version this copy last opened as, and the one it was updated from, so a copy that opens
-/// as a newer version can say what changed.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Opened {
     pub version: String,
-    /// The version opened before this one, where this one is newer.
     pub from: Option<String>,
-    /// Whether the person has been shown what changed since `from`.
     pub seen: bool,
 }
 
 impl Opened {
-    /// What was kept, or none where there is no file or it cannot be read.
     #[must_use]
     pub fn load(dir: &Path) -> Option<Self> {
         let bytes = std::fs::read(dir.join(OPENED)).ok()?;
@@ -143,10 +126,9 @@ impl Opened {
         keep(self, dir, OPENED)
     }
 
-    /// What opening as `running` makes of what was `kept`. A first opening has nothing to tell,
-    /// and nor has one after a newer version, a copy put back. One after an older version tells
-    /// what changed since it until that is shown, and since the oldest version not yet shown
-    /// where several updates came in between.
+    /// A first opening has nothing to tell, and nor has one after a newer version. One after an
+    /// older version tells what changed since it until that is shown, or since the oldest version
+    /// not yet shown.
     #[must_use]
     pub fn opening(kept: Option<Self>, running: &str) -> Self {
         let quiet = Self {
@@ -171,14 +153,13 @@ impl Opened {
     }
 }
 
-/// A tag or a version as a semantic version, with or without the `v` the tags carry.
 #[must_use]
 pub fn version(text: &str) -> Option<semver::Version> {
     semver::Version::parse(text.strip_prefix('v').unwrap_or(text)).ok()
 }
 
-/// The version the release page's redirect names: none where it points anywhere but a release
-/// tag of this repository, which is where it points while nothing has been released.
+/// None where it points anywhere but a release tag of this repository, as it does before any
+/// release.
 fn version_in(location: &str) -> Option<semver::Version> {
     let path = location
         .strip_prefix("https://github.com")
@@ -188,8 +169,7 @@ fn version_in(location: &str) -> Option<semver::Version> {
     version(tag)
 }
 
-/// The version of the newest release, asked of `page`, which is [`LATEST`], without following
-/// its redirect.
+/// Asked of `page` without following its redirect.
 ///
 /// # Errors
 ///
@@ -355,7 +335,6 @@ mod tests {
         assert!(asked.due(1_000_000 + 6 * 60 * 60));
     }
 
-    /// A stand-in release page answering as GitHub does: a redirect to the newest tag.
     fn release_page(answer: stand_in::Answer) -> (stand_in::Server, String) {
         let server = stand_in::Server::new(move |_| answer.clone());
         let page = format!("{}/latest", server.origin());

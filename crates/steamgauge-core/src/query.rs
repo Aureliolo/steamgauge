@@ -1,19 +1,13 @@
 //! Request construction for Steam's `IUserReviewsService/GetAppReviews` web API method.
 //!
-//! The parameter choices encoded here are the difference between a census and a sample.
-//! Measured against Cyberpunk 2077 (app 1091500), Valve's own defaults return 881,295
-//! reviews where an unfiltered request returns 986,295. The 105,000 difference is not
-//! evenly drawn: it hides 17.3% of all negative reviews against 9.6% of positive ones,
-//! because the two default filters remove activated keys and review bombs respectively.
-//! Accepting the defaults biases a corpus against exactly the opinions it exists to count.
-//! The method also defaults to English alone, so every language is asked for by name.
+//! Valve's default filters hide 17.3% of negative reviews against 9.6% of positive ones, so a
+//! census asks for everything unfiltered. The method also defaults to English alone, so every
+//! language is asked for by name.
 
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
-/// Steam's public web API, which serves the reviews and what a developer posts on a game's page.
 pub(crate) const API: &str = "https://api.steampowered.com";
 
-/// The method that serves a game's reviews, a page at a time.
 const GET_APP_REVIEWS: &str = "/IUserReviewsService/GetAppReviews/v1/";
 
 /// `EUserReviewsPurchaseType_All`: activated keys and gifts as well as Steam purchases.
@@ -23,25 +17,17 @@ const EVERY_PURCHASE: u8 = 1;
 /// clamped server-side, so the crawler plans its request budget against this number.
 pub const MAX_PER_PAGE: u16 = 100;
 
-/// Pagination order for a review query.
-///
-/// Valve's helpfulness ordering is deliberately absent. It stalls after a handful of pages: a
-/// measured crawl of a 2,909-review title returned 21 unique reviews before its cursor began
-/// repeating, all drawn from the top of the pile, and Valve documents that it widens its own
-/// day range until it finds something rather than running out. Only the date-ordered modes
-/// walk a corpus to exhaustion.
+/// Valve's helpfulness ordering is deliberately absent: it stalls after a handful of pages, because
+/// Valve widens its own day range until it finds something. Only the date-ordered modes walk a
+/// corpus to exhaustion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortOrder {
-    /// By creation date, newest first. The order used for a full census and for topping up
-    /// against a watermark.
     #[default]
     Recent,
-    /// By last-edit date, newest first. Used to catch reviews edited since the last crawl.
     Updated,
 }
 
 impl SortOrder {
-    /// Valve's `EUserReviewsAppReviewsFilter` value for the order.
     #[must_use]
     pub const fn as_filter(self) -> u8 {
         match self {
@@ -51,7 +37,6 @@ impl SortOrder {
     }
 }
 
-/// A single page request against `GetAppReviews`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewQuery {
     app_id: u32,
@@ -62,7 +47,6 @@ pub struct ReviewQuery {
 }
 
 impl ReviewQuery {
-    /// Starts a query at the beginning of a corpus.
     #[must_use]
     pub fn new(app_id: u32) -> Self {
         Self {
@@ -94,12 +78,8 @@ impl ReviewQuery {
         self
     }
 
-    /// Restricts the query to reviews created within a Unix-timestamp window, both ends
-    /// included.
-    ///
-    /// Date windows are what make a large corpus tractable: they bound how deep any single
-    /// cursor walk goes, and they let independent shards be crawled and resumed in
-    /// parallel rather than as one 10,000-page sequence.
+    /// Both ends included. Date windows bound how deep a cursor walk goes and let shards be crawled
+    /// and resumed in parallel.
     #[must_use]
     pub const fn window(mut self, start: i64, end: i64) -> Self {
         self.window = Some((start, end));
