@@ -1,8 +1,6 @@
 //! No fonts, scripts or stylesheets load from anywhere: a corpus that never left the machine must
-//! not start leaving it when somebody looks at it.
-//!
-//! Every row opens onto the reviews it counted, each linking back to Steam, because a rate nobody
-//! can check is just an assertion.
+//! not start leaving it when somebody looks at it. Every row opens onto the reviews it counted,
+//! each linking back to Steam, because a rate nobody can check is just an assertion.
 
 use std::fmt::Write as _;
 
@@ -63,7 +61,7 @@ const COLUMNS: [(&str, &str); 6] = [
     ),
 ];
 
-/// Below this rate the page prints "less than" instead of a number: there is a rate, and
+/// Below this rate the page prints "<0.1%" instead of a number: there is a rate, and
 /// nothing to rank.
 const TOO_SMALL_TO_RANK: f64 = 0.001;
 
@@ -344,7 +342,7 @@ fn matrix(out: &mut String, report: &Report) {
     out.push_str("</tbody>\n</table>\n</div>\n");
 }
 
-/// The rate must be one the page prints as a number rather than "less than", and the leader
+/// The rate must be one the page prints as a number rather than "<0.1%", and the leader
 /// must differ from the runner-up in the printed figures, or an outline shows a rounding
 /// difference dressed as a finding.
 fn belongs_to(rates: &[Option<f64>]) -> Option<usize> {
@@ -480,7 +478,7 @@ fn game(out: &mut String, app: &AppReport, several: bool) {
 fn facts(out: &mut String, app: &AppReport) {
     let crawl = &app.crawl;
     out.push_str("<dl class=\"facts\">\n");
-    // Rates are over what was counted. Coverage is over what was captured, blank reviews
+    // Rates are over the reviews counted. Downloaded counts every row captured, blank reviews
     // included, so the two figures differ and the page says why.
     fact(out, "Reviews counted", &thousands(app.reading.reviews));
     fact(
@@ -1127,8 +1125,8 @@ fn category_row(out: &mut String, app: &AppReport, category: &SubjectCount, wide
     if has_examples {
         let _ = writeln!(out, "<tr class=\"panel\" id=\"{panel}\"><td colspan=\"7\">");
         if let Some(measured) = measured {
-            // Declined claims are included because the labels the correction rests on were measured
-            // over them too.
+            // Declined claims stay in the denominator because the labels the correction rests on
+            // were measured over them too.
             let observed = (app.reading.claims > 0).then(|| {
                 #[expect(
                     clippy::cast_precision_loss,
@@ -1469,8 +1467,8 @@ fn who_said_it(out: &mut String, app: &AppReport) {
                 escape(kind.label),
                 thousands(kind.reviews)
             );
-            // A kind carries a share against the rest only where both hold enough reviews, and a
-            // gap of no standard errors is never clear, so the sign alone says which way it leans.
+            // A kind has a share against the rest only where both hold enough reviews. Only a clear
+            // gap is toned, and its sign gives the direction.
             match kind.recommended {
                 Some(gap) => {
                     let tone = match (gap.clear, gap.z.is_sign_positive()) {
@@ -1525,8 +1523,8 @@ fn who_said_it(out: &mut String, app: &AppReport) {
     }
 }
 
-/// Shown without a rate: these subjects were found in a hundred reviews chosen to be unlike
-/// each other, and the counting model has never been trained on them.
+/// Shown without a rate: these subjects were found in reviews chosen to be unlike each other,
+/// and the counting model has never been trained on them.
 fn induced(out: &mut String, app: &AppReport) {
     if app.induced.is_empty() {
         return;
@@ -1814,8 +1812,8 @@ fn built_from(app: &AppReport) -> String {
     )
 }
 
-/// A high decline rate has two causes: a category the taxonomy lacks, or a harder per-language
-/// line where the reference set is thinnest. The first wants a category, the second labels.
+/// Language is a cause of a high decline rate besides a missing category, and both of these
+/// sentences ask for labels.
 fn why_it_declines(out: &mut String, app: &AppReport, total: u64) {
     let mut say = |share: &[(String, u64)], sentence: &str| {
         if share.is_empty() {
@@ -2096,7 +2094,8 @@ fn unmeasured_here(out: &mut String, app: &AppReport, why: &str) {
 }
 
 /// On a silver standard, one labeller cannot say whether a disagreement is the model's mistake
-/// or the labeller's, so where a second read exists only the claims both agree on are scored.
+/// or the labeller's, so where a second read exists the score is over the claims both agree on
+/// and the split claims are reported apart.
 fn ceiling_note(out: &mut String, ceiling: &crate::measure::Ceiling) {
     let (Some(between), Some(settled)) =
         (ceiling.between_labellers(), ceiling.against_the_settled())
@@ -2312,7 +2311,7 @@ const LANGUAGES: [(&str, &str, &str); 31] = [
     ("malay", "ms", "Malay"),
 ];
 
-/// Arabic is the only one Steam offers as a review language.
+/// Arabic is the only right-to-left language in the list above.
 const RIGHT_TO_LEFT: [&str; 1] = ["ar"];
 
 /// An unknown name gets no tag rather than a guess: inheriting the page's English is a smaller
@@ -2790,8 +2789,8 @@ mod tests {
 
     #[test]
     fn a_month_too_small_to_carry_a_rate_stays_out_of_the_sparkline() {
-        // One review in a five-review month is 20% and would set the scale for every month that has
-        // something to say. Only the second case should reach the chart.
+        // Five reviews that all raise bugs make 100% and would set the scale for every month that
+        // has something to say. Only the months with enough reviews should reach the chart.
         let noisy = vec![
             month("2024-01", 100, 10),
             month("2024-02", 5, 5),
@@ -2982,7 +2981,6 @@ mod tests {
         );
     }
 
-    /// A rate the model is measured to miss most of is not a count, and the page must say so.
     #[test]
     fn a_set_read_twice_says_what_the_two_labellers_settled() {
         let ceiling = crate::measure::Ceiling {
@@ -3030,6 +3028,7 @@ mod tests {
         assert!(out.is_empty(), "{out}");
     }
 
+    /// A rate the model is measured to miss most of is not a count, and the page must say so.
     #[test]
     fn a_row_the_model_barely_finds_is_marked_as_one() {
         let scored = |labelled, agreed| crate::measure::SubjectAgreement {
@@ -3077,7 +3076,7 @@ mod tests {
         );
         assert!(well.contains("from 100 labels"), "{well}");
 
-        // Twelve labels describe a row. The sensitivity they measure has an interval twenty-five
+        // Twelve labels describe a row. The sensitivity they measure has an interval about forty
         // points wide, and a share divided by it would move by more than itself.
         let mut thin = String::new();
         how_well_this_row_is_known(&mut thin, &scored(12, 10), Some(0.2));
@@ -3210,7 +3209,7 @@ mod tests {
     /// target moved or doubled.
     #[test]
     fn nothing_on_the_page_points_at_something_that_is_not_there() {
-        // Both shapes: the contents, the cross-game matrix and the way back out of a section only
+        // Both shapes: the contents, the cross-game matrix and the links back to the games only
         // exist with more than one game.
         for page in [
             render(&sample_report("ordinary text")),
@@ -3492,7 +3491,7 @@ mod tests {
     }
 
     /// Marking a game as talking about a subject most is a claim, and a row nobody raises has
-    /// nothing to claim: three reviews in a million beat two.
+    /// nothing to claim: three reviews in a hundred thousand beat two.
     #[test]
     fn a_subject_nobody_raises_has_no_game_it_belongs_to() {
         let mut report = two_games();
@@ -4203,8 +4202,8 @@ mod tests {
 
     #[test]
     fn a_corpus_in_the_harder_languages_is_told_that_rather_than_left_to_guess() {
-        // The two sentences give opposite remedies, a category against more labels. Only the first
-        // would offer the rarer cause for the commoner one.
+        // A language the reader is less sure in asks for labels, where an unusual decline otherwise
+        // points at a missing category.
         let mut report = sample_report("It crashes.");
         report.apps[0].reading.strict_languages = vec![("schinese".to_owned(), 400)];
         let page = render(&report);
