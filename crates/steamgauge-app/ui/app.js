@@ -48,10 +48,8 @@ const POLARITIES = new Map([
 ]);
 
 let chosen = null;
-/* The language the shown reading counts, or null for every language. */
 let readLanguage = null;
 
-/* The library as the core lists it, for a game's name and capture facts. */
 async function shelfGame(appId) {
   const held = await invoke('library');
   return held.games.find((game) => game.app_id === appId) ?? null;
@@ -78,8 +76,7 @@ function openGame(appId, named = null) {
   return showGame(appId, named);
 }
 
-/* Draws a game's page where it stands, without moving the page: also how the page follows a job
-   on the game finishing. */
+/* Draws without moving the page: also how the page follows a job on the game finishing. */
 async function showGame(appId, named = null) {
   const game = await shelfGame(appId);
   if (chosen !== appId) {
@@ -127,8 +124,6 @@ async function showGame(appId, named = null) {
   }
 }
 
-/* What changed since the game's page was last seen, then this look recorded, where somebody can
-   see the window. */
 async function seeGame(appId) {
   const still = () => chosen === appId && showing() === 'game';
   await drawSinceLine(appId, openSubject, still);
@@ -139,12 +134,10 @@ async function seeGame(appId) {
   }
 }
 
-/* What is running or waiting, and the last of it that finished. */
 const current = (jobs) =>
   jobs.filter(active).concat(jobs.filter((job) => !active(job)).slice(0, 1));
 
-/* The work on the shown game. Saving its data is shown under the button that asked for it, the
-   rest at the top of the page. */
+/* Saving its data is shown under the button that asked for it, the rest at the top. */
 function drawGameJobs() {
   if (chosen === null) {
     return;
@@ -191,8 +184,6 @@ async function loadTopics(appId) {
   }
 }
 
-/* What reading would take, said before the button is pressed: the reader the first read has to
-   fetch, and on a computer without a graphics card how long it would run. */
 async function drawReadCost(appId) {
   let offer;
   try {
@@ -219,8 +210,7 @@ async function drawReadCost(appId) {
   set(el('read-cost'), parts.join(' '));
 }
 
-/* The core opens the system's save dialog, so the page never names a path. What it writes runs
-   as a job, drawn under the button. */
+/* The core opens the system's save dialog, so the page never names a path. */
 async function exportData() {
   if (chosen === null) {
     return;
@@ -269,10 +259,8 @@ function shape(name, attributes) {
   return node;
 }
 
-/* Reviews per month as bars against the busiest month, and the share recommending the game
-   as a line from none at the bottom to all at the top. The same two shapes the report page
-   draws, in the same coordinate space, so a reader moving between them sees one chart. A
-   rate is drawn only for a month big enough to carry one. The core decides which those are. */
+/* The same two shapes the report page draws, in the same coordinate space, so one chart reads
+   across both. A rate is drawn only for a month big enough to carry one, which the core decides. */
 function drawTimeline(months) {
   const figure = el('timeline');
   figure.hidden = months.length < 2;
@@ -362,8 +350,7 @@ function drawTimeline(months) {
   markUpdates(months);
 }
 
-/* The languages of the whole capture, commonest first, so a reader knows what "reviews"
-   means before reading a rate over them. */
+/* Commonest first, so a reader knows what "reviews" means before reading a rate over them. */
 function drawLanguages(languages, corpus) {
   const line = el('languages');
   line.hidden = languages.length === 0;
@@ -384,9 +371,8 @@ function drawLanguages(languages, corpus) {
   );
 }
 
-/* Loaded after the table rather than with it: it walks the capture for the quoted reviews,
-   and most games have not had their own subjects induced yet, so most of the time there is
-   nothing to show and nothing to wait for. */
+/* Loaded after the table: it walks the capture for the quoted reviews, and most games have no
+   induced subjects yet, so there is usually nothing to show or wait for. */
 async function loadInduced(appId) {
   const section = el('induced');
   section.hidden = true;
@@ -474,9 +460,8 @@ function countedLine(found) {
   return `${parts.join(', ')}. `;
 }
 
-/* How often it is wrong, where that has been measured. A rate without this beside it is an
-   opinion with decimal places, and a game nobody has labelled is told so rather than
-   shown the same table with nothing missing from it. */
+/* A rate without this beside it is an opinion with decimal places, and a game nobody has
+   labelled is told so. */
 function trustLine(found) {
   const { measured } = found;
   const heldOut = found.held_out;
@@ -651,9 +636,8 @@ function drawTopics(found) {
   }
 }
 
-/* What stands out, as the writer put it from the game's themes, or the way to have it written
-   where the themes are found and it is not. An empty paragraph is one the check left nothing
-   of, which is not offered again for the same themes. */
+/* An empty paragraph is one the check left nothing of, which is not offered again for the same
+   themes. */
 function drawParagraph(found) {
   const written = found.paragraph ?? '';
   set(el('in-short'), written);
@@ -701,12 +685,10 @@ async function drawWriteOffer(appId) {
   el('write-offer').hidden = false;
 }
 
-/* Enough of each side to see what stands out. The rest is one click further. */
 const SAID_FIRST = 6;
 let saidAll = false;
 
-/* The particular things praised and complained about, or the way to have them found: they come
-   from the vectors that prepare a game for search by meaning. */
+/* They come from the vectors that prepare a game for search by meaning. */
 function drawSaidMost(found) {
   const section = el('said-most');
   section.hidden = false;
@@ -834,11 +816,9 @@ function evidenceLede(found, subject, narrowed, who) {
     : `${sided} about this.`;
 }
 
-/* `narrowed` is null for every point under the subject, or `{side, term}` for the points on
-   one side, using one word from the strip where `term` is given, or `{side, theme, label}` for
-   the points of one theme. The same page function serves them all, so the strip is a filter on
-   the evidence and not a second view of it. `who` is the kind of reviewer whose reviews alone
-   the points are drawn from, or null for everyone. */
+/* `narrowed` is null for every point under the subject, `{side, term}` for one side's points using
+   a word from the strip, or `{side, theme, label}` for one theme. One page function serves them
+   all, so the strip filters the evidence. `who` limits it to one kind of reviewer, or null. */
 async function openClaims(subject, from, narrowed = null, who = null) {
   reading = { from, narrowed, subject, who };
   go('evidence');
@@ -893,7 +873,6 @@ async function openClaims(subject, from, narrowed = null, who = null) {
   el('later').disabled = upTo >= found.total;
 }
 
-/* From the cockpit: one subject of one game, on the side that moved. */
 async function openSubject(appId, subjectId, side) {
   chosen = appId;
   let found;
@@ -913,9 +892,8 @@ async function openSubject(appId, subjectId, side) {
 
 const NARROW_NONE = { side: null, subject: null };
 
-/* Search by meaning. The window asks before preparing a game for it, shows what each choice
-   costs on this machine, and recommends from what it can see: minutes on a graphics card, hours
-   on a processor. */
+/* The window asks before preparing a game for it and recommends from what it can see: minutes
+   on a graphics card, hours on a processor. */
 let meaningFor = null;
 
 async function drawMeaning(query) {
@@ -1202,10 +1180,8 @@ function drawSaid(found, query, narrow) {
   el('said-strip').hidden = false;
 }
 
-/* The words each side of a subject uses and the other does not, each a button that narrows
-   the page to the points using it. Nothing is drawn for a side with nothing to say, and the
-   whole strip goes when neither side has anything, which on a game the model barely reads is
-   the honest state rather than an empty box. */
+/* Nothing is drawn for a side with nothing to say, and the whole strip goes when neither side
+   has anything, which on a game the model barely reads is the honest state, not an empty box. */
 function drawTerms(subject, narrowed) {
   const sides = [
     ['praised-terms', 'praise', subject.praised_terms],
@@ -1369,10 +1345,8 @@ listen('library', ({ payload }) => {
   }
 });
 
-/* A desktop notification clicked: the game it named. */
 listen('open-game', ({ payload }) => openGame(payload));
 
-/* A program steering the app through its MCP server asked to show the person a page. */
 listen('show', async ({ payload }) => {
   const { page: name, app_id: appId, app_ids: appIds, group, subject, side, query } = payload;
   if (name === 'game') {
@@ -1393,7 +1367,6 @@ listen('show', async ({ payload }) => {
   }
 });
 
-/* It changed something: the page on screen is drawn again from what is there now. */
 listen('steered', () => {
   const now = showing();
   if (now === 'game' && chosen !== null) {

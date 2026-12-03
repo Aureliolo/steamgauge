@@ -9,8 +9,7 @@ let options = null;
 
 const SIZE_TITLE = { small: 'Small reader', standard: 'Standard reader' };
 
-/* What sets a size apart: its agreement on the claims it is surest of, as the cockpit and Storage
-   give it too. It ends the line, so the way to what that figure measures follows it. */
+/* It ends the line, so the way to what that figure measures follows it. */
 function sizeAbout(option, lines) {
   if (option.agreement === undefined) {
     return [lines.join(' ')];
@@ -24,10 +23,9 @@ function sizeAbout(option, lines) {
 
 const EVERY = { 1: 'Every hour', 6: 'Every six hours', 24: 'Once a day', 168: 'Once a week' };
 
-/* Card memory is sold in binary gigabytes: a 24 GB card reports 25.8 decimal ones. */
+/* Card memory is sold in binary gigabytes, so decimal ones read larger. */
 const gib = (bytes) => `${Math.round(bytes / 2 ** 30)} GB`;
 
-/* Why this computer is recommended the reader it is, in one line. */
 function reason(found) {
   const recommended = found.sizes.find((one) => one.name === found.recommended);
   const largest = found.sizes.at(-1);

@@ -116,7 +116,6 @@ export const when = shortMonths(
   }),
 );
 
-// A cell with no number behind it, drawn as the report draws one.
 export const nothing = '–';
 
 /* A share the window is not sent, or one that is not a number, reads as a dash and never as 0%. */
@@ -125,9 +124,8 @@ export const share = {
 };
 
 /* A rate with the two ends of its interval, all at one precision as `figure_text::percent_range`
-   writes them. That is a tenth where any of the three reads with one, or where whole points make
-   the ends read alike. Where tenths read alike too, the interval says nothing the rate beside it
-   does not, and the ends are null. The rate is always the text returned here. */
+   writes them. Where tenths read alike too the interval adds nothing, and the ends are null.
+   The rate is always the text returned here. */
 export function shareRange(rate, low, high) {
   if (missing(rate) || missing(low) || missing(high)) {
     return [share.format(rate), null];
@@ -142,7 +140,6 @@ export function shareRange(rate, low, high) {
     : [written(rate, tenths).text, [first, second]];
 }
 
-/* What each figure of the reader's accuracy measures is written on this page. */
 export const ACCURACY_PAGE = 'https://aureliolo.github.io/steamgauge/accuracy.html';
 
 /* Below this many reviews raising a subject, how they split between praise and complaint is a
@@ -165,7 +162,6 @@ export function set(node, text) {
   node.textContent = text;
 }
 
-/* Text from the core with its commands in backticks, the commands set in code type. */
 export function setWithCode(node, text) {
   node.replaceChildren(
     ...text
@@ -175,8 +171,7 @@ export function setWithCode(node, text) {
   );
 }
 
-/* Builds an element from a tag, a class and children. Text is always set as text, never parsed:
-   game names and reviews come from Steam. */
+/* Text is always set as text, never parsed: game names and reviews come from Steam. */
 export function make(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) {
@@ -238,7 +233,6 @@ export function duration(seconds) {
   return `${Math.round(seconds / 360) / 10} hours`;
 }
 
-/* Time left, said the way a person reads a clock rather than a stopwatch. */
 export function left(seconds) {
   if (seconds < 10) {
     return 'a few seconds left';
@@ -255,7 +249,6 @@ export function left(seconds) {
   return minutes === 0 ? `${hours} h left` : `${hours} h ${minutes} min left`;
 }
 
-/* A Steam language name as a person writes it: `english` is English. */
 export const language = (name) => (name ? name.charAt(0).toUpperCase() + name.slice(1) : name);
 
 export function monthName(label) {
@@ -283,7 +276,6 @@ export function facts(list, entries) {
   }
 }
 
-/* Large figures in cards: the term, the figure, and a line under it. */
 export function tiles(list, entries) {
   list.replaceChildren(
     ...entries.map(([term, value, under]) =>
@@ -298,7 +290,6 @@ export function tiles(list, entries) {
   );
 }
 
-/* Steam's verdict as a pill coloured by which way it leans. */
 export function verdictPill(verdict) {
   if (!verdict) {
     return null;
@@ -330,9 +321,8 @@ export function art(appId, holder = make('span', 'art')) {
   return holder;
 }
 
-/* Pages register what to do when they are shown. Anything can ask to go to one. A page with no
-   place of its own in the sidebar, a game's, names the one it is reached from, which stays marked
-   while it is open. */
+/* A page with no place of its own in the sidebar, a game's, names the one it is reached from,
+   which stays marked while it is open. */
 export function page(name, node, onShow, under = name) {
   pages.set(name, { node, onShow, under });
 }
@@ -358,7 +348,6 @@ export function go(name, ...args) {
 
 export const showing = () => current;
 
-/* Each button under `root` that names an element in data-copies copies that element's text. */
 export function copiers(root) {
   for (const copier of root.querySelectorAll('[data-copies]')) {
     copier.addEventListener('click', async () => {
@@ -382,7 +371,6 @@ export function openOutside(url) {
   }
 }
 
-/* The way to the accuracy page from a figure that says how well the reader agrees. */
 export function accuracyLink(label = 'Accuracy') {
   const link = make('a', 'accuracy-link', label);
   link.href = ACCURACY_PAGE;
@@ -393,8 +381,6 @@ export function accuracyLink(label = 'Accuracy') {
   return link;
 }
 
-/* A reader's role as a sentence, with the way to the accuracy page after the ones that state an
-   agreement. `after` is whatever else the line says. */
 export function roleLine(role, after = '') {
   return [
     `${role.charAt(0).toUpperCase()}${role.slice(1)}.${after}`,
