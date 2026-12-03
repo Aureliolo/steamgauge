@@ -1,9 +1,5 @@
-// What a person using a screen reader, a keyboard, or eyes that need more contrast would find
-// wrong with a page, as axe-core finds it against WCAG 2.2 at levels A and AA.
-//
-// axe-core is the one package the checks under tools/ install (`npm ci` in tools/). It is put
-// into the page through the DevTools protocol rather than a script tag, so the page's own
-// content security policy stays exactly what it ships with.
+// axe-core finds what a screen reader, a keyboard or weak eyes would hit on a page, against WCAG 2.2 A and AA.
+// It is injected through the DevTools protocol, not a script tag, so the page's content security policy stays as shipped.
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +10,7 @@ const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 let source = null;
 
-/// Every rule `where` breaks, one line each: the page or state, what is wrong, and the first
-/// elements it is wrong on. `evaluate` is the connection's, which awaits and returns by value.
+// Every rule `where` breaks, one line each. `evaluate` is the connection's, which awaits and returns by value.
 export async function audit(evaluate, where) {
   source ??= await readFile(AXE, 'utf8').catch(() => {
     throw new Error(`${AXE} is missing: run \`npm ci\` in tools/`);

@@ -1,12 +1,7 @@
-// Driving headless Chrome over the DevTools protocol, which every browser check here needs.
-//
-// Chrome is found through CHROME_PATH, or in the usual places on each platform.
-//
-// The debugging port is Chrome's to choose. A fixed one is a shared name between processes
-// that have nothing else in common: five of these run one after another in CI, and a Chrome
-// that outlives the script that spawned it holds the number the next one asks for, which
-// comes back as a browser that started and never answered. Asking for port zero and reading
-// back what it bound leaves nothing to collide over.
+// Drives headless Chrome over the DevTools protocol for every browser check here. Chrome is found
+// through CHROME_PATH or the usual places. The debugging port is Chrome's to choose (port zero, read back):
+// a fixed one collides with a Chrome that outlived its script and still holds it, which shows as a
+// browser that started and never answered.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -43,13 +38,11 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const START_LIMIT_MS = 90_000;
 
-// What the page calls when it goes hidden, on every document it loads.
 const HIDDEN = 'steamgaugeCheckWentHidden';
 // Set on a page about to be reloaded, so the page that replaces it is told from it.
 const LEFT = 'steamgaugeCheckLeftForReload';
 
-/// Starts Chrome on the page, in a profile of its own, and waits for it to say which port it
-/// listens on. Throws with whatever Chrome said if it dies first.
+// Waits for Chrome to report its port. Throws with Chrome's own output if it dies first.
 async function open(url, { prefix = 'steamgauge-check-' } = {}) {
   const profile = await mkdtemp(join(tmpdir(), prefix));
   const chrome = spawn(
@@ -64,11 +57,9 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
       // A runner's /dev/shm is small enough that Chrome's renderer falls over on it, and the
       // fall is silent.
       '--disable-dev-shm-usage',
-      // Every page checked is a file or is served from 127.0.0.1, and holds to fetching nothing
-      // else, so no name needs resolving. Closing that off also keeps out an extension a
-      // machine's policy force-installs into every profile, a fresh headless one included: it
-      // downloads from the Web Store and opens a sign-in page in front of the one under test,
-      // which hides it.
+      // Pages are files or served from 127.0.0.1 and fetch nothing else, so no name needs resolving. This also keeps
+      // out an extension a machine's policy force-installs into every profile, which opens a sign-in page in front
+      // of the page under test.
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
       url,
     ],
@@ -85,10 +76,9 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
     stopped = signal ? `killed by ${signal}` : `exited with ${code}`;
   });
 
-  // A start usually takes a second or two, but on a CI runner two in twenty-three needed more
-  // than twenty, still starting with nothing wrong. The wait is for a browser that will never
-  // answer, so it is set well past a slow one, and a slow one is said out loud: a start that
-  // keeps getting slower is a finding, and a limit that is simply raised would hide it.
+  // A CI runner can need over twenty seconds to start with nothing wrong, so the wait is set well past a slow
+  // start. A slow start is said out loud, since a limit that is simply raised would hide a start that keeps
+  // getting slower.
   const active = join(profile, 'DevToolsActivePort');
   const started = Date.now();
   while (Date.now() - started < START_LIMIT_MS) {

@@ -1,13 +1,6 @@
-// Reads and makes the git refs a release is built on: whether a tag or a branch exists, and
-// creating one.
-//
-// One `gh api` call whose failure is read as "absent" is exactly wrong here: a 503 would call a
-// taken tag free and send a release after a version that can never be tagged. Only a 404 is
-// absent, and anything else is asked again (github.mjs).
-//
-// Creating can be repeated: a ref that already exists at the commit asked for is the ref wanted,
-// so a run retried after its create reached GitHub and the answer did not come back still
-// succeeds. A ref at another commit is refused, because moving it is not what was asked.
+// The git refs a release is built on: whether a tag or branch exists, and creating one.
+// Only a 404 means absent: a 503 read as absent would call a taken tag free. Anything else is asked again (github.mjs).
+// Creating is repeatable: a ref already at the commit asked for succeeds, and a ref at another commit is refused.
 //
 //   node tools/release/github-ref.mjs state tags/v0.1.0             prints present or absent
 //   node tools/release/github-ref.mjs create heads/release/v0.1.0 <sha>

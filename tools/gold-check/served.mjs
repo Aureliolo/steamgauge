@@ -1,15 +1,7 @@
-// Drives the adjudication page as it is actually served, and fails if an answer does not reach
-// the disk.
-//
-// `check.mjs` opens the page as a file, where the browser is the only copy. `steamgauge gold
-// --serve` is the way the page is meant to be run, and there the promise is stronger: every
-// answer is on disk before the next question is drawn, and reopening the page anywhere carries
-// on from the file rather than from this browser's storage. That promise has a failure mode
-// nobody would notice until it mattered, because a POST that silently does nothing looks
-// exactly like one that worked.
-//
-// The server here stands in for the Rust one, which is unit tested separately. What is being
-// checked is the page's half of the contract.
+// Drives the adjudication page as `steamgauge gold --serve` serves it. Every answer must be on disk
+// before the next question is drawn, and a POST that silently does nothing looks like one that worked.
+// `check.mjs` covers the page opened as a file. The server here stands in for the Rust one, which is
+// unit tested separately, so only the page's half of the contract is checked.
 //
 //   cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
 //   node tools/gold-check/served.mjs sample-gold.html
@@ -38,10 +30,8 @@ const server = createServer((request, reply) => {
     return;
   }
   if (request.method === 'POST' && path === '/answers') {
-    // The first post is kept late on purpose. A subject and a polarity are two keys and two
-    // posts, and a page that sends the second before the first has been answered lets them
-    // land in either order: the older one, with no polarity, then overwrites the newer. That
-    // failed this check one run in twelve by chance. Held back, it fails every time it can.
+    // The first post is held back on purpose. A subject and a polarity are two posts, and a page that sends the
+    // second before the first is answered lets the older one land last and overwrite the newer.
     const late = posts === 0 ? 300 : 0;
     posts += 1;
     let body = '';
@@ -67,8 +57,7 @@ const server = createServer((request, reply) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const served = `http://127.0.0.1:${server.address().port}/`;
 
-// Answers the first question by its keyboard shortcut, the way a reader does, and says which
-// subject that was so the answer the server receives can be checked against it.
+// Returns the subject picked, so the answer the server receives can be checked against it.
 const ANSWER = `(function () {
   var press = function (key) {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));

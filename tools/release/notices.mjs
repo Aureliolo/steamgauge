@@ -1,18 +1,10 @@
-// THIRD-PARTY-NOTICES.txt, which every release archive carries beside LICENSE: the licence of
-// each crate compiled into the binary and the notices those licences ask to travel with a copy,
-// then ONNX Runtime's, which the binary is linked with, and DirectML's where DirectML.dll ships.
+// THIRD-PARTY-NOTICES.txt for a release archive: each compiled crate's licence and the notices it asks to travel with
+// a copy, then ONNX Runtime's and DirectML's. `write` refuses a crate whose licence about.toml does not accept, or whose
+// text is SPDX's template for a licence naming a holder: cargo-about inserts it silently, and a blank holder is no notice.
+// `check` reads an unpacked archive back: the notices must name every resolved crate from outside this repository.
 //
 //   node tools/release/notices.mjs write <cargo-about> <target> <feature or ""> <output>
 //   node tools/release/notices.mjs check <target> <notices> <crates.txt> <Cargo.lock> <archive dir>
-//
-// `write` resolves the crates the way the build does, for one target and its GPU feature from
-// Cargo.lock, through cargo-about and third-party/about.toml. It refuses a crate whose licence
-// is not accepted there, and one whose text is SPDX's template for a licence that names a
-// copyright holder: cargo-about puts the template in without a word when a crate ships no
-// licence file it recognises, and a template with the holder left blank is no notice at all.
-// `check` reads an unpacked archive back: the notices must name every crate its build
-// resolved that did not come from this repository, and every file in it must be one whose
-// licence the notices or LICENSE cover.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -36,9 +28,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THIRD_PARTY = join(ROOT, 'third-party');
 const APP_MANIFEST = join(ROOT, 'crates', 'steamgauge-app', 'Cargo.toml');
 
-// What third-party/ holds for the two components no crate carries the licence of. A new ONNX
-// Runtime arrives with an ort-sys update, and `write` refuses it until the texts here are
-// replaced with that version's and the version below with it.
+// What third-party/ holds for the two components no crate carries the licence of. A new ONNX Runtime arrives
+// with an ort-sys update, and `write` refuses it until the texts and the version below are replaced.
 const ONNX_RUNTIME = {
   files: ['onnxruntime/LICENSE', 'onnxruntime/ThirdPartyNotices.txt'],
   heading: 'ONNX Runtime',
@@ -58,9 +49,8 @@ const DIRECTML = {
   version: '1.15.4',
 };
 
-// The C++ runtime tools/release/runtime-dlls.mjs places beside the Windows binary: whatever of
-// these the binary and DirectML.dll import, copied unmodified from the Visual C++ redistributable
-// folder of the Visual Studio that built them, so its version follows that Visual Studio's.
+// The C++ runtime that runtime-dlls.mjs places beside the Windows binary, copied unmodified from the Visual Studio
+// that built them, so its version follows that Visual Studio's.
 const CPP_RUNTIME = {
   dll: /^(?:msvcp140(?:_[a-z0-9_]+)?|vcruntime140(?:_[a-z0-9_]+)?|concrt140|vccorlib140)\.dll$/iu,
   heading: 'Microsoft Visual C++ runtime',
@@ -154,8 +144,7 @@ function onnxRuntimeDistribution(table, target, features) {
 const CRATES_IO =
   /^(?:registry|sparse)\+https:\/\/(?:github\.com\/rust-lang\/crates\.io-index|index\.crates\.io\/)$/u;
 
-// Where a crate's source can be had, which MPL-2.0 asks an executable to say of every file under
-// it and which is worth saying of all of them.
+// MPL-2.0 asks an executable to say where the source of every file under it can be had, so every crate gets it.
 function sourceOf(pkg) {
   if (CRATES_IO.test(pkg.source ?? '')) {
     return `https://crates.io/crates/${pkg.name}/${pkg.version}`;
@@ -210,8 +199,6 @@ function groupTexts(licences) {
     );
 }
 
-// The crates with no licence text of their own: none at all, or SPDX's template for a licence
-// that names a holder.
 function cratesWithoutText(about) {
   const problems = [];
   const covered = new Set();
@@ -240,7 +227,6 @@ function section(title) {
   return [RULE, title, RULE, ''].join('\n');
 }
 
-// ONNX_RUNTIME or DIRECTML with the texts third-party/ holds for it, as renderNotices takes them.
 function withTexts(component) {
   const texts = component.files.map((file) => {
     const text = normaliseText(readFileSync(join(THIRD_PARTY, file), 'utf8'));
@@ -249,10 +235,8 @@ function withTexts(component) {
   return { ...component, texts };
 }
 
-// `about` is cargo-about's JSON and `notices` the NOTICE files found in the crates, as
-// { text, crates }. `onnxRuntime` and `directml` are the entries above with their texts read
-// into `texts`, and `directml` is null for an archive DirectML.dll is not in. Every Windows
-// archive carries the C++ runtime, last.
+// `about` is cargo-about's JSON and `notices` the NOTICE files as { text, crates }. `directml` is null for an
+// archive without DirectML.dll. Every Windows archive carries the C++ runtime, last.
 function renderNotices({ target, about, notices, onnxRuntime, directml }) {
   const cppRuntime = cppPartNumber(target, directml);
   const parts = [
@@ -404,7 +388,6 @@ function cppRuntimePart(cppRuntime) {
   ];
 }
 
-// The `name version` lines of part 1.
 function listedCrates(notices) {
   const lines = notices.split('\n');
   const start = lines.findIndex(
@@ -426,7 +409,6 @@ function listedCrates(notices) {
   return listed;
 }
 
-// The crates Cargo.lock says come from somewhere other than this repository.
 function publishedCrates(lock) {
   const published = new Set();
   for (const block of lock.split(LOCK_PACKAGE_BOUNDARY).slice(1)) {
@@ -625,7 +607,6 @@ function runCargoAbout(cargoAbout, target, feature) {
   }
 }
 
-// NOTICE, NOTICE.txt and the like at each crate's root, one entry per distinct text.
 function noticeFiles(about) {
   const byText = new Map();
   for (const { package: pkg } of about.crates) {

@@ -1,15 +1,9 @@
-// Refuses a program that sends its requests to the origin STEAMGAUGE_STAND_IN names, which only
-// a debug build may do.
+// Refuses a program that sends requests to the origin STEAMGAUGE_STAND_IN names, which only a debug build may do.
+// A search of the binary cannot settle it (on Linux short names are built from immediate stores), so the program is run:
+// `update`, with the variable naming a listener and every other host behind an absent proxy. A request the listener
+// hears means it reads the variable. A first run behind a listening proxy that hears nothing means the check is blind.
 //
 //   node tools/release/stand-in-check.mjs <program>
-//
-// A search of the binary for the name cannot settle it. On Linux the compiler builds a short name
-// from immediate stores, so the bytes of a name the program reads need not appear in a row. So the
-// program is run instead: `update`, with the variable naming a listener here and every other host
-// behind a proxy that is not there. A request the listener hears is a program that reads it.
-//
-// A first run sends `update` through a proxy that is a second listener. Hearing nothing there means
-// the check could not see the program's requests at all, and it says so rather than passing.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import process from 'node:process';
@@ -18,7 +12,6 @@ import { isMain } from './github.mjs';
 /** A port on this machine nothing listens on, so a request sent there fails at once. */
 const NOWHERE = 'http://127.0.0.1:9';
 
-/** How long one run of the program may take before it is stopped. */
 const LIMIT_MS = 60_000;
 
 /** The proxy variables a program's HTTP client reads, in both cases. */
@@ -31,7 +24,6 @@ const PROXIES = [
   'all_proxy',
 ];
 
-/** A listener on 127.0.0.1 that counts the connections made to it and closes each. */
 function listener() {
   return new Promise((resolve) => {
     let heard = 0;
@@ -49,7 +41,6 @@ function listener() {
   });
 }
 
-/** `command` with `update` after it, in an environment of this one with `changes` applied. */
 function ran(command, changes) {
   const environment = { ...process.env };
   for (const name of [...PROXIES, 'NO_PROXY', 'no_proxy', 'STEAMGAUGE_STAND_IN']) {
@@ -69,16 +60,11 @@ function ran(command, changes) {
   });
 }
 
-/** Every proxy variable set to `origin`. */
 function behind(origin) {
   return Object.fromEntries(PROXIES.map((name) => [name, origin]));
 }
 
-/**
- * What the listeners heard from `command`: `seen` from its run behind a listening proxy, `standIn`
- * from its run with the variable naming a listener and every other host behind a proxy that is
- * not there.
- */
+/** What the listeners heard from `command`: `seen` behind a listening proxy, `standIn` with the variable naming a listener. */
 async function heardFrom(command) {
   const proxy = await listener();
   await ran(command, behind(proxy.origin));

@@ -1,13 +1,7 @@
-// Whether the code a release ships passed every check the branch ruleset requires, read from the
-// pull request that brought it to main rather than run again.
-//
-// The release commit only raises the version (scope.mjs), so the code it ships is its parent's.
-// A parent that itself holds no code, the package managers' manifests merged after the last
-// release or another version raise, ships its own parent's code, and its pull request had its
-// builds skipped for that reason. So the walk goes back over those to the first commit that
-// changed code. That commit's pull request has to have run every required check to success on a
-// head whose tree is the commit's own: main requires a branch to be up to date before it merges,
-// so the squash of a passing head is exactly what was checked.
+// Whether the code a release ships passed every required check, read from the pull request that
+// brought it to main. The release commit only raises the version, so the code is its parent's. A parent
+// holding no code had its builds skipped, so the walk goes back to the first commit that changed code. Its
+// pull request needs every required check green on a head whose tree is the commit's: main requires an up-to-date branch.
 //
 //   GH_REPO=<owner/repo> GH_TOKEN=<token> node tools/release/checked.mjs <release commit>
 import { execFileSync } from 'node:child_process';
@@ -19,13 +13,9 @@ import { scopeOf } from './scope.mjs';
 // More commits in a row with no code than any run of releases and manifest updates leaves.
 const MOST_WITHOUT_CODE = 50;
 
-// `look` answers each question about the history:
-//   parent(commit)        the commit before it on main
-//   kind(commit)          scope.mjs's verdict on what the commit changed against its parent
-//   merged(commit)        { number, head } of the pull request squashed into it, or null
-//   tree(commit)          its tree
-//   checks(head)          Map of check name to its latest conclusion on that head
-//   required              the names the ruleset requires
+// `look` answers questions about the history: parent, kind (scope.mjs's verdict on the commit's change),
+// merged ({ number, head } of the squashed pull request, or null), tree, checks (Map of check name to
+// latest conclusion on a head) and required (the ruleset's names).
 async function requirePassed(look, pull, commit) {
   if ((await look.tree(pull.head)) !== (await look.tree(commit))) {
     throw new Error(`#${pull.number}'s checked head ${pull.head} is not the code ${commit} holds.`);
@@ -65,7 +55,6 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
-// Each check name's latest conclusion on `head`, over every page of check runs.
 async function latestConclusions(get, repository, head) {
   const latest = new Map();
   for (let page = 1; ; page += 1) {
