@@ -1,16 +1,7 @@
-//! The model that writes a game's paragraph from what its players praise and complain about.
-//!
-//! Qwen3-4B-Instruct-2507, exported by `training/export_writer.py` with int4 weights into one
-//! graph that takes tokens, a mask and the cache of past keys and values, and gives the next
-//! token's logits. It is decoded here a token at a time, always taking the likeliest token, so
-//! the same themes give the same paragraph. What it writes is then held to what it was told:
-//! a sentence with a number or a quotation the themes do not hold is left out ([`checked`]).
-//!
-//! It runs on the processor everywhere. The graph is built for the processor's int4 kernels;
-//! `DirectML` runs it at under a third of the speed and writes nonsense from it.
-//!
-//! Like the search models it is pinned by hash and fetched from where it is published. A copy
-//! already in the model cache that matches its pins is used and nothing is fetched.
+//! The model that writes a game's paragraph from what its players praise and complain about. It is
+//! decoded a token at a time, always taking the likeliest, so the same themes give the same
+//! paragraph. A sentence with a number or quotation the themes do not hold is left out
+//! ([`checked`]). It runs on the processor: `DirectML` is a third as fast and writes nonsense.
 
 use std::{
     path::{Path, PathBuf},
@@ -50,15 +41,14 @@ static PROMPT: LazyLock<Prompt> = LazyLock::new(|| {
         .expect("writer-prompt.json is part of this build and parses")
 });
 
-/// Where the writer is published and cached, and its three files.
 #[derive(Debug, Clone, Copy)]
 pub struct WriterModel {
     pub name: &'static str,
     /// Empty until published.
     pub repository: &'static str,
-    /// The commit it is fetched from. Empty until published.
+    /// Empty until published.
     pub revision: &'static str,
-    /// The release tag that commit carries, to name it to a person. Empty until published.
+    /// Empty until published.
     pub release: &'static str,
     /// The Hub's origin, [`model::HUB`] everywhere but a test.
     pub hub: &'static str,
@@ -120,12 +110,10 @@ impl WriterModel {
         self.assets.iter().all(|asset| asset.hashed_in(&dir))
     }
 
-    /// Makes sure every file is here and matches its pin, and fetches what is missing.
-    ///
     /// # Errors
     ///
-    /// Fails if a file is missing and the writer has not been published, if a fetched file does
-    /// not match its pin, or on transport and filesystem failures.
+    /// Fails if a file is missing and the writer has not been published, if a fetched file does not
+    /// match its pin, or on transport and filesystem failures.
     pub async fn ensure(
         self,
         cache_dir: &Path,
@@ -160,18 +148,15 @@ const HEAD_WIDTH: usize = 128;
 /// to lead a paragraph with, and every point lengthens the prompt the processor reads first.
 const POINTS_TOLD: usize = 8;
 
-/// Other subjects named beside a point, as the page names them.
 const ALSO_TOLD: usize = 3;
 
 /// About how long one paragraph takes: 35 seconds for the eight points of each side on a
 /// desktop processor of sixteen cores, and longer on a laptop's.
 pub const SECONDS: f64 = 60.0;
 
-/// The writer, loaded.
 pub struct Writer {
     session: Session,
     tokenizer: Tokenizer,
-    /// The cache inputs, each with the output that fills it on the next step.
     pasts: Vec<(String, String)>,
     heads: usize,
     width: usize,
@@ -224,8 +209,8 @@ impl Writer {
         })
     }
 
-    /// The model's answer to a prompt in its chat format, taking the likeliest token at every
-    /// step, as far as [`MOST_TOKENS`] or until it stops; `None` where `stop` was set first.
+    /// Likeliest token at every step, as far as [`MOST_TOKENS`] or until it stops. `None` where
+    /// `stop` was set first.
     ///
     /// # Errors
     ///
@@ -272,8 +257,6 @@ impl Writer {
         }
     }
 
-    /// Reads `ids` after the `seen` tokens the cache holds, and gives the likeliest next token
-    /// with the cache that now holds them all.
     fn step(
         &mut self,
         ids: &[u32],
@@ -319,10 +302,8 @@ impl Writer {
     }
 }
 
-/// What the writer is told about one game, and what its paragraph is held to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
-    /// The whole prompt, in the model's chat format.
     pub prompt: String,
     /// What it is told, without the instructions: every number it may give is in here.
     told: String,
@@ -433,10 +414,8 @@ fn sentences(text: &str) -> Vec<&str> {
     found
 }
 
-/// The numbers a sentence gives, as written: "1,840", "12%", "4.5".
-///
-/// One pass over the bytes, each looked at once, so no change to the arithmetic can make it
-/// run for ever or find a number twice.
+/// Numbers as written: "1,840", "12%", "4.5". One pass over the bytes, each looked at once, so no
+/// change to the arithmetic can make it run for ever or find a number twice.
 fn numbers(sentence: &str) -> Vec<&str> {
     let bytes = sentence.as_bytes();
     let mut found = Vec::new();
@@ -461,7 +440,6 @@ fn numbers(sentence: &str) -> Vec<&str> {
     found
 }
 
-/// What a sentence puts in quotation marks, straight or curly.
 fn quotations(sentence: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let mut open: Option<usize> = None;
@@ -540,12 +518,9 @@ fn british(text: &str) -> String {
     out
 }
 
-/// The paragraph without any sentence the brief does not bear out: one giving a number it was
-/// not told, or quoting words no label or quote it was given holds.
-///
-/// `None` where nothing is
-/// left, because a paragraph of one surviving clause reads as the whole of what players say.
-/// What is kept is in British spelling outside its quotations.
+/// Drops any sentence giving a number it was not told or quoting words no label or quote holds.
+/// `None` where nothing is left, because one surviving clause reads as the whole of what players
+/// say. Text outside quotations is British spelling.
 #[must_use]
 pub fn checked(paragraph: &str, brief: &Brief) -> Option<String> {
     let told = plain(&brief.told);
@@ -564,7 +539,6 @@ pub fn checked(paragraph: &str, brief: &Brief) -> Option<String> {
     (kept.len() >= FEWEST_SENTENCES).then(|| kept.join(" "))
 }
 
-/// Sentences a paragraph needs to be shown at all.
 const FEWEST_SENTENCES: usize = 2;
 
 /// Whether somebody asked for paragraphs to be written, kept in the library: the writer is a
@@ -577,7 +551,6 @@ pub struct Choice {
 const CHOICE_FILE: &str = "writer-choice.json";
 
 impl Choice {
-    /// The choice kept in `dir`, or none made where there is no file or it cannot be read.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(CHOICE_FILE))
@@ -597,7 +570,6 @@ impl Choice {
 
 const FILE: &str = "paragraph.json";
 
-/// A game's paragraph as written, for the themes and the writer it was written from.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Paragraph {
     pub text: String,
@@ -625,7 +597,6 @@ impl Paragraph {
         }
     }
 
-    /// The paragraph written for the themes at `snapshot` as they now are, by this writer.
     #[must_use]
     pub fn load(snapshot: &Path) -> Option<Self> {
         let paragraph: Self =
@@ -662,7 +633,6 @@ mod tests {
         tiny_model::{Dim, Graph, word_tokenizer, write_json},
     };
 
-    /// What a stand-in writer's cache is.
     enum Cache {
         Float,
         Integer,
@@ -683,7 +653,6 @@ mod tests {
         write_stand_in(cache_dir, cache, graph);
     }
 
-    /// `graph`, which gives the logits, with the cache and the tokenizer of one, two, three.
     fn write_stand_in(cache_dir: &Path, cache: &Cache, mut graph: Graph) {
         let dir = WRITER.dir(cache_dir);
         let dims = [
