@@ -1,12 +1,14 @@
 """Publishes a release to Hugging Face, and pins the tool to it in the same motion.
 
-Five repositories under one owner, each given one commit holding every file and tagged with the
+Six repositories under one owner, each given one commit holding every file and tagged with the
 release (`v1`, `v2`, ...):
 
 - `game-review-reader` and `game-review-reader-small`: the sizes that ship, from
   `reference/reader-sizes.json`, each with a card written from its run.
 - `steamgauge-search-encoder` and `steamgauge-search-reranker`: the two exports search by
   meaning runs, from the model cache, exactly the files `search_models.rs` pins.
+- `steamgauge-writer`: the local writer's export from `export_writer.py`, the files `writer.rs`
+  pins.
 - `game-review-claims`, a dataset: every label, the second labels, the person's gold answers
   and judgements, what Steam shows about each labelled review, and `fetch_text.py`. Never the
   review text and never the author: the words are the reviewers' and the author is a person.
@@ -14,8 +16,8 @@ release (`v1`, `v2`, ...):
 Publishing without pinning would be the one thing worse than not publishing. The tool fetches
 every file from the commit it is pinned to and checks it against its hash, so a model uploaded
 and not pinned is a model nobody can use, and a pin typed by hand is a hash somebody typed. This
-pins the commits the uploads made and the hashes of the exact bytes uploaded, into `reader.rs`
-and `search_models.rs`.
+pins the commits the uploads made and the hashes of the exact bytes uploaded, into `reader.rs`,
+`search_models.rs` and `writer.rs`.
 
     steamgauge export-review-facts --to review-facts.jsonl
     python publish.py --owner <user> --tag v1 --reviews review-facts.jsonl [--dry-run]

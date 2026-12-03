@@ -438,9 +438,10 @@ const fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-/// Every labelled claim that is not contested is a query, not a centroid: `policy` spans DRM,
-/// region locks and delistings, and their mean is near none of them. The common subjects' claims
-/// are queries too, or one short query pulls in every short claim.
+/// Every labelled claim that is not contested is a query, not a centroid:
+///
+/// `policy` spans DRM, region locks and delistings, and their mean is near none of them. The common
+/// subjects' claims are queries too, or one short query pulls in every short claim.
 #[derive(Debug)]
 pub struct Neighbours {
     /// In [`KEYWORDS`] order.

@@ -845,8 +845,9 @@ impl Cut {
 pub type CutSpans = std::collections::HashMap<String, Cut>;
 
 /// The text of every review drawn from a game, one JSON object a line in review id order, because
-/// an edit moves every offset a label names. A review drawn before its text was kept is rebuilt
-/// from its samples ([`crate::drawn_text`]).
+/// an edit moves every offset a label names.
+///
+/// A review drawn before its text was kept is rebuilt from its samples ([`crate::drawn_text`]).
 pub const REVIEWS: &str = "reviews.jsonl";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -350,8 +350,9 @@ fn shown_at<'a>(
 }
 
 /// The blind sample comes from held-out games only, because a gold figure has to be about games
-/// that chose nothing. Each review is cut again from its kept text, since stored spans may come
-/// from an older splitter.
+/// that chose nothing.
+///
+/// Each review is cut again from its kept text, since stored spans may come from an older splitter.
 ///
 /// # Errors
 ///

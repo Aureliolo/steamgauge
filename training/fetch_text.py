@@ -2,8 +2,8 @@
 
 The dataset carries no review text: the words are their authors', and they stay on Steam.
 This fetches each labelled review from Steam's public web API, checks it against the
-fingerprint of the text the labels were written against, and writes every claim with its text
-cut out at the byte offsets its label names.
+fingerprint of the text the labels were written against, and writes the claims with their text
+cut out at the byte offsets their labels name.
 
     python fetch_text.py --data <dataset folder> --to claims-with-text.jsonl
 

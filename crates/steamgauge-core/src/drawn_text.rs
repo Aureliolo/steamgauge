@@ -236,6 +236,7 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
 }
 
 /// Puts every review of `game` whose kept text does not hold its claims back to its drawn text.
+///
 /// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
 /// finishes. A second run changes nothing.
 ///

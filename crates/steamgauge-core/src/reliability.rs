@@ -140,8 +140,9 @@ pub fn over(paired: &Paired) -> Reliability {
 }
 
 /// Whether `ambiguous` means what the sheet says: if so, a claim neither labeller flagged is one
-/// the rules settle, and its subject should almost always agree. If not, the reports cannot read
-/// the field as they do.
+/// the rules settle, and its subject should almost always agree.
+///
+/// If not, the reports cannot read the field as they do.
 #[derive(Debug, Clone, Serialize)]
 pub struct Contested {
     pub first_share: Option<f64>,

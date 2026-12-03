@@ -1837,7 +1837,7 @@ def write_logits(setup: Setup, out_logits: Path) -> None:
         subjects=np.array(data.subjects),
         **aspect_arrays,
     )
-    print(f"held-out logits written to {out_logits}")
+    print(f"validation logits written to {out_logits}")
 
 
 def record_of(
@@ -2263,7 +2263,7 @@ def parse() -> argparse.Namespace:
     parser.add_argument(
         "--save-logits",
         default=None,
-        help="write the held-out claims' subject logits, with their game, review and claim "
+        help="write the validation claims' subject logits, with their game, review and claim "
         "index, to this .npz. What the confidence and threshold study reads.",
     )
     parser.add_argument("--run-id", default=None)
