@@ -66,8 +66,7 @@ SETTINGS = {
     "pool_weight": None,
     "pool_temperature": None,
     # A fold is another validation set, so two folds of one configuration are two
-    # experiments, not a spread: five folds of the shipped configuration land twelve points
-    # apart on coverage, which says how much the games differ and nothing about the seed.
+    # experiments, not a spread: their gap says how much the games differ, not about the seed.
     "fold": None,
 }
 
@@ -238,9 +237,8 @@ def index(found: list[Run], shipped: dict[str, str], to: Path) -> None:
 
     Generated rather than kept by hand, since a hand-kept list goes stale.
     """
-    # What a run changed is the only thing that makes its name unnecessary, and the name is
-    # what nobody can look up. Measured against the commonest configuration rather than a
-    # chosen one, so the baseline is whatever most of the work was done at.
+    # The baseline is the commonest configuration, backbone aside, so a row lists only what
+    # differs from where most of the work was done.
     usual = Counter(
         tuple((key, str(setting(run, key))) for key in SETTINGS if key != "backbone")
         for run in found
@@ -313,9 +311,8 @@ def spread(found: list[Run], against: Run | None) -> None:
     """
     families: dict[tuple[str, ...], list[Run]] = {}
     for run in found:
-        # A run from before the seed was recorded was not seeded at all, so it is a draw from
-        # the configuration rather than a repeat of a named one. It cannot join the spread:
-        # nothing says the code it ran was the code the others ran.
+        # A run from before the seed was recorded has no known seed, so it cannot join the
+        # spread: nothing says it is a repeat of a named one.
         if "seed" in run:
             families.setdefault(family(run), []).append(run)
     repeated = [runs for runs in families.values() if len(runs) > 1]
@@ -334,9 +331,9 @@ def spread(found: list[Run], against: Run | None) -> None:
         print(f"  {gap:5.1%} apart: {names}" + (f"   ({what})" if what else ""))
         return gap
 
-    # Two runs of one configuration on one seed are not a spread over seeds: they are the same
-    # experiment twice. The trainer is not bit-for-bit repeatable on this card, and pretending
-    # otherwise puts a rerun's own noise inside a figure about configurations.
+    # Two runs of one configuration on one seed are the same experiment twice, so they are
+    # listed apart from the spread over seeds. The trainer is not bit-for-bit repeatable on
+    # this card.
     reruns: list[list[Run]] = []
     for runs in repeated:
         by_seed: dict[int, list[Run]] = {}
@@ -359,7 +356,7 @@ def spread(found: list[Run], against: Run | None) -> None:
 def subjects(run: Run, against: Run | None, *, held_out: bool) -> None:
     """One run's score for each subject, and what another run scored on the same ones.
 
-    Held-out games are used where a run has them, since the validation games chose its threshold.
+    With `held_out` the held-out games are scored instead, and a run without them is refused.
     """
     where = "test" if held_out else "validation"
     if held_out and not run.get("test", {}).get("per_subject"):
@@ -395,8 +392,8 @@ def _comparable(arguments: argparse.Namespace, found: list[Run]) -> list[Run]:
             print(f"{len(skipped):,} runs on other labels are not comparable and are left out")
         print()
 
-    # The pilots were trained before the reader could abstain, so they have no coverage at a
-    # promise to be ranked by; --all reaches them, and a table that ranks by coverage cannot.
+    # Runs from before the reader could abstain have no coverage at a promise, so a table
+    # ranked by coverage leaves them out.
     unranked = [run for run in found if "threshold_coverage" not in run["validation"]]
     if unranked:
         found = [run for run in found if "threshold_coverage" in run["validation"]]

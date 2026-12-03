@@ -612,7 +612,7 @@ def soft_cross_entropy(
 def aspect_loss(logits: torch.Tensor, answer: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
     """Return each claim's cross-entropy over its known subjects, averaged over them.
 
-    A claim with none known costs nothing: a teacher's pool row answers only its chief subject.
+    A claim with none known costs nothing, rather than dividing by zero.
     """
     per_subject = torch.nn.functional.cross_entropy(
         logits.float().reshape(-1, logits.shape[-1]), answer.reshape(-1), reduction="none"
@@ -1551,7 +1551,7 @@ def optimisation_for(setup: Setup, steps: int) -> Optimisation:
 
 
 def class_weights(data: Labelled, device: str) -> torch.Tensor:
-    # Rare subjects would otherwise be drowned by `verdict`, which is most of any corpus.
+    # Rare subjects would otherwise be drowned by the commonest one.
     counts = claimdata.distribution(data.train)
     return torch.tensor(
         [
@@ -1925,7 +1925,7 @@ def write_run(setup: Setup, record: dict[str, Any]) -> None:
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     # The classifier heads start from noise and the training order is shuffled, so two runs of
-    # identical settings land a point or two apart. Comparing configurations means separating
+    # identical settings land apart. Comparing configurations means separating
     # that from the difference being measured, which means being able to repeat a run.
     manual_seed(args.seed)
     np.random.seed(args.seed)  # noqa: NPY002 seeds the global generator that library code draws from

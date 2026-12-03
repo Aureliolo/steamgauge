@@ -61,8 +61,8 @@ DEFAULT_FOLDS = 5
 Record = dict[str, Any]
 
 # What the ingredients must agree on before their weights can be added: encoder, subjects in
-# order, window, and the split of the same labels. Otherwise two models are added together, or
-# one is scored on games the other trained on.
+# order, pooling, window, and the split of the same labels. Otherwise two models are added
+# together, or one is scored on games the other trained on.
 SHARED = (
     "backbone",
     "subjects",

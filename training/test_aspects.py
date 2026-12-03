@@ -115,7 +115,7 @@ def test_a_polarity_outside_the_known_three_is_scored_as_neutral() -> None:
 
 def test_a_line_per_subject_keeps_the_promise_or_is_not_drawn(tmp_path: Path) -> None:
     # Six held-out claims. Controls is covered by the three the head is surest of, and called
-    # on a fourth it is not: a line at 0.75 keeps every call right. Story is never covered, so
+    # on a fourth it is not: a line at 0.8 keeps every call right. Story is never covered, so
     # no line can keep any promise about it.
     covered = np.array([0.95, 0.9, 0.8, 0.7, 0.2, 0.1])
     logits = np.full((6, len(SUBJECTS), ASPECT_ANSWERS), -50.0)
