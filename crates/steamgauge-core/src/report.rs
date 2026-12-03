@@ -1,17 +1,7 @@
-//! Gathering everything a readable report needs, without re-reading the corpus.
-//!
-//! The counts come from the sidecar the reading pass writes, so a report never recomputes a
-//! pass that has already run and can never disagree with the run it claims to describe.
-//!
-//! What the sidecar cannot hold is review text. A report that says 14% of reviews complain
-//! about performance is a claim a reader should be able to check, so a bounded, deterministic
-//! handful of the claims behind every number is fetched from the capture and shown. Bounded
-//! because a million reviews will not fit in a page, deterministic because two runs against
-//! the same corpus should show the same evidence.
-//!
-//! The evidence is claims rather than whole reviews, because a claim is what the count is made
-//! of. Quoting the review would ask a reader to find the sentence that earned the subject, and
-//! on a long review that sentence is one of thirty.
+//! Gathers what a readable report needs. Counts come from the sidecar the reading pass writes,
+//! so a report never recomputes a pass and cannot disagree with the run it describes. A bounded,
+//! deterministic handful of the claims behind every number is fetched from the capture so a reader
+//! can check it. Claims rather than whole reviews, because a claim is what the count is made of.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -24,7 +14,6 @@ use crate::{
     Result, bounded::Smallest, capture::CapturedReview, figure_text::thousands, taxonomy::SHEET,
 };
 
-/// Reviews shown per category before a reader is asked to go to the corpus itself.
 pub const DEFAULT_EXAMPLES: usize = 8;
 
 /// Of those, how many are taken from the most-helpful reviews rather than at random.
@@ -55,7 +44,6 @@ impl Default for ReportOptions {
     }
 }
 
-/// What the crawl recorded about the capture a report describes.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CrawlFacts {
     pub app_id: u32,
@@ -84,7 +72,6 @@ pub struct CrawlFacts {
 }
 
 impl CrawlFacts {
-    /// What to call this game on screen.
     #[must_use]
     pub fn title(&self) -> String {
         if self.name.is_empty() {
@@ -101,19 +88,13 @@ impl CrawlFacts {
     }
 }
 
-/// One claim shown as evidence, with the review it was made in.
-///
-/// The claim rather than the review is what a subject's count is made of, so it is what a
-/// reader checking the count has to be shown. The review comes with it because a claim reading
-/// "it doesn't" means nothing alone, and because the link back to Steam belongs to the review.
+/// The review comes with the claim because a claim reading "it doesn't" means nothing alone, and
+/// the link back to Steam belongs to the review.
 #[derive(Debug, Clone)]
 pub struct Example {
     pub review: CapturedReview,
-    /// The words the model read, which is one point from the review and not all of it.
     pub claim: String,
-    /// Where the point sits in the review, in bytes. A place in the review rather than a
-    /// place in a list, so nothing has to be told which splitter cut it before it can be
-    /// trusted.
+    /// Where the point sits in the review, in bytes, so nothing has to be told which splitter cut it.
     pub at: (u32, u32),
     pub polarity: String,
     /// How sure the model was. Shown, because a claim scraping past the threshold and one the
@@ -122,7 +103,6 @@ pub struct Example {
     /// Every subject this review raises, so a quoted claim sits in the context of what else
     /// its author said rather than looking like their only point.
     pub also: Vec<String>,
-    /// Whether this review is one of the most-helpful in the corpus.
     pub from_the_top: bool,
 }
 
@@ -135,7 +115,6 @@ impl Example {
         !self.polarity.is_empty()
     }
 
-    /// Where this review lives on Steam, so any quoted claim can be checked at the source.
     #[must_use]
     pub fn url(&self, app_id: u32) -> Option<String> {
         (!self.review.author_steamid.is_empty()).then(|| {
@@ -147,7 +126,6 @@ impl Example {
     }
 }
 
-/// Everything one game contributes to a report.
 #[derive(Debug, Clone)]
 pub struct AppReport {
     pub crawl: CrawlFacts,
@@ -158,45 +136,31 @@ pub struct AppReport {
     /// shows the claim the reader is surest of, the earlier one in the review where two are
     /// equally sure.
     pub top: Vec<Example>,
-    /// Measured agreement against a reference set, or why there is none.
     pub agreement: Measurement,
-    /// What two labellers reached together on this game, where a second of them has read part
-    /// of the set. Agreement with one labeller cannot say whether a disagreement is the
-    /// model's. Agreement on the claims two of them reached the same answer for can.
+    /// Agreement with one labeller cannot say whether a disagreement is the model's. Agreement on the
+    /// claims two labellers settled alike can.
     pub ceiling: Option<crate::measure::Ceiling>,
-    /// What this game's players talk about that the sheet has no row for, where a reading
-    /// has induced any, with the reviews behind each.
     pub induced: Vec<InducedEvidence>,
-    /// The game's updates as its developer posted them, each with its subjects either side.
     pub updates: crate::before_after::Updates,
-    /// The particular things praised and complained about, where they were found for this
-    /// reading.
     pub themes: Option<crate::themes::Themes>,
     /// What stands out, as the writer put it from those themes, where it wrote anything they
     /// bear out.
     pub paragraph: Option<String>,
 }
 
-/// One induced subject with the reviews that earned it, fetched so the page can quote them.
 #[derive(Debug, Clone)]
 pub struct InducedEvidence {
     pub subject: crate::induced::Induced,
     pub reviews: Vec<CapturedReview>,
 }
 
-/// Whether a game's error has been measured, and what stopped it if not.
-///
 /// A game with a reference set that nothing could be scored against is not a game nobody has
-/// labelled, and a page that says it is tells a reader to go and do work that has been done.
-/// A splitter that no longer cuts any claim the labels name, or readings that are missing,
-/// put a game in that state, so it is one the report spends real time in rather than an edge
-/// case.
+/// labelled, and saying so sends a reader to do work already done. A splitter that cuts none of
+/// the labelled claims, or missing readings, put a game here.
 #[derive(Debug, Clone, Default)]
 pub enum Measurement {
-    /// Nobody has labelled this game.
     #[default]
     Unlabelled,
-    /// A set exists and nothing was scored against it, for the reason carried.
     Unscored(String),
     /// The model trained on this game's labels. Agreement with them would measure how well
     /// it memorised them, which on the games it knows best reads as 99%, so it is not taken.
@@ -206,7 +170,6 @@ pub enum Measurement {
 }
 
 impl Measurement {
-    /// The report, where there is one.
     #[must_use]
     pub fn report(&self) -> Option<&crate::measure::ClaimAgreement> {
         match self {
@@ -217,8 +180,7 @@ impl Measurement {
 }
 
 impl AppReport {
-    /// Share of the whole corpus that recommended the game, which is the line every
-    /// subject's own share should be read against.
+    /// The line every subject's own share is read against.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -237,13 +199,9 @@ impl AppReport {
         self.reading.app_id
     }
 
-    /// The subject whose share of the top of the pile most overstates its share of the
-    /// corpus, which is the single number this whole tool exists to produce.
-    ///
-    /// Only subjects a real part of the top of the pile actually discusses are eligible.
-    /// The top of the pile is a few dozen reviews, so one review mentioning something the
-    /// corpus almost never mentions produces an enormous ratio out of a count of one, and
-    /// leading a report with that would be reporting noise as a finding.
+    /// Only subjects a real part of the top of the pile discusses are eligible: one review mentioning
+    /// something the corpus almost never mentions gives an enormous ratio out of a count of one, which
+    /// is noise.
     #[must_use]
     pub fn worst_bias(&self) -> Option<(&crate::read::SubjectCount, f64)> {
         let floor = self.reading.top_helpful.div_ceil(HEADLINE_TOP_SHARE);
@@ -255,7 +213,6 @@ impl AppReport {
             .max_by(|(_, a), (_, b)| a.total_cmp(b))
     }
 
-    /// How much the top of the pile overstates a subject, or `None` when nobody raises it.
     #[must_use]
     pub fn bias(&self, subject: &crate::read::SubjectCount) -> Option<f64> {
         let overall = self.rate(subject.mention_reviews)?;
@@ -282,7 +239,6 @@ impl AppReport {
     }
 }
 
-/// A whole report, one section per game.
 #[derive(Debug, Clone)]
 pub struct Report {
     pub apps: Vec<AppReport>,
@@ -290,7 +246,6 @@ pub struct Report {
     pub generated_unix: i64,
 }
 
-/// One category counted over every game in a report at once.
 #[derive(Debug, Clone, Copy)]
 pub struct Pooled {
     pub id: &'static str,
@@ -329,7 +284,6 @@ impl Pooled {
 }
 
 impl Report {
-    /// Every category counted over every game, so a rate is about the whole set of corpora.
     #[must_use]
     pub fn pooled(&self) -> Vec<Pooled> {
         SHEET
@@ -359,15 +313,8 @@ impl Report {
             .collect()
     }
 
-    /// The category the top of the pile overstates most, over every game at once.
-    ///
-    /// The same claim each game's own section opens with, and the one this tool exists to
-    /// make, except that a single corpus can always be answered with "that is just that
-    /// game". Made of every game in the report, it cannot be.
-    ///
-    /// The eligibility floor is the per-game one scaled to the pooled top of the pile: a
-    /// category raised by two of two thousand most-helpful reviews produces an enormous ratio
-    /// out of a count of two, and leading with that would be reporting noise as a finding.
+    /// Like each game's own section, but over every game, so it cannot be answered with "that is just
+    /// that game". The eligibility floor is the per-game one scaled to the pooled top of the pile.
     #[must_use]
     pub fn worst_bias(&self) -> Option<(Pooled, f64)> {
         self.pooled()
@@ -378,8 +325,6 @@ impl Report {
     }
 }
 
-/// Builds a report for every named app.
-///
 /// # Errors
 ///
 /// Fails if a capture, its readings, or the sidecar the reading pass writes are missing.
@@ -394,10 +339,8 @@ pub fn build(app_ids: &[u32], options: &ReportOptions) -> Result<Report> {
     })
 }
 
-/// What the crawl recorded about a game's most recent capture, without reading the corpus.
-///
-/// The name lives here and nowhere else, so anything that wants to call a game by its name
-/// rather than by nine digits reads it from the capture.
+/// The name lives here and nowhere else, so anything that calls a game by its name rather than
+/// by nine digits reads it from the capture.
 ///
 /// # Errors
 ///
@@ -407,9 +350,8 @@ pub fn crawl_facts(out_dir: &Path, app_id: u32) -> Result<CrawlFacts> {
     read_json(&snapshot.join("crawl.json"))
 }
 
-/// Which subjects each wanted review raises anywhere, so a claim can be shown next to the rest
-/// of its author's point rather than as though it were all they said. Every subject a claim
-/// names counts, not only the one it is chiefly about.
+/// Every subject a claim names counts, not only the one it is chiefly about, so a claim sits next
+/// to the rest of its author's point.
 fn raised_by(snapshot: &Path, wanted: &HashSet<String>) -> Result<HashMap<String, Vec<String>>> {
     let mut raised: HashMap<String, Vec<String>> = HashMap::new();
     crate::read::for_each_full_reading(
@@ -486,10 +428,9 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
         .iter()
         .map(|subject| {
             let mut quoted: Vec<Example> = Vec::new();
-            // The top of the pile first, where the subject reaches it at all. A random sample
-            // of a million reviews will almost never contain one of the fifty most-helpful,
-            // and what those fifty said about a subject next to what everyone said is the
-            // whole argument in miniature.
+            // The top of the pile first, where the subject reaches it. A random sample of a million reviews
+            // will almost never contain one of the fifty most-helpful, and what those said is the argument
+            // in miniature.
             let drawn_here = drawn.get(subject.id).map_or_default(Vec::as_slice);
             for claim in drawn_here
                 .iter()
@@ -545,11 +486,9 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
     })
 }
 
-/// Lists each review once, most votes first, with the claim the reader is surest of. Where two
-/// claims are equally sure, the one that comes first in the review wins, then the polarity by
-/// name. The order within a review is total, so the pick never rests on the order the claims
-/// were drawn in. By id within a count of votes, so the claims of one review sit together for
-/// the dedup even where another review drew as many votes.
+/// Each review once, most votes first, with the claim the reader is surest of. Ties go to the claim
+/// earlier in the review, then the polarity by name, so the pick never rests on the order the claims
+/// were drawn in. By id within a count of votes, so one review's claims sit together for the dedup.
 fn one_claim_per_review(top: &mut Vec<Example>) {
     top.sort_by(|a, b| {
         b.review
@@ -563,11 +502,7 @@ fn one_claim_per_review(top: &mut Vec<Example>) {
     top.dedup_by(|a, b| a.review.id == b.review.id);
 }
 
-/// The subjects induced for a game, kept at `set` (its [`crate::induced::default_path`]), each
-/// with the first few reviews it rests on fetched from the capture.
-///
-/// Empty where the induction has not been run: a game nobody has induced subjects for renders
-/// without the section, and the page says so in one line rather than leaving an empty heading.
+/// Empty where the induction has not been run: such a game renders without the section.
 ///
 /// # Errors
 ///
@@ -597,11 +532,8 @@ pub fn induced_for(set: &Path, snapshot: &Path, examples: usize) -> Result<Vec<I
         .collect())
 }
 
-/// The ids of the most-helpful reviews in a capture, as Steam ranks them, among the reviews in
-/// `language` where the reading named one.
-///
-/// The reading pass counted these by the same rule, so a report and the counts it renders
-/// agree on which reviews are "the top of the pile" without either storing a list.
+/// The reading pass counted these by the same rule, so a report and its counts agree on which
+/// reviews are "the top of the pile" without either storing a list.
 fn top_of_the_pile(
     snapshot: &Path,
     how_many: u64,
@@ -624,21 +556,9 @@ fn top_of_the_pile(
     Ok(ranked.take().into_iter().collect())
 }
 
-/// Picks which claims to quote for each subject, without holding the corpus.
-///
-/// Ranked by a hash of the review id and the claim's span, so the choice depends on the claim
-/// rather than on where it happened to sit in the file, and a corpus that gains reviews does
-/// not reshuffle the evidence already shown.
-///
-/// Drawn per polarity, not per subject. A subject that is nine parts praise to one part
-/// complaint would otherwise show nine praises and, often, no complaint at all, and the
-/// complaint is what a reader opening the row came to see. So each side gets its own draw and
-/// the shown evidence says what was said on each, in the proportions the counts beside it
-/// already give.
-///
-/// More are drawn than will be shown. A drawn claim can turn out to be unquotable, because
-/// a review edited since the reading was made may no longer make as many points, and a
-/// subject left with nothing to show is a count nobody can check.
+/// Ranked by a hash of the review id and span, so new reviews do not reshuffle the evidence shown.
+/// Drawn per polarity, so a subject nine parts praise to one complaint still shows the complaint.
+/// More are drawn than shown, since an edited review may no longer be quotable.
 fn shortlist(snapshot: &Path, options: &ReportOptions) -> Result<HashMap<String, Vec<DrawnClaim>>> {
     let draw = options.examples * 2;
     let mut per_side: HashMap<(&'static str, &'static str), Smallest<[u8; 32], DrawnClaim>> =
@@ -649,9 +569,8 @@ fn shortlist(snapshot: &Path, options: &ReportOptions) -> Result<HashMap<String,
         }
     }
 
-    // A claim is an example of every subject it names, each with the polarity it takes on that
-    // one: "great music, awful controls" is as good a quote of the controls complaints as of
-    // the music praise.
+    // A claim is an example of every subject it names, each with the polarity it takes there:
+    // "great music, awful controls" quotes both.
     crate::read::for_each_full_reading(
         &snapshot.join("readings.parquet"),
         |id, at, subject, confidence, polarity, also| {
@@ -709,7 +628,6 @@ fn shortlist(snapshot: &Path, options: &ReportOptions) -> Result<HashMap<String,
     Ok(per_subject)
 }
 
-/// A shortlisted claim, before the review it belongs to has been fetched.
 #[derive(Debug, Clone)]
 struct DrawnClaim {
     review_id: String,
@@ -718,11 +636,8 @@ struct DrawnClaim {
     confidence: f32,
 }
 
-/// A game's measured agreement, when it has a claim reference set and stored readings to
-/// compare. A report without one still renders. It just cannot say how often it is wrong.
-///
-/// A set that exists and cannot be scored says why, rather than passing as no set: the
-/// difference is whether a reader is sent to label the game or to read it again.
+/// A set that exists and cannot be scored says why, rather than passing as no set: the difference
+/// is whether a reader is sent to label the game or to read it again.
 pub(crate) fn agreement_for(app_id: u32, out_dir: &Path, reference: &Path) -> Measurement {
     let Ok(labels) = std::fs::read(reference.join("labels.json")) else {
         return Measurement::Unlabelled;
@@ -750,11 +665,8 @@ pub(crate) fn agreement_for(app_id: u32, out_dir: &Path, reference: &Path) -> Me
     }
 }
 
-/// What two labellers reached together on this game, where the set has been read twice.
-///
-/// Only where the game's own figure is a measurement: on a game the model trained on, the
-/// claims two labellers agree about are the ones it memorised best, and a ceiling read off
-/// them would be the flattering figure with a second labeller's name attached.
+/// Only where the game's own figure is a measurement: on a game the model trained on, the claims
+/// two labellers agree about are the ones it memorised best, so a ceiling would flatter it.
 fn ceiling_for(
     app_id: u32,
     out_dir: &Path,
@@ -958,7 +870,6 @@ mod tests {
         assert!((factor - 4.0).abs() < 1e-9, "factor was {factor}");
     }
 
-    /// Reads the corpus `read::tests` writes for `app_id` under a scratch directory.
     fn library(app_id: u32) -> (crate::tempdir::Dir, PathBuf) {
         let out = crate::tempdir::Dir::new();
         let snapshot = crate::read::tests::read_corpus_of(out.path(), app_id);
