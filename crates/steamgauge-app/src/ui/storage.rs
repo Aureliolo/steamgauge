@@ -1,7 +1,7 @@
 //! Every part is named by what removing it costs, which is what makes removing it safe to offer: a
 //! search index is rebuilt when next needed, a read takes hours to redo, and downloaded reviews
-//! come back from Steam in minutes. Sizes are counted by walking the folders on each ask: a ledger
-//! kept beside every write would cost more than it saves at this size.
+//! come back from Steam in minutes. Sizes are counted by walking the folders on each ask, which
+//! takes milliseconds: a ledger kept beside every write would cost more than it saves.
 
 use std::path::{Path, PathBuf};
 
@@ -174,7 +174,8 @@ pub(super) struct ModelRoom {
     pub key: &'static str,
     pub role: String,
     pub bytes: u64,
-    /// Removing a used model means fetching it again.
+    /// Whether this computer reads, searches or writes with it, so removing it means fetching it
+    /// again.
     pub used: bool,
 }
 
@@ -277,9 +278,8 @@ fn drives(library: &Path, models: &Path) -> Vec<Drive> {
     drives
 }
 
-/// Notes what `holds` keeps on the drive with these totals, which is the same drive as one
-/// already listed where both totals match. On Unix there is no letter to tell two folders on
-/// one volume apart by, so the totals are what does.
+/// Notes what `holds` keeps on the drive with these totals. Both totals matching one already listed
+/// makes it the same drive, since a Unix folder has no letter to say which volume it is on.
 fn keep_on_drive(
     drives: &mut Vec<Drive>,
     name: String,
@@ -393,14 +393,14 @@ fn model_busy(jobs: &[Job], key: &str) -> Option<String> {
         })
 }
 
-/// Lock files stay, since removing one would let a program that has it open lock a file no other
-/// program finds.
+/// Lock files are never removed, since removing one would let a program that has it open lock a
+/// file no other program finds.
 fn is_lock(file: &Path) -> bool {
     file.extension()
         .is_some_and(|extension| extension == "lock")
 }
 
-/// Folders stay.
+/// Folders and lock files stay.
 fn remove_files_under(dir: &Path) -> std::io::Result<()> {
     let mut files = Vec::new();
     files_under(dir, &mut files);

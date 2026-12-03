@@ -206,7 +206,7 @@ fn words(game: &str, moved: &Move, read: u64) -> (String, String) {
 
 /// After an update the app made by itself has been read, one notification naming the game and
 /// the clearest subject that moved since the person last looked, where they asked for that and no
-/// notification has named that subject since.
+/// notification has named that subject since they last looked.
 pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
     if !Settings::load(app).notify_moves {
         return;

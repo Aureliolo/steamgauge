@@ -173,8 +173,8 @@ async fn find_games(words: String) -> Result<Vec<Listing>, String> {
 
 const ART_RETRY: Duration = Duration::from_hours(24 * 7);
 
-/// Cached in the cache folder after the first fetch, so the window never reaches the network. An
-/// empty file means the store had none.
+/// Cached in the cache folder after the first fetch. An empty file means the store had none, and
+/// is asked again after a week.
 #[tauri::command]
 async fn art(app: AppHandle, app_id: u32) -> Result<tauri::ipc::Response, String> {
     art_bytes(&app, app_id).await.map(tauri::ipc::Response::new)
@@ -206,7 +206,7 @@ async fn art_bytes(app: &AppHandle, app_id: u32) -> Result<Vec<u8>, String> {
 #[derive(Debug, Clone, Serialize)]
 struct ReaderChoice {
     name: &'static str,
-    /// Known only where something has been read here in the language asked for.
+    /// Known only where some size has been read here in the language asked for, and a game is named.
     seconds: Option<f64>,
     /// Relative to the fastest size, and known before anything has been read here.
     times: f64,
@@ -329,8 +329,8 @@ struct Reading {
     measured: Option<Measured>,
     /// True when this game's labels are in the model's weights, so it is not measured.
     learned: bool,
-    /// Shown where the game on screen has no labels of its own, so the window can still say the
-    /// model has a measurement.
+    /// The model's record on games it never saw, so the window can say what the rates of a game
+    /// without labels are worth.
     held_out: Option<steamgauge_core::reader::HeldOut>,
     /// Fewer than two and there is no line to draw.
     months: Vec<MonthOut>,
@@ -464,9 +464,8 @@ fn corrected_share(
     agreement?.corrected_share(subject, claims, of_claims)
 }
 
-/// A game the reader learned from reproduces its labels at 99%, which would advertise its memory,
-/// so only a game it did not learn from gets an agreement. Without one the window says it cannot
-/// tell how often the model is wrong.
+/// A game the reader trained on would only recite its labels, so only a game it did not train on
+/// gets an agreement. Without one the window says it cannot tell how often the model is wrong.
 fn measurement(dir: &Path, app_id: u32) -> (bool, Option<steamgauge_core::ClaimAgreement>) {
     let reference = steamgauge_core::claimset::default_reference_dir(app_id);
     let labelled = reference.join("labels.json").is_file();
@@ -571,7 +570,8 @@ fn reading(app: AppHandle, app_id: u32) -> Result<Reading, String> {
     })
 }
 
-/// Carries no reading, because the model that counts the table was never asked about it.
+/// Carries no polarity or confidence, because the reader that counts the table never classified
+/// these reviews under the subject.
 #[derive(Debug, Clone, Serialize)]
 struct Quoted {
     review_id: String,
@@ -589,7 +589,7 @@ struct InducedOut {
     label: String,
     description: String,
     refines: Option<String>,
-    /// More than are quoted.
+    /// Can be more than are quoted.
     found_in: usize,
     reviews: Vec<Quoted>,
 }
@@ -1141,7 +1141,7 @@ async fn search_by_meaning(
             .zip(near)
             .filter(|(score, _)| *score >= SHOWN_FROM)
             .collect();
-        // Stable, so claims it scores alike keep the embedding's order.
+        // Stable, so claims the reranker scores alike keep the embedding's order.
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
         Ok(ranked.into_iter().take(MOST).map(|(_, one)| one).collect())
     })
@@ -1729,7 +1729,7 @@ mod tests {
             read_report(&serde_json::json!({"reviews": 200, "top_helpful": 20, "claims": 1000}));
         let agreement = agreeing();
         let row = subject_row(&found, &counted("bugs", 100, 5, 300), Some(&agreement));
-        // Observed 0.3, false positives 0.2 and sensitivity 0.6: (0.3 - 0.2) / 0.4.
+        // Observed 0.3, false positives 0.2 and sensitivity 0.6: (0.3 - 0.2) / (0.6 - 0.2).
         assert!(
             (row.corrected.unwrap() - 0.25).abs() < 1e-9,
             "{:?}",
