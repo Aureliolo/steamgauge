@@ -33,8 +33,9 @@ use crate::{
     taxonomy::SHEET,
 };
 
-/// The half that tokenises runs on a thread of its own beside the card. In tests a table-driven
-/// model stands in for the trained reader, so the walk, batching and counting run without a model.
+/// A reader in two halves: `prepare` tokenises on a thread of its own beside the card, and
+/// `run_prepared` runs on the card. In tests a table-driven model stands in for the trained
+/// reader, so the walk, batching and counting run without a model.
 pub(crate) trait Model {
     type Encoder: Send + Sync;
     type Prepared: Send;
@@ -196,7 +197,7 @@ pub struct SubjectCount {
     pub label: String,
     /// The headline denominator.
     pub mention_reviews: u64,
-    /// Exhaustive across subjects.
+    /// Each review counts for at most one subject, the one it is chiefly about.
     pub primary_reviews: u64,
     /// Verbosity-weighted. Never a headline.
     pub claims: u64,
@@ -388,7 +389,7 @@ impl ReadReport {
     }
 }
 
-/// Above this ratio to the usual decline rate, and this many points above it
+/// At or above this ratio to the usual decline rate, and this many points above it
 /// ([`UNUSUALLY_DECLINED_BY`]), a corpus is about something the taxonomy lacks rather than merely
 /// hard to read.
 pub const UNUSUALLY_DECLINED: f64 = 1.2;
@@ -437,8 +438,8 @@ pub fn read_corpus(
     read_with(model, app_id, options, on_progress)
 }
 
-/// A read checks this first: it is written by the last step of a download, and a read that fails on
-/// it later has spent the whole card on a corpus whose reading cannot be saved.
+/// A read checks `crawl.json` first: the last step of a download writes it, and a read that fails
+/// on it later has spent the whole card on a corpus whose reading cannot be saved.
 ///
 /// # Errors
 ///
@@ -653,9 +654,9 @@ type Stored = HashMap<String, Vec<((u32, u32), Reading)>>;
 /// By review id: the fingerprint of the text answered, and each answer by span.
 type Kept = HashMap<String, (u64, Vec<((u32, u32), Reading)>)>;
 
-/// None unless the text is what they answered and the splitter cuts it at exactly the spans they
-/// name. A claim is read beside its neighbours, so a joined or parted pair makes an answer at a
-/// surviving span stale.
+/// A review's kept answers, None unless the text is what they answered and the splitter cuts it at
+/// exactly their spans. A claim is read beside its neighbours, so a joined or parted pair makes an
+/// answer at a surviving span stale.
 fn kept_for<'a>(
     kept: &'a Kept,
     id: &str,
@@ -668,8 +669,8 @@ fn kept_for<'a>(
     (*answered == text_key && same_cut).then_some(readings)
 }
 
-/// This reader's answers at this depth and mode, for reviews whose text is unchanged. None where
-/// the reading is another reader's, and then every claim is read.
+/// This reader's stored answers at this depth and mode, each review with its text fingerprint. None
+/// where the reading is another reader's, and then every claim is read.
 fn kept_answers(
     snapshot: &Path,
     provenance: &Provenance,
@@ -711,7 +712,7 @@ fn kept_answers(
 ///
 /// # Errors
 ///
-/// Fails if the reading, its readings or the capture cannot be read, or the reading names a review
+/// Fails if the reading, its readings or the capture cannot be read, or the readings name a review
 /// the capture did not hold when it was read. The readings are then left as they were.
 pub(crate) fn key_readings(snapshot: &Path) -> Result<bool> {
     use arrow::array::{Array as _, StringArray};
@@ -1435,9 +1436,9 @@ impl Counting {
             .filter(|(name, _)| provenance.line_for_language(name).is_infinite())
             .cloned()
             .collect();
-        // English is the anchor because every other figure is compared against it. A reader with no
-        // English line has nothing to anchor to and reports nothing rather than a bar drawn from
-        // whichever language sorted first.
+        // A language is strict when its line is above English's, so English is the anchor. A reader
+        // with no English line has nothing to anchor to and reports nothing rather than a bar drawn
+        // from whichever language sorted first.
         let english = provenance.line_for_language("english");
         let strict: Vec<(String, u64)> = if english.is_finite() {
             ranked
@@ -1522,8 +1523,8 @@ pub fn for_each_reading(
     })
 }
 
-/// The polarity it takes on a subject where it names it, first or beside another, and None where
-/// it does not name it at all.
+/// The polarity a stored reading takes on a subject where it names it, first or beside another, and
+/// None where it does not name it at all.
 #[must_use]
 pub fn polarity_on(
     subject: &str,
@@ -1540,7 +1541,7 @@ pub fn polarity_on(
         .map(|(_, said)| said.as_str())
 }
 
-/// Also gives every other subject the claim covers as a stored reading wrote it.
+/// [`for_each_reading`], and every other subject the claim covers as a stored reading wrote it.
 ///
 /// # Errors
 ///
