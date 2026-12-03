@@ -13,7 +13,7 @@ use crate::{Result, figure_text::thousands};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DrawnClaim {
     pub index: u16,
-    /// Byte offsets into the review as captured. The published label set carries these rather than
+    /// Byte offsets into [`DrawnReview::text`]. The published label set carries these rather than
     /// text, so no one's words are redistributed.
     pub start: u32,
     pub end: u32,
@@ -25,7 +25,7 @@ pub struct DrawnReview {
     pub id: String,
     pub app_id: u32,
     pub language: String,
-    /// `stratified` is training data and `random` is held back. A pilot draws only random.
+    /// `stratified` is training data and `random` is held back.
     pub subset: String,
     pub claims: Vec<DrawnClaim>,
     /// Claims the labeller is asked about, where that is not all of them. The rest are shown as
@@ -183,6 +183,8 @@ pub fn write_set(
 
 /// A reading that grows keeps the whole draw in its sample, so labels already made stay in
 /// question, and only the rest is handed out. The report counts what is handed out.
+///
+/// Review text is kept beside the game's sets first, so label offsets stay valid.
 ///
 /// # Errors
 ///
@@ -441,7 +443,7 @@ pub struct ClaimLabel {
     pub split_wrong: bool,
     /// Every other subject the claim covers, each with its own polarity. Empty for a one-subject
     /// claim. None on a label from a sheet that did not ask: not flagging `split_wrong` was no
-    /// answer, so training and measurement leave such labels out rather than read them as empty.
+    /// answer, so what else the claim covers is unknown, not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub also: Option<Vec<Also>>,
 }
@@ -469,11 +471,9 @@ impl ClaimIngest {
     }
 }
 
-/// A set labelled once says nothing of its own reliability, so a tenth is labelled again by a
-/// different labeller.
+/// A set labelled once says nothing of its reliability, so a share is labelled again by another.
 ///
-/// Drawn by hash, so a redrawn set asks about the same reviews. The purpose string differs from the
-/// original draw's, so this is not that draw's front.
+/// Drawn by hash, so a redrawn set asks about the same reviews, in an order unlike the first's.
 ///
 /// # Errors
 ///
@@ -514,9 +514,9 @@ pub fn draw_second(dir: &Path, share: f64, seed: u64) -> Result<Vec<DrawnReview>
 /// A revision moves boundaries, and only claims near a moved one can change, so a question finds
 /// them by what they say.
 ///
-/// Words use the report's word cut ("mod" finds "mods", not "modern"). Subjects narrow it to claims
-/// filed there, and with no words every claim under them is asked, for a rule that narrows a whole
-/// row. Games narrow it likewise.
+/// Words match whole words or phrases ("mod" finds neither "mods" nor "modern"). Subjects narrow it
+/// to claims filed there, and with no words every claim under them is asked, for a rule that
+/// narrows a whole row. Games narrow it likewise.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Question {
     #[serde(default)]
@@ -571,8 +571,8 @@ impl Question {
                 return false;
             }
         }
-        // The term cut drops filler words and never forms a phrase of three, so "if you like" can
-        // never be a term. A phrase is also looked for as written.
+        // The term cut drops filler words and forms phrases of two (three after a modifier), so "if
+        // you like" can never be a term. A phrase is also looked for as written.
         let plain = text.to_lowercase().replace('\u{2019}', "'");
         self.words.is_empty()
             || self.words.iter().any(|word| {
@@ -844,11 +844,9 @@ impl Cut {
 
 pub type CutSpans = std::collections::HashMap<String, Cut>;
 
-/// Keeps the text of every review drawn from a game.
-///
-/// A label names bytes and a review can be edited, which moves every offset after the edit. One
-/// JSON object a line, in review id order. A review drawn before its text was kept is rebuilt from
-/// its samples ([`crate::drawn_text`]).
+/// The text of every review drawn from a game, one JSON object a line in review id order, because
+/// an edit moves every offset a label names. A review drawn before its text was kept is rebuilt
+/// from its samples ([`crate::drawn_text`]).
 pub const REVIEWS: &str = "reviews.jsonl";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1004,7 +1002,7 @@ pub fn cut_at(cut: &CutSpans, label: &ClaimLabel) -> Option<crate::claims::Span>
 ///
 /// Words are compared as a labeller was handed them: markup skipped, a censor mark standing for any
 /// one character. A claim drawn at other bytes is read against the label's words without an older
-/// cut's end marks, and must hold all of them.
+/// cut's end marks, and must hold exactly those.
 #[must_use]
 pub fn reads_at(
     cut: &CutSpans,
@@ -1029,8 +1027,8 @@ pub fn claim_span(cut: &CutSpans, label: &ClaimLabel) -> crate::claims::Span {
     cut_at(cut, label).unwrap_or((label.start, label.end))
 }
 
-/// Where the game keeps no text, or keeps the capture's byte for byte, the label is read at its own
-/// bytes.
+/// Where the game keeps no text, or keeps the capture's byte for byte, the label is read by
+/// [`cut_at`] on the capture.
 ///
 /// Otherwise it belongs to the claim whose words are the kept words at its span. No such claim, or
 /// two, gives nothing: a pick between two would score one under a label for the other.
@@ -1058,11 +1056,10 @@ pub fn claim_in_capture(
     holding.next().is_none().then_some(found)
 }
 
-/// The reader's opinion is worthless on the rarest subjects, so claims are found by words:
+/// Finds claims by [`crate::rare_subjects::KEYWORDS`], since the reader is worthless on the rarest.
 ///
-/// [`crate::rare_subjects::KEYWORDS`]. A claim goes to the first subject it matches and the quota
-/// is filled round-robin. Nothing here is a sample: every review carries `subset: "keyword"`, kept
-/// out of prevalence figures, for training only.
+/// A claim goes to the first subject it matches, and the quota is filled round-robin. Every review
+/// carries `subset: "keyword"`, kept out of prevalence figures.
 ///
 /// # Errors
 ///
@@ -1495,7 +1492,7 @@ pub fn ingest(dir: &Path, from: &Path, sheet: &Sheet) -> Result<(Vec<ClaimLabel>
 pub struct LabelledClaim {
     pub label: ClaimLabel,
     /// The second labeller's answer to the same claim. Carried beside the first so a trainer sees
-    /// that the claim is contested.
+    /// where the sheet did not settle it.
     pub again: Option<ClaimLabel>,
     pub text: String,
     /// The review as the labeller was shown it, and where the claim starts in it: a model given
