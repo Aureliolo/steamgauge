@@ -1,11 +1,7 @@
-//! Updating this copy of `SteamGauge` to a newer release, with no signing key anywhere.
-//!
-//! The release workflow attests build provenance over every file it publishes through
-//! Sigstore, keyless, and that attestation is what an update checks: the file the window
-//! downloads is installed only when the provenance proves it was built by this repository's
-//! release workflow at the tag of a newer release, under that file's name and with the digest
-//! it arrived with. What can be done without a window is here. The window decides when, shows
-//! how far it has got, and runs what installs it.
+//! Updates this copy of `SteamGauge` to a newer release, with no signing key anywhere. A file is
+//! installed only when Sigstore build provenance proves this repository's release workflow built it
+//! at the tag of a newer release, under that file's name and with the digest it arrived with.
+//! The window decides when and shows progress.
 
 pub mod fetch;
 pub mod install;
@@ -23,13 +19,12 @@ pub use verify::{Arrived, Builder, RELEASE_BUILD, Refusal, verify};
 pub use semver::Version;
 use sigstore_verify::trust_root::TrustedRoot;
 
-/// Whether any of `bundles` proves `arrived`, as [`verify()`] decides for one. The refusal given
-/// is the last bundle's, since the first is the release's own and the rest are GitHub's copies.
+/// The refusal given is the last bundle's, since the first is the release's own and the rest are
+/// GitHub's copies.
 ///
 /// # Errors
 ///
-/// Refuses a release no newer than `running` before reading any bundle, and with
-/// [`Refusal::NoProvenance`] when there is none to read.
+/// Refuses a release no newer than `running` before reading any bundle.
 pub fn verify_any(
     bundles: &[String],
     arrived: &Arrived<'_>,

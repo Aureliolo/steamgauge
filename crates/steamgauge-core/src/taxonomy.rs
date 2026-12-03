@@ -1,19 +1,7 @@
-//! The fixed sheet of categories.
-//!
-//! These are the categories that stay the same across every game, so numbers from different
-//! corpora can be compared. Game-specific categories are induced separately and layered on
-//! top. Nothing here is meant to describe any particular game well.
-//!
-//! Each category carries a *description written the way a review would say it*, not an
-//! abstract label. The classifier compares review vectors against these descriptions, and
-//! embedding models place "the frame rate tanks in cities" much nearer to a sentence about
-//! stuttering than to the word "performance".
-//!
-//! A category also carries a **boundary rule**, which is written for whoever is labelling
-//! and is deliberately never embedded. Rules are about how to choose between two categories
-//! and read like instructions. Feeding "prefer difficulty when the complaint is about
-//! balance" to an embedding model would drag the anchor towards the vocabulary of
-//! instructions and away from the vocabulary of reviews.
+//! The fixed sheet of categories, the same across every game so numbers from different corpora
+//! compare. Descriptions read the way a review would say it, since embedding models place "the
+//! frame rate tanks in cities" nearer to stuttering than to "performance". Boundary rules are for
+//! labellers and never embedded: instructions would pull anchors away from review vocabulary.
 
 /// One category in the taxonomy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,46 +13,18 @@ pub struct Category {
     pub description: &'static str,
     /// How to choose when this category competes with another. Never embedded.
     pub boundary: Option<&'static str>,
-    /// Whether a review in this category can be in no other.
-    ///
-    /// A claim about absence cannot share a review with a claim about presence. "Says
-    /// nothing about the game" and "a verdict with no reason given" are both statements that
-    /// no aspect was named, so pairing either with an aspect is a contradiction rather than a
-    /// second subject, and the labellers read them that way without being told to: across
-    /// the six reference sets `offtopic` is alone in 191 labels of 191 and `verdict` in 364
-    /// of 374.
-    ///
-    /// Measured on 2026-09-09, this trades one kind of error for another and leaves the
-    /// pooled macro F1 where it found it, at 0.585 against 0.584. What it buys is precision:
-    /// `offtopic` goes from 0.47 to 0.56 and `verdict` from 0.74 to 0.84, because neither can
-    /// be hedged onto a review whose subject the classifier has already named. What it costs
-    /// is the credit those hedges used to earn: `verdict` recall falls from 0.70 to 0.57,
-    /// which is the honest figure for how often a bare verdict is actually identified as one.
-    /// Kept for the reason it was added rather than for the score: a classifier that can
-    /// report a review as naming an aspect and naming none is wrong whatever it scores.
+    /// Whether a review in this category can be in no other. A claim about absence cannot share a
+    /// review with one about presence, so pairing `offtopic` or `verdict` with an aspect is a
+    /// contradiction. Kept for that reason rather than for the score.
     pub alone: bool,
-    /// Whether a claim chiefly about another subject can name this one beside it.
-    ///
-    /// Only `offtopic` cannot: saying nothing about the game is not something a claim that says
-    /// something can also do. A verdict can: "a few bugs, but I still find it fun" is about the
-    /// bugs and recommends the game, and filing it under either alone loses the other.
-    /// Labellers reported that loss unprompted in five shares of one round, and the user chose
-    /// to keep both (2026-09-26), so the verdict row counts every claim that judges the whole game,
-    /// not only the ones that do nothing else.
+    /// Whether a claim chiefly about another subject can name this one beside it. Only `offtopic`
+    /// cannot. "A few bugs, but I still find it fun" is about the bugs and recommends the game, and
+    /// filing it under either alone loses the other.
     pub beside: bool,
 }
 
-/// What the categories are, as a hash of their ids in order.
-///
-/// A model's output means whatever the categories mean, so a model trained when this was
-/// different is answering a different question and every number it produces is mislabelled.
-/// This is what a stored reading is checked against.
-///
-/// Deliberately not the wording: a boundary rule that moves changes what a *labeller* should
-/// answer and changes nothing about what a model already emitted, so charging a re-read for a
-/// clarified sentence would be a lie about what went stale.
-/// Six bytes of a digest as hex. Short enough to read aloud in a bug report and still far
-/// past any chance of two sheets colliding.
+/// Six bytes of a digest as hex, short enough to read aloud and far past any chance of two
+/// sheets colliding.
 fn short_hex(digest: &[u8]) -> String {
     use std::fmt::Write as _;
 
@@ -74,12 +34,8 @@ fn short_hex(digest: &[u8]) -> String {
     })
 }
 
-/// The categories this build has, as their ids.
-///
-/// Written out in full wherever a reading or a model records what it answered, rather than
-/// reduced to a name or a hash. A reader of the file can see what the thing meant, and a
-/// mismatch can say which categories differ instead of reporting that two opaque strings are
-/// not equal.
+/// Written out in full wherever a reading or a model records what it answered, so a mismatch can
+/// say which categories differ.
 #[must_use]
 pub fn categories() -> Vec<String> {
     SHEET
@@ -88,10 +44,7 @@ pub fn categories() -> Vec<String> {
         .collect()
 }
 
-/// Whether something recorded under `was` is answering the categories this build has.
-///
-/// Order is not part of it: a model numbers its classes however its training data did, and
-/// the sheet is read as a set of ids.
+/// Order is not part of it: a model numbers its classes however its training data did.
 #[must_use]
 pub fn categories_still_mean(was: &[String]) -> bool {
     let mut had: Vec<&str> = was.iter().map(String::as_str).collect();
@@ -101,8 +54,6 @@ pub fn categories_still_mean(was: &[String]) -> bool {
     had == has
 }
 
-/// The categories one side has and the other does not, both ways round, for an error that
-/// says what actually differs.
 #[must_use]
 pub fn categories_differ(was: &[String]) -> String {
     let has: Vec<&str> = SHEET.iter().map(|category| category.id).collect();
@@ -124,13 +75,9 @@ pub fn categories_differ(was: &[String]) -> String {
     }
 }
 
-/// What the sheet says, as a hash of the whole brief a labeller is handed.
-///
-/// A label answers the sheet its labeller read, boundary rules included, so this moves whenever
-/// any of that wording does. It is recorded on every label, and it is how `revisit` knows which
-/// labels predate a clarification. Computed rather than named, because the one time a version
-/// was assigned by hand it was forgotten, and two incompatible sheets both called themselves
-/// the same thing.
+/// Hashes the whole brief a labeller is handed, boundary rules included, so it moves whenever any
+/// of that wording does. It is how `revisit` knows which labels predate a clarification. Computed
+/// rather than hand-versioned.
 #[must_use]
 pub fn sheet() -> String {
     use sha2::{Digest as _, Sha256};
@@ -176,9 +123,7 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // Narrow on purpose. Phrased as "how the game plays and whether it is fun" this became
-    // the nearest match for any general discussion and took 47.7% of primaries, which is a
-    // property of the wording rather than a finding about any game.
+    // Narrow on purpose: a wider wording becomes the nearest match for any general discussion.
     Category {
         id: "gameplay",
         label: "Gameplay and mechanics",
@@ -202,9 +147,7 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // 35% of reviews in the first corpus measured named a genre or compared the game to
-    // another one. With nowhere to put that, all of it landed in gameplay, which is most of
-    // why gameplay held half of all primaries.
+    // Without a home, genre and comparison reviews all land in gameplay.
     Category {
         id: "genre",
         label: "Genre and comparisons",
@@ -290,8 +233,7 @@ pub const SHEET: &[Category] = &[
         alone: true,
         beside: true,
     },
-    // Joke and meme reviews were being counted as verdicts, which inflates the one category
-    // whose whole purpose is to be the honest home of reviews that say nothing specific.
+    // Jokes and memes belong here, not in verdict, which they would inflate.
     Category {
         id: "offtopic",
         label: "Says nothing about the game",
@@ -336,12 +278,8 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // Asked for by nine labellers across two eras and two genres, which is more independent
-    // evidence than any other category in this sheet had. Every labeller of Alien: Isolation
-    // named it, the DEVOUR labeller reached it from a different corpus, and all three claim
-    // labellers on a city builder called it the largest gap in the sheet. Without it, "you
-    // never FEEL it" and "the deaths are just numbers now" fall to story or gameplay at low
-    // confidence, and a report about a horror game cannot say that players found it
+    // Without it, "you never FEEL it" and "the deaths are just numbers now" fall to story or
+    // gameplay at low confidence, and a report on a horror game cannot say players found it
     // frightening.
     Category {
         id: "atmosphere",
@@ -477,11 +415,8 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // The most-reported gap in this taxonomy's history: five games at review level, three more
-    // at claim level, and one labeller calling modding a game's dominant theme while filing it
-    // under `content` at low confidence with every claim marked contested. The model said the
-    // same thing independently: the game it declined most of, 80% against 61% on the least, was
-    // that one. Across the labelled sets a claim naming mods lands in ten different rows.
+    // Without a row, claims naming mods scatter across many others, mostly `content` at low
+    // confidence.
     Category {
         id: "mods",
         label: "Mods and user content",
@@ -623,10 +558,9 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // Review bombs over publisher decisions are the reviews Steam's own default filter hides,
-    // and this tool exists partly to count them. On one corpus measured they are 16% of
-    // 1.16 million reviews, with nowhere to go: offtopic means a reader learns nothing about
-    // the game, and "you need a second account to play" is not nothing.
+    // Review bombs over publisher decisions are the reviews Steam's default filter hides, and this
+    // tool exists partly to count them. Offtopic is no home: "you need a second account to play" is
+    // not nothing.
     Category {
         id: "policy",
         label: "Publisher and platform policy",
@@ -717,9 +651,8 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // Bundled into accessibility until it was measured: language complaints were most of
-    // that category's mass while having nothing to do with accommodation, and they are the
-    // single most common thing non-English reviews are about.
+    // Not part of accessibility: language complaints have nothing to do with accommodation, and
+    // they are the most common topic of non-English reviews.
     Category {
         id: "language",
         label: "Language and localisation",
@@ -736,10 +669,8 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // Asked for by three labellers independently across the earliest reference sets, which is the
-    // strongest signal any reference set has produced. It was being split between gameplay
-    // and difficulty, and "the tutorial explains nothing" is neither a mechanic nor a
-    // question of balance.
+    // Without a row, "the tutorial explains nothing" splits between gameplay and difficulty, and is
+    // neither a mechanic nor a question of balance.
     Category {
         id: "tutorial",
         label: "Tutorial and learning",
@@ -754,9 +685,9 @@ pub const SHEET: &[Category] = &[
         alone: false,
         beside: true,
     },
-    // A licence is most visible when it lapses: a team, a driver or a song that was in last
-    // year's release and is not in this one. That had been landing in content, which is about
-    // how much game there is, and in monetisation, which is about what is sold on top.
+    // A licence is most visible when it lapses: a team, a driver or a song in last year's release
+    // and not this one. That fits neither content (how much game there is) nor monetisation (what
+    // is sold on top).
     Category {
         id: "licensing",
         label: "Licensed content",
@@ -813,7 +744,7 @@ pub const SHEET: &[Category] = &[
     },
 ];
 
-/// Text handed to the embedding model for a category. Boundary rules are deliberately absent.
+/// Boundary rules are deliberately absent.
 #[must_use]
 pub fn embedding_text(category: &Category) -> String {
     format!("{}. {}", category.label, category.description)
@@ -824,18 +755,12 @@ pub fn by_id(id: &str) -> Option<&'static Category> {
     SHEET.iter().find(|c| c.id == id)
 }
 
-/// The category sheet handed to whoever is labelling, generated rather than retyped.
-///
-/// The first reference set was produced from instructions written by hand for each batch of
-/// labellers, and they disagreed about the same boundary in near-identical cases because the
-/// instructions never settled it. Generating the sheet from the taxonomy means a rule can
-/// only be fixed in one place, and every labeller sees the same one.
+/// What a labelling brief labels. The brief is generated from the taxonomy, so a rule is fixed in
+/// one place and every labeller sees the same one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Unit {
-    /// A whole review, which is what the first reference sets labelled.
     Review,
-    /// One point a review makes. What the model is trained on, because a review is not one
-    /// opinion and a vector for the whole of it is the average of the ones it holds.
+    /// What the model is trained on, because a vector for a whole review averages its opinions.
     #[default]
     Claim,
 }
@@ -907,12 +832,7 @@ pub fn labelling_brief(unit: Unit) -> String {
     brief
 }
 
-/// The sheet a model works from when asked what a game's players talk about that the sheet
-/// has no row for.
-///
-/// Generated from the sheet for the same reason the labelling sheet is: the reader has to know
-/// every fixed subject to know what is not one, and a hand-written list of them would drift
-/// the first time a subject was added.
+/// Generated from the sheet, since the reader has to know every fixed subject to know what is not one.
 #[must_use]
 pub fn induction_brief() -> String {
     use std::fmt::Write as _;
@@ -961,35 +881,22 @@ pub fn induction_brief() -> String {
     brief
 }
 
-/// The answers `confidence` may take.
-///
-/// A judgement asked for as free text drifts: "Medium", "fairly", "8/10", nothing at all. The
-/// sheet asks for these three and ingest refuses anything else, from the same list, so the
-/// column stays something a reader can count.
+/// The sheet asks for these three and ingest refuses anything else, from the same list, so the
+/// column stays countable.
 pub const CONFIDENCE: [&str; 3] = ["high", "medium", "low"];
 
-/// Where the sheet names them, so the words are written down once.
+/// The sheet's placeholder for the accepted words, so they are written down once.
 const CONFIDENCE_SLOT: &str = "{confidence}";
 
-/// The answers `polarity` may take.
-///
-/// Three rather than two, because a claim can state a fact about the game without judging it,
-/// and forcing "it is a roguelike deckbuilder" to be praise or complaint would put a verdict
-/// in a reviewer's mouth. Mixed is deliberately absent: a claim that praises one thing and
-/// complains about another names both, each with its own polarity, and one that praises and
-/// complains about the same thing is two claims the splitter failed to separate.
+/// Three, not two, because a claim can state a fact without judging it. Mixed is absent: a claim
+/// that praises one thing and complains of another names both, each with its own polarity.
 pub const POLARITY: [&str; 3] = ["praise", "complaint", "neutral"];
 
 const POLARITY_SLOT: &str = "{polarity}";
 
-/// What every claim label carries.
-///
-/// The review-level sheet asks for a primary and a secondary category. A claim names the
-/// subject it is chiefly about and every other it covers, each with its polarity: "10/10
-/// gameplay, music and story" is about three things, and filing it under any one of them, or
-/// under a verdict, throws away the rest of what it says. `split_wrong` is left for a claim cut
-/// in the wrong place, which is how the splitter gets measured by the people best placed to see
-/// it fail.
+/// A claim names the subject it is chiefly about and every other it covers, each with its
+/// polarity, since "10/10 gameplay, music and story" is about three things. `split_wrong` marks a
+/// claim cut in the wrong place, which is how the splitter is measured.
 const CLAIM_FIELDS: &str = "\
 Every claim label is seven fields.
 
@@ -1069,19 +976,8 @@ claims are given. A judgement left out is not a judgement, and a label missing o
 rather than filled in with a guess.
 ";
 
-/// What every label carries besides its categories.
-///
-/// Generated with the categories and for the same reason. The boundaries were written down
-/// because labellers disagreed about them. These were left to whatever each batch was told,
-/// and one of them decides how a headline figure is reported. `ambiguous` is what splits
-/// agreement into clear-cut and contested, and across the earliest reference sets it marked between 21%
-/// and 35% of a game depending on who labelled it, which is a spread no property of the
-/// reviews explains.
-///
-/// `ironic` is a claim about the words, not about the rating. The labeller is never shown
-/// whether the reviewer recommended the game, so that they cannot be led by it, which means
-/// they cannot report that the two disagree either. They say what the text does. Joining
-/// that to the rating is arithmetic and belongs to the tool.
+/// Generated with the categories so every labeller gets the same wording. `ironic` is about the
+/// words, not the rating, which the labeller never sees: joining the two is the tool's arithmetic.
 const FIELDS: &str = "\
 Every label is five fields. The first two say which categories the review covers; the other
 three are judgements about the review, and none of them changes which category it belongs to.
@@ -1258,9 +1154,7 @@ mod tests {
         }
     }
 
-    /// The claim sheet asks for the subject a claim is chiefly about, every other it covers, and
-    /// a polarity for each, and the failure it exists to stop is a labeller hunting for a topic
-    /// in "Great game".
+    /// The failure the claim sheet exists to stop is a labeller hunting for a topic in "Great game".
     #[test]
     fn the_claim_brief_asks_for_its_subjects_and_a_polarity_for_each() {
         let brief = labelling_brief(Unit::Claim);
@@ -1295,8 +1189,6 @@ mod tests {
         );
     }
 
-    /// The judgements besides the categories were left to whatever each batch of labellers
-    /// was told, and one of them decides how a headline figure is reported.
     #[test]
     fn the_brief_says_what_the_other_judgements_mean() {
         let brief = labelling_brief(Unit::Review);
@@ -1333,10 +1225,8 @@ mod tests {
 
     #[test]
     fn the_checked_in_brief_is_the_one_this_build_would_generate() {
-        // The sheet labellers work from is committed so it can be read without building the
-        // tool, which makes it capable of drifting from the taxonomy it claims to describe.
-        // A reference set labelled against a stale sheet is silently mislabelled, and the
-        // first set produced by this project lost consistency exactly that way.
+        // The sheet labellers work from is committed so it can be read without building the tool.
+        // A stale one silently mislabels a reference set.
         for (file, brief) in [
             ("labelling-brief.txt", labelling_brief(Unit::Review)),
             ("claim-brief.txt", labelling_brief(Unit::Claim)),

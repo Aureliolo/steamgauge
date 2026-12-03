@@ -1,10 +1,7 @@
-//! Putting a verified release in place of the running copy, on the systems where that is done
-//! by moving files: an app bundle on macOS, the portable archive's folder on Linux.
-//!
-//! Everything is unpacked first into a folder on the same file system as what it replaces, so
-//! the replacing itself is a rename, which never leaves a file half written. The archive is
-//! read from the handle that was hashed, never opened again by its path. Its entries' extended
-//! attributes are not applied, so nothing unpacked carries a quarantine flag.
+//! Replaces the running copy with a verified release by moving files: an app bundle on macOS, the
+//! portable folder on Linux. Everything is unpacked first on the same file system, so replacing is
+//! a rename that never leaves a half-written file. The archive is read from the handle that was
+//! hashed. Extended attributes are not applied, so nothing carries a quarantine flag.
 
 use std::{
     fs,
@@ -14,16 +11,14 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-/// A folder holding what was unpacked, removed with everything in it when dropped.
 #[derive(Debug)]
 pub struct Staging {
     root: PathBuf,
 }
 
 impl Staging {
-    /// A new, empty folder inside `beside`. Named by a count this process keeps, since two
-    /// stagings can start within one tick of the clock. A folder a killed run left under the
-    /// same name is passed over for the next.
+    /// Named by a counter, since two stagings can start within one clock tick. A folder a killed
+    /// run left under that name is skipped.
     fn new(beside: &Path) -> io::Result<Self> {
         static STARTED: AtomicU64 = AtomicU64::new(0);
         Self::first_free(
@@ -38,7 +33,6 @@ impl Staging {
         )
     }
 
-    /// The first of `names` that can be made a new folder inside `beside`.
     fn first_free(beside: &Path, names: impl IntoIterator<Item = String>) -> io::Result<Self> {
         for name in names {
             let root = beside.join(name);
@@ -63,7 +57,6 @@ impl Drop for Staging {
     }
 }
 
-/// Unpacks the gzipped tar `archive` into a new folder inside `beside`.
 fn unpack(archive: impl Read, beside: &Path) -> io::Result<Staging> {
     let staging = Staging::new(beside)?;
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
@@ -77,7 +70,6 @@ fn invalid(what: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
-/// The names directly inside `dir`, sorted.
 fn names(dir: &Path) -> io::Result<Vec<String>> {
     let mut names = fs::read_dir(dir)?
         .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
@@ -86,9 +78,8 @@ fn names(dir: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-/// A folder on the same file system as `target`, where a rename into `target` can be made:
-/// the system's temporary folder where it is on that file system, else the folder holding
-/// `target`.
+/// The system's temporary folder where it is on that file system, else the folder holding
+/// `target`, so a rename into `target` works.
 fn same_volume(target: &Path) -> io::Result<PathBuf> {
     let device = fs::symlink_metadata(target)?.dev();
     [
@@ -106,7 +97,6 @@ fn same_volume(target: &Path) -> io::Result<PathBuf> {
     })
 }
 
-/// The new app, unpacked and ready to take the place of `bundle`.
 #[derive(Debug)]
 pub struct StagedApp {
     staging: Staging,
@@ -120,20 +110,16 @@ impl StagedApp {
         &self.app
     }
 
-    /// Where the previous bundle is moved where the two cannot be exchanged in one step.
+    /// Where the previous bundle is moved when the two cannot be exchanged in one step.
     #[must_use]
     pub fn backup(&self) -> PathBuf {
         self.staging.path().join("previous.app")
     }
 }
 
-/// Unpacks `archive`, which holds one app bundle named [`super::install::APP`] and nothing
-/// else, next to `bundle`, and makes it openable by every account as an installed app is.
-///
 /// # Errors
 ///
-/// Fails on an archive holding anything else, or a bundle without its program, and on the
-/// failures of unpacking.
+/// Fails on an archive holding anything but one app bundle with its program, and on unpacking.
 pub fn stage_app(archive: impl Read, bundle: &Path) -> io::Result<StagedApp> {
     let staging = unpack(archive, &same_volume(bundle)?)?;
     let found = names(staging.path())?;
@@ -159,24 +145,18 @@ pub fn stage_app(archive: impl Read, bundle: &Path) -> io::Result<StagedApp> {
     Ok(StagedApp { staging, app })
 }
 
-/// Puts the staged app in place of `bundle`.
-///
-/// The two are exchanged in one step where the file system can, so `bundle` is never missing.
-/// Elsewhere `bundle` is moved aside, the new one
-/// moved in, and the old one put back if that fails. Either way the previous app is left in the
-/// staging folder, which is removed with it.
+/// Exchanged in one step where the file system can, so `bundle` is never missing. The previous app
+/// is left in the staging folder, which is removed with it.
 ///
 /// # Errors
 ///
 /// A permission error means this account cannot write beside `bundle`, and
-/// [`super::install::privileged_swap`] is what does it then. Anything else leaves `bundle` as
-/// it was.
+/// [`super::install::privileged_swap`] does it then. Anything else leaves `bundle` as it was.
 pub fn swap(staged: &StagedApp, bundle: &Path) -> io::Result<()> {
     swap_by(exchange, staged, bundle)
 }
 
-/// [`swap`], exchanging the two by `exchange`, which a test makes fail the ways a file system
-/// can.
+/// Lets a test make the exchange fail the ways a file system can.
 fn swap_by(
     exchange: impl FnOnce(&Path, &Path) -> io::Result<()>,
     staged: &StagedApp,
@@ -191,8 +171,6 @@ fn swap_by(
     Ok(())
 }
 
-/// Swaps two paths in one step: `renamex_np` with `RENAME_SWAP` on macOS, `renameat2` with
-/// `RENAME_EXCHANGE` on Linux.
 fn exchange(one: &Path, other: &Path) -> io::Result<()> {
     rustix::fs::renameat_with(
         rustix::fs::CWD,
@@ -204,8 +182,7 @@ fn exchange(one: &Path, other: &Path) -> io::Result<()> {
     .map_err(io::Error::from)
 }
 
-/// Moves `target` to `backup` and `staged` to `target`, moving `backup` back if the second
-/// move fails, so `target` ends as the new one or as it was.
+/// `target` ends as the new one or as it was.
 fn replace(staged: &Path, target: &Path, backup: &Path) -> io::Result<()> {
     fs::rename(target, backup)?;
     if let Err(error) = fs::rename(staged, target) {
@@ -223,15 +200,12 @@ fn touch(bundle: &Path) {
     }
 }
 
-/// Replaces the files in `dir` with those of the Linux archive `archive`.
-///
-/// The archive's files sit in the one folder `top`. Each file is renamed over its old self, the program last, so a copy
-/// stopped half way still starts. A file of the old copy the new one no longer has stays.
+/// Each file is renamed over its old self, the program last, so a copy stopped half way still
+/// starts. A file the new copy no longer has stays.
 ///
 /// # Errors
 ///
-/// Fails on an archive with anything other than `top` holding plain files, and on the failures
-/// of unpacking and renaming.
+/// Fails on an archive with anything but `top` holding plain files, and on unpacking or renaming.
 pub fn replace_files(archive: impl Read, top: &str, dir: &Path) -> io::Result<()> {
     let staging = unpack(archive, dir)?;
     let found = names(staging.path())?;
@@ -262,7 +236,6 @@ mod tests {
     use super::*;
     use crate::tempdir::Dir;
 
-    /// A gzipped tar of `entries`, each a path and its contents, and a mode.
     fn archive(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
         let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
             Vec::new(),
