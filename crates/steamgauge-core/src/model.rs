@@ -1,9 +1,6 @@
-//! Fetching, verifying and loading the local embedding model.
-//!
-//! The model is downloaded on first use rather than bundled, so the installer stays small,
-//! and every file is checked against a pinned SHA-256 before it is loaded. A model that
-//! silently differs from the pinned one would change every number the tool reports without
-//! anything appearing to go wrong.
+//! Fetches, verifies and loads the local embedding model. It is downloaded on first use so the
+//! installer stays small, and every file is checked against a pinned SHA-256: a silently
+//! different model would change every number the tool reports.
 
 use std::{
     io::Read as _,
@@ -15,38 +12,12 @@ use sha2::{Digest as _, Sha256};
 
 use crate::{Error, Result};
 
-/// Tokens a review is cut to.
-///
-/// Every encoder here allows at least this many, and several
-/// allow far more. They are held to the same limit so a comparison between them is about
-/// the encoder rather than about how much text each was allowed to read. Truncation affects
-/// roughly the top 1% of reviews by length.
+/// Held equal across encoders so a comparison is about the encoder, not how much text each read.
 pub const MAX_TOKENS: usize = 512;
 
-/// Which encoder turns a review into a vector.
-///
-/// Multilingual by necessity: 57% of a typical Steam corpus is not English, so an
-/// English-only encoder would silently discard most of it. Every option is permissively
-/// licensed and published as a single-file ONNX graph, because the tool fetches and runs the
-/// graph itself rather than shipping a Python stack to do it.
-///
-/// A corpus records which encoder produced it, so vectors from two encoders can never be
-/// silently compared. Changing this means re-embedding.
-///
-/// These encoders no longer decide any subject. What reads a claim is the trained model in
-/// [`crate::reader`]; embeddings remain for the passes that need a vector rather than a
-/// judgement, which is deduplication and neighbour search.
-///
-/// All four were compared on 2026-09-08 under the prototype classifier, which has since been
-/// deleted for reasons that had nothing to do with which encoder it ran: gte-base won by 5.5
-/// points on a game it had never seen, and it is the only candidate whose margin survived a
-/// paired test. The comparison stands as a ranking of these four encoders, and the absolute
-/// figures it was made from describe a method this tool no longer uses.
-///
-/// The e5 family remains for anyone who wants the smaller vectors or the first-party ONNX:
-/// intfloat publish their own exports, while gte-base's graph is a third-party conversion of
-/// Alibaba's weights. Every file is pinned by SHA-256 either way, so a conversion cannot
-/// change under a corpus that was built from it.
+/// Multilingual by necessity: most of a typical Steam corpus is not English. A corpus records
+/// which encoder made it, so changing this means re-embedding. Every file is pinned by SHA-256,
+/// so a third-party conversion cannot change under a corpus built from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Encoder {
     /// 118M parameters, 384 dimensions, MIT. The smallest and fastest.
@@ -61,7 +32,6 @@ pub enum Encoder {
     GteBase,
 }
 
-/// How a sequence of token vectors becomes the one vector that represents a review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pooling {
     /// The mean over real tokens, which is what the e5 family is trained to produce.
@@ -71,7 +41,6 @@ pub enum Pooling {
 }
 
 impl Encoder {
-    /// The name this encoder is chosen by and cached under.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -82,7 +51,6 @@ impl Encoder {
         }
     }
 
-    /// The repository the graph and tokenizer come from, recorded with every corpus.
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
@@ -93,10 +61,8 @@ impl Encoder {
         }
     }
 
-    /// The commit the pinned files are fetched from: the newest at which every one of them has
-    /// the hash pinned below. A branch name would let whoever controls the repository decide
-    /// what is downloaded. The hashes would refuse it, and the commit means nothing else is
-    /// ever asked for.
+    /// The newest commit at which every file has its pinned hash. A branch name would let the
+    /// repository's owner choose what is downloaded.
     const fn revision(self) -> &'static str {
         match self {
             Self::E5Small => "614241f622f53c4eeff9890bdc4f31cfecc418b3",
@@ -122,12 +88,8 @@ impl Encoder {
         }
     }
 
-    /// Text put in front of every review before tokenising.
-    ///
-    /// e5 models are trained with an instruction prefix and produce measurably worse vectors
-    /// without one. Their cards specify `query:` for symmetric similarity, which is what
-    /// classification needs. The others prefix queries only, so comparing reviews to
-    /// reviews means no prefix at all.
+    /// e5 models make worse vectors without an instruction prefix: `query:` for symmetric
+    /// similarity. The others prefix queries only, so reviews compared to reviews take none.
     #[must_use]
     pub const fn prefix(self) -> &'static str {
         match self {
@@ -217,20 +179,17 @@ impl Encoder {
     }
 }
 
-/// One file pinned by hash and length: where it lives in a repository, what it is called here,
-/// and what it must hash to before it is used.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Asset {
     pub(crate) remote: &'static str,
     pub(crate) local: &'static str,
     pub(crate) sha256: &'static str,
-    /// The file's length. Known before a byte is fetched, so a download can say how far it has
-    /// to go across every file it needs, and a server sending more than this is cut off.
+    /// Known before a byte is fetched, so a download can report total progress and a server sending
+    /// more than this is cut off.
     pub(crate) bytes: u64,
 }
 
 impl Asset {
-    /// Where a fetch notes the hash it found this file to have.
     fn note(self, dir: &Path) -> PathBuf {
         dir.join(format!("{}.sha256", self.local))
     }
@@ -239,23 +198,19 @@ impl Asset {
         std::fs::metadata(dir.join(self.local)).is_ok_and(|found| found.len() == self.bytes)
     }
 
-    /// Whether the copy in `dir` is at its pinned length, with no note of another hash beside
-    /// it. A fetch still hashes it. This is what a window can ask about without reading a
-    /// gigabyte.
+    /// At its pinned length with no other hash noted beside it. A fetch still hashes it: this is
+    /// what a window can ask without reading a gigabyte.
     pub(crate) fn present_in(self, dir: &Path) -> bool {
         self.at_length(dir)
             && std::fs::read_to_string(self.note(dir)).map_or(true, |noted| noted == self.sha256)
     }
 
-    /// Whether a fetch has hashed the copy in `dir` to this pin. A file with no pin never is.
     pub(crate) fn hashed_in(self, dir: &Path) -> bool {
         !self.sha256.is_empty()
             && self.at_length(dir)
             && std::fs::read_to_string(self.note(dir)).is_ok_and(|noted| noted == self.sha256)
     }
 
-    /// Whether the copy in `dir` is the pinned file, by its hash. It reads the whole file.
-    ///
     /// # Errors
     ///
     /// Fails if a file of the right length cannot be read.
@@ -264,7 +219,6 @@ impl Asset {
     }
 }
 
-/// What fetching these files into `dir` would download. Only the ones not there count.
 pub(crate) fn bytes_left(assets: &[Asset], dir: &Path) -> u64 {
     assets
         .iter()
@@ -273,8 +227,7 @@ pub(crate) fn bytes_left(assets: &[Asset], dir: &Path) -> u64 {
         .sum()
 }
 
-/// Every file's pinned hash, in order. It names one release of a model whatever it is
-/// published as, which is what a result is recorded as made by.
+/// Names one release of a model whatever it is published as.
 pub(crate) fn pins(assets: &[Asset]) -> String {
     assets
         .iter()
@@ -283,28 +236,9 @@ pub(crate) fn pins(assets: &[Asset]) -> String {
         .join("+")
 }
 
-/// Which build of the graph to run.
-///
-/// Measured on a 2,875-text corpus under e5-small rather than assumed, because the obvious
-/// assumption was wrong. Quantising was expected to trade a little accuracy for speed and
-/// size. It cost accuracy and bought no speed at all. Downloads scale with the encoder, but
-/// fp32 is twice fp16 for all of them.
-///
-/// | build | `DirectML` | CPU | download | batch-invariant | mean cosine to fp32 |
-/// |-------|-----------|-----|----------|-----------------|---------------------|
-/// | int8  | 11.8s     | 92.4s  | 112 MB | **no**, 0.9969 | 0.9960 |
-/// | fp16  | **4.9s**  | 115.0s | 224 MB | yes, 0.999999  | **0.999999** |
-/// | fp32  | 4.9s      | **93.3s** | 448 MB | yes         | reference |
-///
-/// int8 was the slowest of the three on a GPU, where dynamic quantisation pays for its
-/// scales on every layer while fp16 runs on hardware built for it, and no faster on this CPU
-/// either. It was also the only build whose vectors depended on what a review was embedded
-/// alongside: activation scales are taken per tensor, and a tensor spans the batch. Worse on
-/// every axis but a 112 MB download, so it is not offered.
-///
-/// fp16 is the default: indistinguishable from the full graph, reproducible, the fastest
-/// option where a GPU exists, and half the download of fp32. fp32 is for CPU-only runs,
-/// where it is the faster of the two.
+/// int8 is not offered: it was slower on a GPU and its vectors depended on what a review was
+/// embedded alongside, since activation scales are per tensor and a tensor spans the batch.
+/// fp16 is the default and fp32 is faster on CPU-only runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Precision {
     /// Indistinguishable from the full graph, and the fastest where a GPU exists.
@@ -331,7 +265,6 @@ pub struct DownloadProgress<'a> {
     pub total: Option<u64>,
 }
 
-/// Default location for the model cache, shared across corpora.
 #[must_use]
 pub fn default_cache_dir() -> PathBuf {
     dirs_cache().join("steamgauge").join("models")
@@ -356,8 +289,6 @@ fn dirs_cache() -> PathBuf {
     PathBuf::from(".cache")
 }
 
-/// Downloads any missing or corrupt model file into `cache_dir`.
-///
 /// # Errors
 ///
 /// Returns [`Error::ModelChecksum`] if a downloaded file does not match its pinned hash,
@@ -383,10 +314,8 @@ pub async fn ensure(
     Ok(())
 }
 
-/// The Hugging Face Hub, where every model this crate runs is published.
 pub const HUB: &str = "https://huggingface.co";
 
-/// Where pinned files are fetched from: a Hugging Face repository at one commit.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Source {
     /// The Hub's origin, [`HUB`] everywhere but a test.
@@ -396,7 +325,6 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    /// Whether this names a repository and a full commit, the only revision that cannot move.
     pub(crate) fn is_pinned(self) -> bool {
         !self.repository.is_empty()
             && self.revision.len() == 40
@@ -415,9 +343,8 @@ impl Source {
 /// the window and a command in a terminal take turns. It is never removed.
 const FETCH_LOCK: &str = "fetch.lock";
 
-/// Removes what was fetched into `dir`, unless a fetch holds the folder, and says whether it
-/// did. `fetch.lock` stays, since a fetch that opened it earlier would otherwise hold a file no
-/// later fetch sees.
+/// `fetch.lock` stays, since a fetch that opened it earlier would otherwise hold a file no later
+/// fetch sees.
 ///
 /// # Errors
 ///
@@ -443,19 +370,14 @@ pub fn remove_fetched(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Waits for this folder's turn, let go when what it returns is dropped or its program ends.
-///
 /// The file is never truncated or removed: a fetch that opened it before a removal would lock a
 /// file no later fetch can see.
 async fn turn(dir: &Path) -> Result<crate::FileLock> {
     Ok(crate::FileLock::alone_once_free(&dir.join(FETCH_LOCK)).await?)
 }
 
-/// Fetches one pinned file from a Hugging Face repository unless the copy on disk already
-/// matches its hash.
-///
-/// Two fetches into one folder take turns, in one program or two, and the second uses the
-/// first's copy. The hash found is noted beside the file, as `<name>.sha256`.
+/// Two fetches into one folder take turns, and the second uses the first's copy. The hash found
+/// is noted beside the file as `<name>.sha256`.
 ///
 /// # Errors
 ///
@@ -497,11 +419,8 @@ pub(crate) async fn ensure_asset(
     Ok(())
 }
 
-/// The release a published repository has gone furthest to, `v2` past `v1`, from the list of
-/// its tags on `hub`, which is [`HUB`].
-///
-/// Nothing is fetched from it: a newer release comes with
-/// the build that pins it, and this only says one exists.
+/// Nothing is fetched from it: a newer release comes with the build that pins it, and this only
+/// says one exists.
 ///
 /// # Errors
 ///
@@ -531,7 +450,6 @@ pub async fn newest_release(hub: &str, repository: &str) -> Result<Option<String
         .map(|(_, name)| name))
 }
 
-/// The number of a release tag, `v1` and on. None for any other tag.
 #[must_use]
 pub fn release_number(tag: &str) -> Option<u32> {
     let digits = tag.strip_prefix('v')?;
@@ -540,8 +458,7 @@ pub fn release_number(tag: &str) -> Option<u32> {
         .flatten()
 }
 
-/// What every tokenizer here is cut at: `max_length` tokens, whatever the file it was read from
-/// says.
+/// Every tokenizer is cut at `max_length` tokens, whatever its file says.
 pub(crate) fn cut_at(max_length: usize) -> tokenizers::TruncationParams {
     tokenizers::TruncationParams {
         max_length,
@@ -602,8 +519,7 @@ async fn download(
     Ok(())
 }
 
-/// A `.partial` being written. Dropped, it removes the file, so a download that does not finish
-/// leaves nothing behind.
+/// Dropped, it removes the file, so an unfinished download leaves nothing behind.
 struct Unfinished<'a>(&'a Path);
 
 impl Drop for Unfinished<'_> {
@@ -635,7 +551,6 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-/// One directory per encoder, so two encoders' graphs never share a filename.
 fn encoder_dir(cache_dir: &Path, encoder: Encoder) -> PathBuf {
     cache_dir.join(encoder.as_str())
 }
@@ -658,12 +573,8 @@ pub const REACHES_A_CARD: bool = cfg!(any(
     feature = "coreml"
 ));
 
-/// Builds a session on the fastest backend this build supports and the machine provides.
-///
-/// GPU backends are opt-in at build time so the default binary needs no vendor runtime to
-/// start. Each is *attempted* rather than assumed, because a build that supports `DirectML`
-/// still has to run on machines with no suitable adapter. Which backend runs changes only
-/// where the arithmetic happens, never which model runs, so results stay comparable.
+/// GPU backends are opt-in at build time so the default binary needs no vendor runtime. Each is
+/// attempted, not assumed: a build with `DirectML` may run on a machine with no suitable adapter.
 ///
 /// # Errors
 ///
@@ -676,11 +587,8 @@ pub fn session(
     session_at(&model_path(cache_dir, encoder, precision))
 }
 
-/// The same, for a graph this project trained rather than downloaded.
-///
-/// CUDA is tried first where the build has it. `DirectML` reaches every vendor and is the
-/// right default breadth, but on a machine that has both it is the slower way to use the same
-/// card, and the difference is hours over a corpus of millions of claims.
+/// CUDA is tried first where built: where both exist, `DirectML` is the slower way to use the
+/// same card.
 ///
 /// # Errors
 ///
@@ -710,8 +618,6 @@ pub fn session_at(path: &Path) -> Result<(Session, &'static str)> {
     Ok((try_session(path, ort::ep::CPU::default().build())?, "cpu"))
 }
 
-/// The graph on the processor, whatever cards the build reaches.
-///
 /// # Errors
 ///
 /// Fails if the processor cannot load the graph.
@@ -719,19 +625,9 @@ pub fn session_on_processor(path: &Path) -> Result<Session> {
     try_session(path, ort::ep::CPU::default().build())
 }
 
-/// Loads the graph on exactly one backend, or admits it could not.
-///
-/// `error_on_failure` is the whole point. Left at its default, a provider that cannot
-/// initialise is logged and skipped, the session builds on the CPU anyway, and the caller is
-/// handed a working session it will describe as running on a card. That is how this tool spent
-/// a fortnight reporting "cuda" on a machine with no CUDA runtime installed, at fifty claims a
-/// second, while nvidia-smi showed it was never on the GPU at all. A backend that did not load
-/// has to say so here, so that the fallback below it is a decision rather than an accident.
-///
-/// The device policy is the same point from the other side. ort starts every session preferring
-/// the most efficient device it finds, and the processor's provider registers nothing that
-/// overrides that, so a session asked for on the processor ran on `CoreML` on a Mac. Preferring
-/// the processor leaves a named provider in charge and keeps the processor's session on it.
+/// `error_on_failure` makes a provider that cannot initialise fail instead of silently falling
+/// back to the CPU while the caller reports a card. Preferring the processor stops ort choosing
+/// `CoreML` on a Mac for a session meant for the processor.
 fn try_session(path: &Path, provider: ort::ep::ExecutionProviderDispatch) -> Result<Session> {
     let mut builder = Session::builder(environment()?)?
         .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
@@ -741,11 +637,8 @@ fn try_session(path: &Path, provider: ort::ep::ExecutionProviderDispatch) -> Res
     Ok(builder.commit_from_file(path)?)
 }
 
-/// The one ONNX Runtime environment every session in the process is built in.
-///
-/// A session needs its environment alive for as long as the session lives, and the reader, the
-/// encoder and the search models are loaded and dropped at different times, so the environment is
-/// built on first use and kept. It names no provider: each session picks its own above.
+/// Built on first use and kept: a session needs its environment alive as long as it lives, and
+/// the reader, encoder and search models are dropped at different times. It names no provider.
 fn environment() -> Result<&'static ort::environment::Environment> {
     static ENVIRONMENT: std::sync::OnceLock<ort::environment::Environment> =
         std::sync::OnceLock::new();
@@ -962,7 +855,6 @@ mod tests {
     const COMMIT: &str = "614241f622f53c4eeff9890bdc4f31cfecc418b3";
     const GRAPH: &[u8] = b"graph bytes";
 
-    /// A file pinned to what `content` hashes to and how long it is.
     fn pinned_to(content: &[u8]) -> Asset {
         Asset {
             remote: "onnx/model.onnx",
@@ -972,7 +864,6 @@ mod tests {
         }
     }
 
-    /// A stand-in Hub serving `content` for every file asked of it.
     fn hub(content: &'static [u8]) -> (stand_in::Server, Source) {
         let server = stand_in::Server::new(move |_| stand_in::Answer::body(content));
         let source = Source {
@@ -983,7 +874,6 @@ mod tests {
         (server, source)
     }
 
-    /// Fetches `asset` into `dir`, with every progress report as (downloaded, total).
     async fn fetch(
         source: Source,
         asset: Asset,
@@ -1550,7 +1440,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_secs(60));
     }
 
-    /// Kills the program it holds when dropped, so a failed assertion leaves none running.
+    /// So a failed assertion leaves no program running.
     struct Program(std::process::Child);
 
     impl Drop for Program {

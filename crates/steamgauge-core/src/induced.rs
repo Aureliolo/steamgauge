@@ -1,15 +1,7 @@
-//! Subjects a game's own players raise that the fixed taxonomy has no row for.
+//! Subjects a game's players raise that the fixed taxonomy has no row for.
 //!
-//! The sheet is the floor, not the ceiling. A truck simulator's players talk about mud
-//! physics and a horror game's about jump scares, and neither is a row every game shares. A
-//! language model reads the diverse handout for a game and names what it finds. This is the
-//! shape of what it hands back, and the checks that stop a hallucinated subject reaching a
-//! report.
-//!
-//! The check is evidence. Every induced subject has to name the reviews in the handout that
-//! raise it, by id, and a subject that names reviews not in the handout, or fewer than a
-//! handful, is refused. A model asked for subjects will produce subjects. The reviews are what
-//! make them a finding about the game rather than a list.
+//! A language model names them from the diverse handout. Each must cite, by id, enough reviews
+//! that are in the handout, so a hallucinated subject never reaches a report.
 
 use std::path::Path;
 
@@ -17,68 +9,47 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Result, figure_text::thousands};
 
-/// A subject that needs this many distinct reviews behind it before it is kept.
-///
-/// Three, because one review is an anecdote, two is a coincidence, and three of a hundred and
-/// twenty chosen to be as unlike each other as possible is a subject the corpus keeps
-/// returning to.
+/// Distinct reviews a subject needs behind it: one is an anecdote, two a coincidence.
 pub const ENOUGH_REVIEWS: usize = 3;
 
-/// One subject the model found, as it hands it back.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Induced {
-    /// Short, lowercase, hyphenated. What a row is called in a table.
+    /// Short, lowercase, hyphenated.
     pub id: String,
-    /// What appears in the report.
     pub label: String,
     /// One sentence a labeller could work from: what belongs here, and what does not.
     pub description: String,
-    /// Which fixed subject this is a refinement of, when it is one. A subject that is really
-    /// `gameplay` for this genre is still worth its own row, and saying so is what lets a
-    /// report show it under the row it refines.
+    /// The fixed subject this refines, so a report can show it under that row.
     #[serde(default)]
     pub refines: Option<String>,
-    /// Review ids from the handout that raise this subject.
     pub evidence: Vec<String>,
 }
 
-/// What the model was handed and what came back, together, so the subjects can be checked
-/// against the reviews they claim to rest on.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InducedSet {
     pub app_id: u32,
     /// Which draw this was induced from, so the same seed can rebuild the handout.
     pub seed: u64,
     pub handout_size: usize,
-    /// Which model read the handout. A subject list is only as good as its reader.
     pub induced_by: String,
     pub subjects: Vec<Induced>,
 }
 
-/// What a model hands back: which model it is, and what it found.
-///
-/// Which game, which draw and how many reviews are facts about the handout rather than about
-/// the reading, so they are taken from the handout at ingest rather than asked for. A model
-/// that restates them can restate them wrong, and a list refused over a mistyped seed is a
-/// reading thrown away for nothing.
+/// Game, draw and review count come from the handout at ingest, not the model: a restated
+/// seed can be mistyped and discard a good reading.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Returned {
     pub induced_by: String,
     pub subjects: Vec<Induced>,
 }
 
-/// Why an induced subject was refused.
 #[derive(Debug, Clone, Serialize)]
 pub struct Refused {
     pub id: String,
     pub reason: String,
 }
 
-/// Checks a returned subject list against the handout it was induced from.
-///
-/// Returns the subjects that survive and why each of the others did not. Nothing is fixed up:
-/// a subject with two pieces of evidence is refused, not kept with a note, because a report
-/// row resting on two reviews is the thing the check exists to prevent.
+/// Nothing is fixed up: a subject with too little evidence is refused, not kept with a note.
 #[must_use]
 pub fn check(returned: &Returned, handout_ids: &[String]) -> (Vec<Induced>, Vec<Refused>) {
     let known: std::collections::HashSet<&str> = handout_ids.iter().map(String::as_str).collect();
@@ -166,7 +137,6 @@ pub fn check(returned: &Returned, handout_ids: &[String]) -> (Vec<Induced>, Vec<
     (kept, refused)
 }
 
-/// Where a game's induced subjects live.
 #[must_use]
 pub fn default_path(app_id: u32) -> std::path::PathBuf {
     std::path::PathBuf::from("reference")
@@ -174,8 +144,6 @@ pub fn default_path(app_id: u32) -> std::path::PathBuf {
         .join(format!("{app_id}.json"))
 }
 
-/// Reads a game's induced subjects, if any were kept.
-///
 /// # Errors
 ///
 /// Fails only if the file exists and is malformed. A missing file is `None`.
@@ -214,8 +182,6 @@ mod tests {
             .collect()
     }
 
-    /// The app keeps a game's induced subjects here and the report looks for them here, so the
-    /// path is the agreement between the two.
     #[test]
     fn a_game_s_induced_subjects_live_under_reference_induced_by_its_app_id() {
         assert_eq!(
@@ -300,7 +266,6 @@ mod tests {
             "case is folded rather than refused"
         );
 
-        // Folding case means two ids that differ only in case are the same id.
         let (kept, refused) = check(
             &returned(vec![
                 subject("mud-physics", &["1", "2", "3"]),
