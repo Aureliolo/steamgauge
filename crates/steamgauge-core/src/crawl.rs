@@ -1598,7 +1598,7 @@ mod tests {
             .collect();
         let inner = arriving_after_the_first_page(changing_steam(&corpus), &corpus, late);
         // The window of the late reviews ends after its first page on its first two walks.
-        let walks = std::sync::Mutex::new(0_usize);
+        let walks = std::sync::atomic::AtomicUsize::new(0);
         let stalling = move |asked: &stand_in::Asked| {
             let input = asked.input();
             let reaches_late = input["date_range_end"].as_i64().unwrap_or(i64::MAX) > stamped;
@@ -1610,11 +1610,12 @@ mod tests {
             {
                 return answer;
             }
-            let mut walks = walks.lock().unwrap();
-            if offset(asked) == 0 {
-                *walks += 1;
-            }
-            if *walks <= 2 && offset(asked) > 0 {
+            let walked = if offset(asked) == 0 {
+                walks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+            } else {
+                walks.load(std::sync::atomic::Ordering::Relaxed)
+            };
+            if walked <= 2 && offset(asked) > 0 {
                 return stand_in::Answer::json(&json!({"response": {
                     "query_summary": {"num_reviews": 0},
                     "reviews": [],

@@ -11,7 +11,7 @@ use steamgauge_core::figure_text::thousands;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [dir, from, by] = &args[..] else {
+    let [dir, from, by] = &*args else {
         eprintln!("usage: ingest-revisit <set dir> <returned dir> <labeller>");
         std::process::exit(2);
     };

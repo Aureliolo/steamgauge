@@ -357,6 +357,14 @@ impl ReadReport {
         )?)?)
     }
 
+    /// # Errors
+    ///
+    /// Fails if the snapshot cannot be written to.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        crate::whole_file::write(path, &serde_json::to_vec_pretty(self)?)?;
+        Ok(())
+    }
+
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -394,16 +402,6 @@ impl ReadReport {
 /// hard to read.
 pub const UNUSUALLY_DECLINED: f64 = 1.2;
 pub const UNUSUALLY_DECLINED_BY: f64 = 0.05;
-
-impl ReadReport {
-    /// # Errors
-    ///
-    /// Fails if the snapshot cannot be written to.
-    pub fn save(&self, path: &Path) -> Result<()> {
-        crate::whole_file::write(path, &serde_json::to_vec_pretty(self)?)?;
-        Ok(())
-    }
-}
 
 fn reading_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
