@@ -1,9 +1,7 @@
 //! A kept review put back to the text its labels were drawn on.
 //!
-//! A label names bytes, and the samples hold the words of every claim at its bytes. The text
-//! kept for a review can read otherwise than the one drawn from: the store returned censor marks
-//! over words the web API gives plain, and a later capture can hold an edit. No capture from the
-//! day of a draw is left, so the draw's text is rebuilt from the samples and the kept text.
+//! A label names bytes, but the kept text can differ from the text drawn from: censor marks
+//! over plain words, or a later edit. The draw's text is rebuilt from the samples and the kept text.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -15,16 +13,12 @@ use crate::claimset::{
     ClaimLabel, Cut, CutSpans, DrawnClaim, DrawnReview, REVIEWS, kept_reviews, reads_at,
 };
 
-/// What [`restore`] did to a game.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Restored {
-    /// Reviews whose kept text was replaced by the text they were drawn on.
     pub rebuilt: usize,
     /// Reviews whose kept text does not hold every claim and cannot be rebuilt whole.
     pub left_as_kept: usize,
-    /// Reviews in a sample with no kept text.
     pub no_kept_text: usize,
-    /// Labels that now name the bytes of their claim.
     pub labels_moved: usize,
 }
 
@@ -37,15 +31,13 @@ impl std::ops::AddAssign for Restored {
     }
 }
 
-/// One `labels.json`, each label beside the claim of its own set's sample that it answers.
 pub(crate) struct LabelFile {
     pub path: PathBuf,
     pub labels: Vec<(ClaimLabel, Option<DrawnClaim>)>,
 }
 
-/// The claims written as bytes: each claim whose words are as many bytes as its span, at its span,
-/// joined where they touch or overlap. `None` where a span ends before it starts or the joined
-/// bytes are not text.
+/// The claims written as bytes at their spans, joined where they touch or overlap. `None` where
+/// a span ends before it starts or the joined bytes are not text.
 fn runs_written(claims: &[DrawnClaim]) -> Option<Vec<(usize, String)>> {
     let mut written: Vec<(usize, &str)> = Vec::new();
     for claim in claims {
@@ -72,14 +64,9 @@ fn runs_written(claims: &[DrawnClaim]) -> Option<Vec<(usize, String)>> {
         .collect()
 }
 
-/// The review as it read when `claims` were drawn from it: every claim's words at its own bytes,
-/// and the kept text everywhere else.
-///
-/// Nothing is searched for. The kept text is read in step with the written bytes, so it gives as
-/// many bytes as the samples leave before and between them, and each run must hold the kept
-/// characters at its place, a censor mark standing for any one. `None` where it is not, where
-/// the kept text ends before a run, where a stretch does not end on a character, or where a
-/// claim of any sample is not held at its span in the result.
+/// The review as it read when `claims` were drawn: every claim's words at its bytes, the kept
+/// text elsewhere. Nothing is searched for: the kept text is read in step, a censor mark standing
+/// for any one character. `None` where a run does not fit or a claim is not held at its span.
 #[must_use]
 pub fn rebuilt(kept: &str, claims: &[DrawnClaim]) -> Option<String> {
     let runs = runs_written(claims)?;
@@ -110,7 +97,6 @@ pub fn rebuilt(kept: &str, claims: &[DrawnClaim]) -> Option<String> {
         .then_some(text)
 }
 
-/// Every file called `name` under `game`, in path order.
 fn files_named(game: &Path, name: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut dirs = vec![game.to_path_buf()];
@@ -137,9 +123,8 @@ fn read_sample(path: &Path) -> Result<Vec<DrawnReview>> {
     Ok(serde_json::from_slice(&std::fs::read(path)?)?)
 }
 
-/// Every `labels.json` under `game`, each label beside the claim at its index in its own set's
-/// sample, or `None` where that sample holds none. A set with no `sample.json`, such as a
-/// person's gold answers, takes the game's own sample.
+/// Every `labels.json` under `game`, each label beside the claim at its index in its set's sample.
+/// A set with no `sample.json`, such as gold answers, takes the game's own sample.
 pub(crate) fn label_files(game: &Path) -> Result<Vec<LabelFile>> {
     let own = game.join("sample.json");
     let mut files = Vec::new();
@@ -173,14 +158,9 @@ pub(crate) fn label_files(game: &Path) -> Result<Vec<LabelFile>> {
     Ok(files)
 }
 
-/// The `facts` of the reviews `game` keeps text for, ordered by review id as text, each with the
-/// fingerprint, length and censor marks of its kept text.
-///
-/// A label names bytes of the kept text, so that is the text a reader must be able to recover.
-/// A review with no kept text is left out. The `other_words` of each fact are the bytes of every
-/// label that [`reads_at`] refuses, sorted and once each. The `tidied` are the labels it takes
-/// at other bytes than the claim was drawn at, with the words' own bytes beside them: the
-/// training export writes those words, so they are what a published label should cut.
+/// The `facts` of the reviews `game` keeps text for, ordered by review id as text.
+/// `other_words` are the bytes of labels [`reads_at`] refuses. `tidied` are labels taken at other
+/// bytes than drawn, with the words' own bytes: the training export writes those.
 ///
 /// # Errors
 ///
@@ -250,12 +230,8 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
     Ok(found)
 }
 
-/// Puts every review of `game` whose kept text does not hold its claims back to the text it was
-/// drawn on, and every label of such a review on the bytes of its claim.
-///
-/// A review that cannot be rebuilt whole, or has no kept text, keeps its line. The labels are
-/// written before `reviews.jsonl`, so a stop between the two leaves a game that the next run
-/// finishes. A second run changes nothing.
+/// Puts every review of `game` whose kept text does not hold its claims back to its drawn text.
+/// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run finishes.
 ///
 /// # Errors
 ///
@@ -526,8 +502,7 @@ mod tests {
         found
     }
 
-    /// A game with five reviews: `1` and `3` censored in the samples, `2` as drawn, `4` with no
-    /// kept text and `5` edited since it was drawn. Review `1` is labelled in four sets.
+    /// Five reviews: `1` and `3` censored, `2` as drawn, `4` without kept text, `5` edited since.
     fn a_game_to_restore() -> PathBuf {
         let game = std::env::temp_dir()
             .join(format!("steamgauge-restore-{}", std::process::id()))
