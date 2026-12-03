@@ -63,6 +63,8 @@ pub struct Paired {
 }
 
 impl Paired {
+    /// Pools by adding claims, not averaging games, so a game with few claims weighs less than one
+    /// with many.
     pub fn extend(&mut self, other: Self) {
         self.both.extend(other.both);
         self.only_first += other.only_first;
@@ -113,8 +115,6 @@ pub fn compare(first: &std::path::Path, second: &std::path::Path) -> Result<Reli
 
 type Field = (&'static str, fn(&ClaimLabel) -> String);
 
-/// Pooled by adding claims, not averaging games, so a game with few claims weighs less than one
-/// with many.
 #[must_use]
 pub fn over(paired: &Paired) -> Reliability {
     let pairs: Vec<(&ClaimLabel, &ClaimLabel)> = paired.both.iter().map(|(a, b)| (a, b)).collect();
@@ -140,9 +140,8 @@ pub fn over(paired: &Paired) -> Reliability {
 }
 
 /// Whether `ambiguous` means what the sheet says: if so, a claim neither labeller flagged is one
-/// the rules settle, and its subject should almost always agree.
-///
-/// If not, the field records something else and cannot be read the way the reports read it.
+/// the rules settle, and its subject should almost always agree. If not, the reports cannot read
+/// the field as they do.
 #[derive(Debug, Clone, Serialize)]
 pub struct Contested {
     pub first_share: Option<f64>,
@@ -242,8 +241,8 @@ fn commonest(splits: HashMap<(String, String), u64>) -> Option<(String, String, 
         .map(|((a, b), count)| (a, b, count))
 }
 
-/// 1 is perfect and 0 is no better than chance. `None` when undefined, which is when the two agree
-/// on everything and always would.
+/// 1 is perfect and 0 is no better than chance. `None` when undefined: nothing compared, or both
+/// labellers used one and the same value throughout.
 #[must_use]
 #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
 fn kappa(
@@ -319,8 +318,8 @@ mod tests {
 
     #[test]
     fn agreeing_only_as_often_as_chance_scores_zero_rather_than_well() {
-        // Both call three in four claims `verdict`, independently. They agree 62.5% of the
-        // time, and every point of it is the habit rather than the reading.
+        // Both call three in four claims `verdict`, independently. They agree half the time,
+        // no more than the 62.5% their habit alone would give.
         let mut rows = Vec::new();
         for (index, (a, b)) in [
             ("verdict", "verdict"),

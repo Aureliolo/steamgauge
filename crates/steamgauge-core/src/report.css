@@ -11,8 +11,8 @@
   --accent: #c43e0b;
   --accent-soft: #fcede5;
   --over: #be123c;
-  /* Lighter than it looks it should be: the only thing drawn on it is the 12px chip for a top-ranked
-     review, and 4.4:1 is not enough to read at that size. */
+  /* Pale on purpose: the only thing drawn on it is the 12px chip for the most helpful review, and
+     4.4:1 is not enough to read at that size. */
   --over-soft: #fdecf0;
   --under: #1f6f6b;
   --warn-bg: #fdf6e3;
@@ -123,10 +123,9 @@ h3 {
   display: none !important;
 }
 
-/* Carried by the accessibility tree and nothing else, for a glyph that says something to the eye alone. */
-/* Left in the flow deliberately: positioned hidden text keeps its static position, and half of these
-   sit in cells of a table that scrolls sideways, so absolute positioning made the whole page pan
-   sideways. */
+/* Carried by the accessibility tree and nothing else, for a glyph that says something to the eye alone.
+   Left in the flow: positioned hidden text keeps its static position, and half of these sit in cells
+   of a table that scrolls sideways, so absolute positioning made the page pan sideways. */
 .read-aloud {
   display: inline-block;
   width: 1px;
@@ -695,7 +694,7 @@ table.categories :where(thead) th {
   border-bottom: 1px solid var(--line-strong);
 }
 
-/* Six columns do not fit on a phone, and scrolling right is no use once the row's name has gone off the
+/* Seven columns do not fit on a phone, and scrolling right is no use once the row's name has gone off the
    left. The matrix keeps its first column for the same reason. */
 table.categories :where(tbody) th {
   position: sticky;

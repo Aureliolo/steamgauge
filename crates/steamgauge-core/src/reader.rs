@@ -152,8 +152,7 @@ pub struct Provenance {
     pub thresholds: Option<Vec<Option<f32>>>,
     /// One line per language, which a claim must clear as well as its subject's, since subject
     /// lines are drawn mostly from English claims. A language absent from the map declines every
-    /// claim. `None` as a whole on a reader exported without lines, and then the subject lines
-    /// govern alone.
+    /// claim. `None` as a whole means no language lines, and the subject lines govern alone.
     pub language_thresholds: Option<std::collections::HashMap<String, Option<f32>>>,
     /// On a reader with an aspect head, how sure it must be that a claim covers each subject, in
     /// `subjects` order. `None` for a subject no line keeps the promise for, which is then never
@@ -245,7 +244,8 @@ impl Provenance {
     }
 
     /// Its own line and the language's, since a language the subject lines cannot promise for is
-    /// one the aspect lines cannot either. Infinity where either has none.
+    /// one the aspect lines cannot either. Infinity where the subject has no aspect line or the
+    /// language is declined.
     #[must_use]
     pub fn aspect_bar(&self, class: usize, language: &str) -> f32 {
         match self
@@ -1714,8 +1714,8 @@ pub(crate) mod tests {
     #[test]
     fn the_sizes_run_smallest_first_and_the_standard_one_is_where_it_always_was() {
         assert!(SIZES.windows(2).all(|pair| pair[0].needs < pair[1].needs));
-        // Every reader installed before there were sizes is in this directory, and a
-        // standard reader that moved would be one every existing install fetches again.
+        // Earlier installs hold the standard reader in this directory, so a move would make
+        // each of them fetch it again.
         assert_eq!(Size::named("standard").unwrap().dir, "game-review-reader");
         assert!(Size::named("enormous").is_none());
     }
@@ -1896,7 +1896,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn nothing_is_fetched_until_something_is_published() {
         // The empty pin must refuse rather than reach for the network. A refusal that names
-        // the directory is what the CLI turns into "train one, or pass --model".
+        // the directory is what the CLI turns into advice to train one or pass --model.
         let hub = hub_with_contents();
         let unpublished = published_on(&hub, CONTENTS, false);
         let dir = crate::tempdir::Dir::new();
