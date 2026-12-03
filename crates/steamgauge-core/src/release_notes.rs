@@ -1,8 +1,5 @@
-//! What each release changed in what people download, read from the section of its notes that
-//! `tools/release/notes.mjs` writes.
-//!
-//! GitHub's releases API gives many notes in one answer but allows sixty unauthenticated questions
-//! an hour per address, so it is asked only when a page shows the list.
+//! What each release changed, from the notes section `tools/release/notes.mjs` writes. GitHub
+//! answers sixty anonymous calls an hour, so it is asked only when a page shows the list.
 
 use std::time::Duration;
 

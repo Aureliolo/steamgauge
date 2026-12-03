@@ -1,8 +1,5 @@
-//! No fonts, scripts or stylesheets load from anywhere: a corpus that never left the machine must
-//! not start leaving it when somebody looks at it.
-//!
-//! Every row opens onto the reviews it counted, each linking back to Steam, because a rate nobody
-//! can check is just an assertion.
+//! No fonts, scripts or stylesheets load from anywhere, so a corpus that never left the machine
+//! stays on it. Every row opens onto the reviews it counted, each linking back to Steam.
 
 use std::fmt::Write as _;
 
