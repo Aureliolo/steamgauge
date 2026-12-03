@@ -8,6 +8,8 @@ ignore = [
   "CPY001",  # no per-file copyright headers here (the licence file covers the repository)
   "T201",  # these are command-line scripts, so printing to stdout is their interface
   "TRY003",  # long messages at the raise site are the Python idiom, a class per message is not
+  # The comment rule keeps a docstring only where the code cannot show it.
+  "D101", "D102", "D103", "D104", "D105", "D106", "D107",
 ]
 
 [lint.pydocstyle]
