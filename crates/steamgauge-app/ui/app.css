@@ -10,7 +10,7 @@
   --line-strong: #d7cfc3;
   --ink: #1f1b17;
   --ink-2: #3f3a34;
-  /* The faintest ink is still text, so it reads at 4.5:1 on every surface, as WCAG asks of small
+  /* The faintest ink is still text, so it reads at 4.5:1 on the page and its cards, as WCAG asks of small
      text. The third ink stays a clear step darker than it. */
   --ink-3: #5f584f;
   --ink-4: #736c64;
@@ -3796,7 +3796,7 @@ label.option:has(input:focus-visible) {
 }
 
 /* Storage. Each part has its own colour, the same in the drive bar, the legend and every game's
-   bar. A part is a kind of file, not good or bad news, so none of them is green or red. */
+   bar. A part is a kind of file, not good or bad news. */
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
