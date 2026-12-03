@@ -1,16 +1,7 @@
-//! What players say across a group of games: each subject's figures over several read games,
-//! counted two ways.
-//!
-//! **Each game the same.** A figure is the mean of the games' own figures, so a game with a
-//! hundred times the reviews of another weighs the same. This answers what players of these
-//! games talk about. Its interval is the sampling error within each game, for these games as
-//! they are, not for games like them.
-//!
-//! **Every review the same.** The games' counts are added and divided once, so the game with the
-//! most reviews decides most of each figure. Its interval is Wilson's on the pooled counts.
-//!
-//! A subject also says in how many of the games at least one review in a hundred raises it, and
-//! which game raises it most, so a figure one loud game makes is told from one every game shares.
+//! A subject's figures over several read games, counted two ways. Each game the same: the mean of the
+//! games' own figures, so a game with a hundred times the reviews weighs the same, and its interval is
+//! the sampling error within each game. Every review the same: counts are added and divided once, so the
+//! biggest game decides most, with Wilson's interval. A subject also says how many games raise it and which most.
 
 use serde::Serialize;
 
@@ -25,19 +16,15 @@ pub const ENOUGH_TO_LEAN: u64 = 30;
 
 const Z: f64 = 1.959_963_985;
 
-/// One read game's counts, as the group adds them up.
 #[derive(Debug, Clone, Copy)]
 pub struct Counted<'a> {
     pub app_id: u32,
-    /// Reviews counted, the denominator of every rate.
     pub reviews: u64,
     pub subjects: &'a [SubjectCount],
 }
 
-/// A subject's figures one way of counting.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Figures {
-    /// The share of reviews raising the subject.
     pub rate: f64,
     /// The rate's 95% interval.
     pub low: f64,
@@ -53,7 +40,6 @@ pub struct Figures {
     pub leaning_games: usize,
 }
 
-/// One game's part in a subject.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct GameShare {
     pub app_id: u32,
@@ -65,7 +51,6 @@ pub struct GameShare {
     pub mixed: Option<f64>,
 }
 
-/// One subject over the group.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Across {
     pub id: String,
@@ -74,7 +59,6 @@ pub struct Across {
     pub every_review: Figures,
     /// Games where at least [`RAISED_IN`] of the reviews raise it.
     pub raised_in: usize,
-    /// The game raising it in the largest share of its reviews, where any does.
     pub most: Option<u32>,
     /// Each game's own figures, in the order the games were given.
     pub games: Vec<GameShare>,
@@ -148,7 +132,6 @@ fn each_game(games: &[GameShare]) -> Figures {
     }
 }
 
-/// The games' counts added and divided once.
 fn every_review(games: &[Counted<'_>], id: &str, shares: &[GameShare]) -> Figures {
     let reviews: u64 = games.iter().map(|game| game.reviews).sum();
     let raised: u64 = shares.iter().map(|game| game.raised).sum();
