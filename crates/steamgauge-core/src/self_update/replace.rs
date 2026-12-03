@@ -1,5 +1,6 @@
-//! Replaces the running copy with a verified release by moving files: an app bundle on macOS, the
-//! portable folder on Linux. Everything is unpacked first on the same file system, so replacing is
+//! Replaces the running copy with a verified release by moving files.
+//!
+//! An app bundle on macOS, the portable folder on Linux. Everything is unpacked first on the same file system, so replacing is
 //! a rename that never leaves a half-written file. The archive is read from the handle that was
 //! hashed. Extended attributes are not applied, so nothing carries a quarantine flag.
 

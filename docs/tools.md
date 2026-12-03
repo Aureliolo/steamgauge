@@ -344,12 +344,7 @@ Removes a part of one game or of every game, or a whole game, to free disk space
 has to be downloaded or worked out again.
 
 - `app_id`: The game to remove from, or none to remove that part from every game.
-- `what`, required: What to remove.
-  - `reads`: Its readings, which a read makes again.
-  - `search`: Its preparation for search by meaning.
-  - `earlier`: Its downloads from before the newest one.
-  - `partial`: What a stopped download, read or recount left behind.
-  - `game`: The whole game, with its crawl records and its place in groups.
+- `what`, required: What to remove. One of `reads`, `search`, `earlier`, `partial` or `game`.
 
 ### `remove_model`
 
