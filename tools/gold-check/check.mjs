@@ -395,13 +395,13 @@ try {
 
   const fetched = asked.filter((url) => url !== page);
 
-  // Walked first, on a page nobody has answered anything on, because answering moves which
-  // question is on screen and the marks have to be checked against all of them.
   const taken = (await evaluate(TAKE)).result?.result?.value ?? [
     'taking an answer could not be driven',
   ];
   await reload();
   await ready();
+  // Walked before the probe, on a page nobody has answered anything on, because answering moves which
+  // question is on screen and the marks have to be checked against all of them.
   const marks = (await evaluate(MARKS)).result?.result?.value ?? ['the marks could not be read'];
   await reload();
   await ready();

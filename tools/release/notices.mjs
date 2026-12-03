@@ -1,5 +1,5 @@
 // THIRD-PARTY-NOTICES.txt for a release archive: each compiled crate's licence and the notices it asks to travel with
-// a copy, then ONNX Runtime's and DirectML's. `write` refuses a crate whose licence about.toml does not accept, or whose
+// a copy, then ONNX Runtime's, DirectML's and the C++ runtime's. `write` refuses a crate whose licence about.toml does not accept, or whose
 // text is SPDX's template for a licence naming a holder: cargo-about inserts it silently, and a blank holder is no notice.
 // `check` reads an unpacked archive back: the notices must name every resolved crate from outside this repository.
 //

@@ -11,7 +11,7 @@ import process from 'node:process';
 import { answered, askGitHub, fromEnvironment, isMain, pause } from './github.mjs';
 import { compareVersions, parseVersion } from './version.mjs';
 
-// What decides the bytes of a release archive. Under crates/ only examples and tests are left out, as
+// What decides the bytes of a release archive. Under crates/ only examples, tests and benches are left out, as
 // neither is compiled in or shipped. The rest are the build, packaging and notice inputs.
 const SHIPPED = [
   'crates/',

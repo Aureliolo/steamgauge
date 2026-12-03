@@ -1246,7 +1246,7 @@ try {
     shownBefore.forEach(function (put) { put(); });
     return wrong;
   })()`);
-  // The library's table scrolls inside its own frame, so the page never shows it running off.
+  // At every width a window can have, the library's table fits its own frame with no sideways scrolling.
   const sideways = [];
   for (const width of [760, 900, 1080, 1180, 1220, 1280, 1366]) {
     // biome-ignore lint/performance/noAwaitInLoops: one window is resized per width, and each size has to be measured before the next replaces it.

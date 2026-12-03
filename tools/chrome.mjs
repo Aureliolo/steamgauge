@@ -65,8 +65,8 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
-  // Kept so that a failure to start says why, instead of the twenty-second silence that a
-  // discarded stderr leaves behind.
+  // Kept so that a failure to start says why, instead of the silence that a discarded
+  // stderr leaves behind.
   let said = '';
   chrome.stderr.on('data', (chunk) => {
     said = `${said}${chunk}`.slice(-4000);

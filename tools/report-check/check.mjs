@@ -1,7 +1,7 @@
 // Drives a rendered report in headless Chrome. Its folding, filtering, sorting, deep links and layout exist only once a
 // browser has run them: a stylesheet rule can flatten a chart or push half of every review off a phone while the markup
-// stays right, which no Rust test can reach. The page is driven four times: desktop, 420 pixels, print media with a dark
-// screen asked for, and with the script cut out. Chrome is found through CHROME_PATH or the usual places.
+// stays right, which no Rust test can reach. The page is driven at desktop width, at 420 pixels, in dark, under print media with a
+// dark screen asked for, and with the script cut out. Chrome is found through CHROME_PATH or the usual places.
 //
 //   cargo run -p steamgauge-core --example sample-report -- page.html
 //   node tools/report-check/check.mjs page.html
