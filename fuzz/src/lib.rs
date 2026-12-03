@@ -124,7 +124,7 @@ fn brought_to_its_words(text: &str, from: u32, to: u32) {
     );
 }
 
-/// A reader is exported with its own budget.
+/// Token budgets a reader may be exported with, from none to unbounded.
 const BUDGETS: [usize; 9] = [0, 1, 4, 6, 12, 32, 128, 512, usize::MAX];
 
 /// The offsets are what a tokenizer would hand back for the rejoined review: words cut into pieces,
@@ -245,8 +245,8 @@ fn window(asked: &reader::Asked<'_>, offsets: &[(usize, usize)], budget: usize, 
     }
 }
 
-/// Offsets as a tokenizer with no padding and no truncation reports them: in order, none
-/// across whitespace, and none over whitespace alone.
+/// Offsets as a tokenizer with no padding and no truncation reports them: in order, none across
+/// two words, and none over whitespace alone. A piece may take the space before it.
 fn tokenised(review: &str, draw: &mut Draw, spelt_out: bool) -> Vec<(usize, usize)> {
     let mut offsets = Vec::new();
     let mut chars = review.char_indices().peekable();

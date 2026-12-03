@@ -1,9 +1,8 @@
 //! Finding claims about the subjects the labelled set has fewest labels for, by keyword or by
 //! neighbours.
 //!
-//! A keyword list says where claims tend to be found, not what a subject means, so a loose one
-//! costs only a labelled claim. Aim a draw at games that could hold the subject: `licensing` and
-//! `vr` otherwise find film comparisons and "has no VR".
+//! A loose keyword list costs only a labelled claim. Aim a draw at games that could hold the
+//! subject: `licensing` and `vr` otherwise find film comparisons and "has no VR".
 
 use std::path::Path;
 
@@ -389,8 +388,8 @@ pub fn keyword_subject(claim: &str) -> Option<&'static str> {
     keyword_subject_among(claim, &[])
 }
 
-/// Naming the subjects per draw keeps the vocabulary of a subject that has enough labels and aims
-/// the draw where the evidence is.
+/// Only the subjects in `only` are tried, or all where it is empty, so a draw for one subject is
+/// not taken by the vocabulary of another.
 #[must_use]
 pub fn keyword_subject_among(claim: &str, only: &[String]) -> Option<&'static str> {
     let haystack = claim.to_lowercase();
@@ -439,11 +438,9 @@ const fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-/// Every labelled claim is a query, not a centroid:
-///
-/// `policy` spans DRM, region locks and delistings, and their mean is near none of them. The common
-/// subjects' claims are queries too, or one short query pulls in every short claim. A
-/// nearest-neighbour vote, with every labelled claim voting.
+/// Every labelled claim that is not contested is a query, not a centroid: `policy` spans DRM,
+/// region locks and delistings, and their mean is near none of them. The common subjects' claims
+/// are queries too, or one short query pulls in every short claim.
 #[derive(Debug)]
 pub struct Neighbours {
     /// In [`KEYWORDS`] order.
@@ -588,8 +585,9 @@ impl Neighbours {
 #[derive(Debug)]
 pub struct Retrieved {
     pub drawn: Vec<crate::claimset::DrawnReview>,
-    /// The narrowest is the figure to read: a negative margin on a subject's last claim means the
-    /// corpus barely holds it, and those labels will mostly say `gameplay`.
+    /// Per subject: claims kept, then the margin of the widest and of the narrowest. The narrowest
+    /// is the figure to read: negative means the corpus barely holds the subject, and those labels
+    /// will mostly say `gameplay`.
     pub by_subject: Vec<(&'static str, usize, f32, f32)>,
     pub claims_seen: u64,
 }
@@ -845,8 +843,8 @@ mod tests {
         assert_eq!(keyword_subject("创意工坊的模组很多"), Some("mods"));
     }
 
-    /// Each is the commonest wrong sense of a word on a list: a shooter's "launcher" is a weapon,
-    /// an upgrade tree's "mods", "accessible" means easy to get into, and a publisher is tone deaf.
+    /// Each is the commonest wrong sense of a word on a list, such as a shooter's "launcher", an
+    /// upgrade tree's "mods", "accessible" for easy to get into, and a publisher who is tone deaf.
     #[test]
     fn the_wrong_sense_of_a_word_does_not_match() {
         assert_eq!(keyword_subject("the grenade launcher is devastating"), None);
