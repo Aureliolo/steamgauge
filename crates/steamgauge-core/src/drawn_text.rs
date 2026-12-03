@@ -1,7 +1,7 @@
 //! A kept review put back to the text its labels were drawn on.
 //!
-//! A label names bytes, but the kept text can differ from the text drawn from: censor marks
-//! over plain words, or a later edit. The draw's text is rebuilt from the samples and the kept text.
+//! A label names bytes, but the kept text can differ from the text drawn from: censor marks over
+//! plain words, or a later edit. The draw's text is rebuilt from the samples and the kept text.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -231,7 +231,8 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
 }
 
 /// Puts every review of `game` whose kept text does not hold its claims back to its drawn text.
-/// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run finishes.
+/// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
+/// finishes.
 ///
 /// # Errors
 ///

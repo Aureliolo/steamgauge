@@ -1,7 +1,8 @@
 //! The terms that turn up in a subject's complaints far more than in its praise, and the other way
 //! round, counted once per review and compared within each language, then pooled, so a language
-//! leaning one way cannot make its words distinctive. A negation that is not next to what it negates
-//! ("I never ran into any performance issues") is missed, so every term opens onto its claims.
+//! leaning one way cannot make its words distinctive. A negation that is not next to what it
+//! negates ("I never ran into any performance issues") is missed, so every term opens onto its
+//! claims.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -285,9 +286,10 @@ fn distinctive(
         if shown.len() == TERMS_SHOWN {
             break;
         }
-        // "full price" and "full" say one thing, and the phrase takes the word's place unless it was
-        // noticeably rarer. A phrase a modifier turns takes it at half: "no microtransactions" said by half
-        // those who said "microtransactions" in praise is what the word meant, and "no micro transactions" takes "no micro" the same way.
+        // "full price" and "full" say one thing, and the phrase takes the word's place unless it
+        // was noticeably rarer. A phrase a modifier turns takes it at half: "no microtransactions"
+        // said by half those who said "microtransactions" in praise is what the word meant, and "no
+        // micro transactions" takes "no micro" the same way.
         if let Some(at) = shown
             .iter()
             .position(|kept| shares_a_word(&kept.text, term))
@@ -300,15 +302,15 @@ fn distinctive(
             {
                 term.clone_into(&mut kept.text);
                 kept.reviews = reviews;
-                // The phrase that took the place of "micro transactions" also holds "no micro". A term that is
-                // part of another shown term is one finding.
+                // The phrase that took the place of "micro transactions" also holds "no micro". A
+                // term that is part of another shown term is one finding.
                 let whole = term.to_owned();
                 shown.retain(|other| other.text == whole || !shares_a_word(&other.text, &whole));
             }
             continue;
         }
-        // "listened", "listening" and "listens" are one thing said three ways. The form more reviewers
-        // used takes the place.
+        // "listened", "listening" and "listens" are one thing said three ways. The form more
+        // reviewers used takes the place.
         if let Some(kept) = shown
             .iter_mut()
             .find(|kept| one_word_inflected(&kept.text, term))
@@ -339,9 +341,9 @@ fn distinctive(
     shown
 }
 
-/// The pairs arrive in an order unrelated to the word, so にほんごがない can come out as にほん and
-/// んごがない. Two runs that overlap by a character and were said by the same reviewers are one word.
-/// A run taken into another is emptied where it stands and dropped at the end, so none moves mid-walk.
+/// The pairs arrive in an order unrelated to the word, so にほんごがない can come out as にほん and んごがない.
+/// Two runs that overlap by a character and were said by the same reviewers are one word. A run
+/// taken into another is emptied where it stands and dropped at the end, so none moves mid-walk.
 fn coalesce(shown: &mut Vec<Term>) {
     for at in 0..shown.len() {
         while let Some(other) = (0..shown.len()).find(|&other| {
@@ -563,7 +565,8 @@ fn log_odds(here: u64, of: u64, there: u64, of_other: u64) -> (f64, f64) {
 
 /// Each language's odds are its own praise against its own complaints, so a language leaning one
 /// way cannot make its words distinctive. A term absent from a counter is unused on this side and,
-/// on the other, used by as many reviews as the counter may have forgotten, which errs against showing it.
+/// on the other, used by as many reviews as the counter may have forgotten, which errs against
+/// showing it.
 fn pooled_log_odds(term: &str, by_language: &[(&Counter, &Counter)]) -> (f64, f64) {
     let (mut weight, mut weighted) = (0.0, 0.0);
     for (this, other) in by_language {
@@ -734,9 +737,10 @@ impl Terms {
         self.close_word(&mut visit);
     }
 
-    /// A run of Chinese alone goes through the dictionary, since a pair straddling two words (作手 out
-    /// of 操作手感) is not a word anybody used. A run holding kana or hangul keeps the pairs of characters:
-    /// a Japanese sentence through the Chinese dictionary is cut wrongly with confidence.
+    /// A run of Chinese alone goes through the dictionary, since a pair straddling two words (作手
+    /// out of 操作手感) is not a word anybody used. A run holding kana or hangul keeps the pairs of
+    /// characters: a Japanese sentence through the Chinese dictionary is cut wrongly with
+    /// confidence.
     fn close_run(&mut self, visit: &mut impl FnMut(&str)) {
         if self.run.is_empty() {
             return;
@@ -764,9 +768,10 @@ impl Terms {
                     previous.clear();
                     continue;
                 }
-                // A lone character is heard in the pair it makes with what came before it, not alone. Two lone
-                // characters in a row are a word the dictionary lacks (掉帧), so they pair. A lone character before a
-                // whole word is the tail of something (手 out of 上手 before 难度) and leads no pair.
+                // A lone character is heard in the pair it makes with what came before it, not
+                // alone. Two lone characters in a row are a word the dictionary lacks (掉帧), so they
+                // pair. A lone character before a whole word is the tail of something (手 out of 上手
+                // before 难度) and leads no pair.
                 let whole = word.chars().count() >= 2;
                 if whole {
                     visit(word);
@@ -829,8 +834,9 @@ impl Terms {
                 self.pair.push(' ');
                 self.pair.push_str(word);
                 visit(&self.pair);
-                // "no micro transactions": the modifier reaches over a pair as well as a word, because "micro
-                // transactions" shown in praise beside "no micro" would read as the opposite of what was said.
+                // "no micro transactions": the modifier reaches over a pair as well as a word,
+                // because "micro transactions" shown in praise beside "no micro" would read as the
+                // opposite of what was said.
                 if !self.turning.is_empty() {
                     self.pair.insert(0, ' ');
                     self.pair.insert_str(0, &self.turning);
@@ -874,8 +880,8 @@ fn kind_of(word: &str) -> Word {
 }
 
 /// Subject names in the library's languages, kept off the subject's rows as the English label is.
-/// Read from the corpus rather than translated: the term most of a language's reviews about a subject
-/// use is its name there (`subject-names`, an example). Nouns and common inflections only.
+/// Read from the corpus rather than translated: the term most of a language's reviews about a
+/// subject use is its name there (`subject-names`, an example). Nouns and common inflections only.
 const ALSO_CALLED: &[(&str, &[&str])] = &[
     (
         "performance",
@@ -1439,8 +1445,8 @@ const ALSO_CALLED: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The contractions are here because a review negates with them far more often than with "not".
-/// The rest are the same word in the library's languages, read from what pages already show. Japanese
+/// The contractions are here because a review negates with them far more often than with "not". The
+/// rest are the same word in the library's languages, read from what pages already show. Japanese
 /// and Chinese negate inside the word and are handled where those scripts are cut.
 const MODIFIERS: &[&str] = &[
     // English, including the contractions a review actually uses.
@@ -1514,9 +1520,10 @@ const MODIFIERS: &[&str] = &[
     "못",
 ];
 
-/// Function words, and the handful that are function words in a Steam review. Sentiment words are not here:
-/// "great" fails the ownership bar by itself, and "worth" is what the price subject is made of. The Chinese
-/// single characters are particles the dictionary leaves standing alone: 了 and 的 would otherwise pair with every word before them.
+/// Function words, and the handful that are function words in a Steam review. Sentiment words are
+/// not here: "great" fails the ownership bar by itself, and "worth" is what the price subject is
+/// made of. The Chinese single characters are particles the dictionary leaves standing alone: 了 and
+/// 的 would otherwise pair with every word before them.
 const FILLER: &str = "\
 the a an and or but if so as of to in at by for from with into onto about over under than \
 then that this these those there here it its it's is are was were be been being am i i'm i've \
@@ -1806,9 +1813,9 @@ mod tests {
 
     #[test]
     fn a_language_that_leans_one_way_does_not_make_its_words_distinctive() {
-        // Spanish speakers praise the story three times as often as they complain about it, and call it
-        // "historia" either way. Against the whole other side the word is twelve times likelier in praise.
-        // Within Spanish it is even.
+        // Spanish speakers praise the story three times as often as they complain about it, and
+        // call it "historia" either way. Against the whole other side the word is twelve times
+        // likelier in praise. Within Spanish it is even.
         let mut said = Said::new(1);
         for turn in 0..120 {
             if turn % 4 == 0 {

@@ -3,8 +3,9 @@
 //! Counted by reviewer as well as by claim. Matching is by substring, lowercased: blunt on purpose,
 //! since a stemmer needs a language and the corpora this is pointed at are not in one.
 //!
-//!     cargo run --release -p steamgauge-core --example find-claims -- 3553210 "too easy" "no content"
-//!     LANGUAGE=japanese SHOW=6 cargo run --release -p steamgauge-core --example find-claims -- 3553210 飽き
+//! cargo run --release -p steamgauge-core --example find-claims -- 3553210 "too easy" "no content"
+//! LANGUAGE=japanese SHOW=6 cargo run --release -p steamgauge-core --example find-claims -- 3553210
+//! 飽き
 
 use std::collections::{HashMap, HashSet};
 

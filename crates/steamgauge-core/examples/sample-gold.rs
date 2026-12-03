@@ -1,10 +1,11 @@
 //! Renders an adjudication page from made-up claims, for the browser check.
 //!
 //! The real page needs reference sets that are not in the repository. The check drives behaviour,
-//! not claims, so invented ones do as well. With `--acceptable`, the page of other-answer questions.
+//! not claims, so invented ones do as well. With `--acceptable`, the page of other-answer
+//! questions.
 //!
-//! cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
-//! cargo run -p steamgauge-core --example sample-gold -- sample-acceptable-gold.html --acceptable
+//! cargo run -p steamgauge-core --example sample-gold -- sample-gold.html cargo run -p
+//! steamgauge-core --example sample-gold -- sample-acceptable-gold.html --acceptable
 
 use steamgauge_core::gold::{Answered, GoldDraw, Question, render};
 

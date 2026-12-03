@@ -832,7 +832,8 @@ pub fn labelling_brief(unit: Unit) -> String {
     brief
 }
 
-/// Generated from the sheet, since the reader has to know every fixed subject to know what is not one.
+/// Generated from the sheet, since the reader has to know every fixed subject to know what is not
+/// one.
 #[must_use]
 pub fn induction_brief() -> String {
     use std::fmt::Write as _;
@@ -1154,7 +1155,8 @@ mod tests {
         }
     }
 
-    /// The failure the claim sheet exists to stop is a labeller hunting for a topic in "Great game".
+    /// The failure the claim sheet exists to stop is a labeller hunting for a topic in "Great
+    /// game".
     #[test]
     fn the_claim_brief_asks_for_its_subjects_and_a_polarity_for_each() {
         let brief = labelling_brief(Unit::Claim);

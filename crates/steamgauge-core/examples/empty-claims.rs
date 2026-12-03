@@ -30,9 +30,11 @@ const BLANK: [char; 5] = ['\u{2610}', '\u{25A1}', '\u{1F532}', '\u{1F533}', '\u{
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Empty {
-    /// An option the reviewer was offered and did not take. Its text means the opposite of what it says.
+    /// An option the reviewer was offered and did not take. Its text means the opposite of what it
+    /// says.
     Declined,
-    /// An option taken, cut from the heading it answers. "Graphics" under "What I enjoy" is a claim, alone it is a word.
+    /// An option taken, cut from the heading it answers. "Graphics" under "What I enjoy" is a
+    /// claim, alone it is a word.
     Orphaned,
     Censored,
     Markup,
@@ -63,8 +65,8 @@ fn option(claim: &str) -> Option<bool> {
     BOXES.contains(&first).then(|| !BLANK.contains(&first))
 }
 
-/// Whether a ticked option brought its heading, which supplies the polarity and sits on its own line
-/// above the group.
+/// Whether a ticked option brought its heading, which supplies the polarity and sits on its own
+/// line above the group.
 fn kept_its_heading(claim: &str) -> bool {
     claim
         .lines()

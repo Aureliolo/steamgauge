@@ -358,7 +358,8 @@ pub struct ReturnedClaimLabel {
 
 impl ReturnedClaimLabel {
     /// Whether every word is one the sheet offers and the other subjects are possible: never the
-    /// claim's own, never repeated, never beside `offtopic`, and none under `verdict` or `offtopic`.
+    /// claim's own, never repeated, never beside `offtopic`, and none under `verdict` or
+    /// `offtopic`.
     fn is_on_the_sheet(&self) -> bool {
         let known = |subject: &str| {
             crate::taxonomy::SHEET
@@ -423,12 +424,12 @@ pub struct ClaimLabel {
     pub start: u32,
     pub end: u32,
     /// The wording the labeller read, as a fingerprint of the brief, so `revisit` can find labels
-    /// predating a clarification. The splitter version is not recorded: whether this build still cuts
-    /// there is answered by the corpus. Empty, and left out of the file, on older labels.
+    /// predating a clarification. The splitter version is not recorded: whether this build still
+    /// cuts there is answered by the corpus. Empty, and left out of the file, on older labels.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub taxonomy: String,
-    /// Which labeller wrote it. Pooling two models without saying so turns a measurable disagreement
-    /// into untraceable noise.
+    /// Which labeller wrote it. Pooling two models without saying so turns a measurable
+    /// disagreement into untraceable noise.
     #[serde(default)]
     pub produced_by: String,
     pub subject: String,
@@ -611,8 +612,8 @@ pub fn draw_revisit(
     Ok(drawn
         .iter()
         .filter_map(|review| {
-            // The whole review goes out, but only claims in question are asked about: the rest keep their
-            // labels.
+            // The whole review goes out, but only claims in question are asked about: the rest keep
+            // their labels.
             let asked: Vec<u16> = review
                 .claims
                 .iter()
@@ -1013,9 +1014,9 @@ pub fn claim_span(cut: &CutSpans, label: &ClaimLabel) -> crate::claims::Span {
     cut_at(cut, label).unwrap_or((label.start, label.end))
 }
 
-/// Where the game keeps no text, or keeps the capture's byte for byte, the label is read at its
-/// own bytes. Otherwise it belongs to the claim whose words are the kept words at its span. No
-/// such claim, or two, gives nothing: a pick between two would score one under a label for the other.
+/// Where the game keeps no text, or keeps the capture's byte for byte, the label is read at its own
+/// bytes. Otherwise it belongs to the claim whose words are the kept words at its span. No such
+/// claim, or two, gives nothing: a pick between two would score one under a label for the other.
 #[must_use]
 pub fn claim_in_capture(
     kept: &CutSpans,
@@ -1219,8 +1220,8 @@ pub(crate) fn handouts(
             return Ok(());
         };
         let text = text_to_cut(&kept, id, captured);
-        // A pick naming no claim of the capture's copy as cut now (the review was edited, or the row
-        // is stale) is dropped. The rest are moved onto the copy that is cut.
+        // A pick naming no claim of the capture's copy as cut now (the review was edited, or the
+        // row is stale) is dropped. The rest are moved onto the copy that is cut.
         let cut: Vec<crate::claims::Span> = depth
             .spans_of(captured)
             .into_iter()
@@ -1324,8 +1325,8 @@ pub fn ingest_revisit(dir: &Path, from: &Path, by: &str) -> Result<ClaimIngest> 
             label.split_wrong = answer.split_wrong;
             label.also = answer.also;
             crate::taxonomy::sheet().clone_into(&mut label.taxonomy);
-            // A revisited label is a new answer, not a correction of the first labeller's, so it carries
-            // the second labeller's name.
+            // A revisited label is a new answer, not a correction of the first labeller's, so it
+            // carries the second labeller's name.
             by.clone_into(&mut label.produced_by);
             report.accepted += 1;
         }
@@ -1577,8 +1578,8 @@ fn labelled_claims_cut(
             .unwrap_or(&none);
         let mut again = read_again(&set, cut)?;
 
-        // The claim and where it starts in its review. Searching for the text would find the first copy
-        // of a repeated sentence and centre the window on the wrong half.
+        // The claim and where it starts in its review. Searching for the text would find the first
+        // copy of a repeated sentence and centre the window on the wrong half.
         let mut text: std::collections::HashMap<(&str, u16), (&DrawnClaim, usize)> =
             std::collections::HashMap::new();
         let mut around: std::collections::HashMap<&str, String> = std::collections::HashMap::new();
@@ -1657,7 +1658,8 @@ fn read_once(
         if teaching(&kept[at]) && !teaching(&claim) {
             std::mem::swap(&mut kept[at], &mut claim);
         }
-        // Where the kept row already has a second answer, this third is dropped: the column holds one.
+        // Where the kept row already has a second answer, this third is dropped: the column holds
+        // one.
         if kept[at].again.is_none() {
             kept[at].again = Some(claim.label);
         }
@@ -1961,7 +1963,8 @@ mod tests {
         }
 
         let again = read_again(&dir, &CutSpans::new()).unwrap();
-        // The newer reading answers the claim both hold, and the older one is kept for claims it alone read.
+        // The newer reading answers the claim both hold, and the older one is kept for claims it
+        // alone read.
         assert_eq!(again[&("a".to_owned(), (0, 0))].subject, "gameplay");
         assert_eq!(again[&("b".to_owned(), (0, 0))].subject, "performance");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -2076,7 +2079,8 @@ mod tests {
         );
         assert_eq!(report.twice, 1);
         assert_eq!(kept.len(), 1, "one claim, one row");
-        // The random draw is what every figure is measured on, whichever order the sets were read in.
+        // The random draw is what every figure is measured on, whichever order the sets were read
+        // in.
         assert_eq!(kept[0].label.subject, "gameplay");
         assert_eq!(kept[0].label.subset, "random");
         assert_eq!(
@@ -2183,8 +2187,8 @@ mod tests {
         let by_phrase = draw_revisit(&dir, &[words(&["it runs at"])], &cut).unwrap();
         assert_eq!(by_phrase[0].asked, Some(vec![2]));
 
-        // A redefined row puts every claim under it back in question, including ones that never say the
-        // new wording.
+        // A redefined row puts every claim under it back in question, including ones that never say
+        // the new wording.
         let row = Question {
             subjects: vec!["accessibility".to_owned()],
             ..Question::default()
@@ -2207,8 +2211,8 @@ mod tests {
 
     #[test]
     fn a_revisit_asks_only_claims_the_reader_is_handed() {
-        // An older splitter's cut still holds a blank ballot option and a fragment now read inside a
-        // larger claim, which would pay for labels the export throws away.
+        // An older splitter's cut still holds a blank ballot option and a fragment now read inside
+        // a larger claim, which would pay for labels the export throws away.
         let dir = std::env::temp_dir().join(format!("steamgauge-handed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -2750,7 +2754,8 @@ mod tests {
                     "audio",
                     serde_json::json!([{"subject": "audio", "polarity": "praise"}])
                 ),
-                // A recommendation beside an aspect is kept. Saying nothing about the game cannot be beside anything.
+                // A recommendation beside an aspect is kept. Saying nothing about the game cannot
+                // be beside anything.
                 label(
                     3,
                     "audio",
@@ -3971,7 +3976,8 @@ mod tests {
 
     #[test]
     fn a_pick_on_a_template_asks_only_its_own_claim() {
-        // Each claim of a template runs from the heading to its own ticked box, so the second holds the first.
+        // Each claim of a template runs from the heading to its own ticked box, so the second holds
+        // the first.
         let template = "Graphics:\n\u{2610} Bad\n\u{2611} Good\n\u{2611} Great\n";
         let cut = crate::claims::spans(template);
         assert_eq!(cut.len(), 2, "{cut:?}");
@@ -4025,7 +4031,8 @@ mod tests {
 
     #[test]
     fn a_pick_the_kept_copy_cuts_otherwise_asks_the_claims_holding_its_words() {
-        // The capture cuts the question and its answer as one claim. Under the marks, the splitter ends the first claim after them, so "yes." opens the next one.
+        // The capture cuts the question and its answer as one claim. Under the marks, the splitter
+        // ends the first claim after them, so "yes." opens the next one.
         let plain = "Is the vr mode good? Hell yes. The combat is great and deep.";
         let marked = "Is the vr mode good? \u{2665}\u{2665}\u{2665}\u{2665} yes. \
                       The combat is great and deep.";

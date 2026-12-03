@@ -199,9 +199,9 @@ struct Loaded {
 }
 
 impl Loaded {
-    /// On a card every run is handed `rows` rows, the last filled with copies of its first text that
-    /// are thrown away, and a length from [`SHORTEST_ON_A_CARD`]'s few, since that costs less than a
-    /// new shape. A processor is handed only what there is.
+    /// On a card every run is handed `rows` rows, the last filled with copies of its first text
+    /// that are thrown away, and a length from [`SHORTEST_ON_A_CARD`]'s few, since that costs less
+    /// than a new shape. A processor is handed only what there is.
     fn run(
         &mut self,
         texts: Vec<String>,

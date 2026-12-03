@@ -3282,9 +3282,10 @@ fn run_second_opinion(
         }
         let target = dir.join(into);
         let drawn = steamgauge_core::claimset::draw_second(&dir, share, seed)?;
-        // A reading grows by drawing again with a larger share: the same seed ranks the set the same
-        // way, so the reviews already read are the head of the new draw. Leaving one out would have
-        // the ingest drop its labels, since a label is kept only for a claim the sample asks about.
+        // A reading grows by drawing again with a larger share: the same seed ranks the set the
+        // same way, so the reviews already read are the head of the new draw. Leaving one out would
+        // have the ingest drop its labels, since a label is kept only for a claim the sample asks
+        // about.
         let answered = steamgauge_core::claimset::answered_reviews(&target, &drawn)?;
         let already = steamgauge_core::claimset::answered_reviews(
             &target,

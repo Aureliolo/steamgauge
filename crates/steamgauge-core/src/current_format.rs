@@ -359,7 +359,8 @@ mod tests {
         edit_reading(&snapshot, |fields| {
             fields.remove("who");
         });
-        // A folder in place of the file: removing it as a file fails for a reason other than missing.
+        // A folder in place of the file: removing it as a file fails for a reason other than
+        // missing.
         std::fs::remove_file(snapshot.join("readings.parquet")).unwrap();
         std::fs::create_dir(snapshot.join("readings.parquet")).unwrap();
 

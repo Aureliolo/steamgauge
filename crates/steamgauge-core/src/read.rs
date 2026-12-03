@@ -83,10 +83,11 @@ pub struct ReadOptions {
     /// The capture is always the whole census. This only decides what is counted from it.
     pub language: Option<String>,
     pub depth: Depth,
-    /// Share of the card's time a read may take. After each batch it rests (1 - share) / share times
-    /// as long as the batch kept the card busy. Results are unchanged.
+    /// Share of the card's time a read may take. After each batch it rests (1 - share) / share
+    /// times as long as the batch kept the card busy. Results are unchanged.
     pub card_share: f64,
-    /// Reads every claim again instead of keeping answers from the reading on disk for unchanged reviews.
+    /// Reads every claim again instead of keeping answers from the reading on disk for unchanged
+    /// reviews.
     pub afresh: bool,
     /// Set to end the read now. The reading on disk is left as it was, since the new one is written
     /// beside it and replaces it only on finishing.
@@ -102,8 +103,8 @@ pub enum Depth {
     /// mention rate honest.
     #[default]
     Deep,
-    /// The whole review is one point. A third of the work, but it understates long reviews because the
-    /// model answers about the review as a whole.
+    /// The whole review is one point. A third of the work, but it understates long reviews because
+    /// the model answers about the review as a whole.
     Shallow,
 }
 
@@ -172,8 +173,8 @@ impl Default for ReadOptions {
 pub struct ReadProgress {
     pub claims_read: u64,
     pub reviews_counted: u64,
-    /// Reviews of the capture walked so far, in any language. The capture's size is known up front, so
-    /// this is the only figure a share of progress can be taken of.
+    /// Reviews of the capture walked so far, in any language. The capture's size is known up front,
+    /// so this is the only figure a share of progress can be taken of.
     pub reviews_walked: u64,
 }
 
@@ -234,8 +235,8 @@ pub struct Month {
 }
 
 impl Month {
-    /// A month with fewer reviews is not drawn as a rate: one review would move the figure by tens of
-    /// points and set the scale for every other month.
+    /// A month with fewer reviews is not drawn as a rate: one review would move the figure by tens
+    /// of points and set the scale for every other month.
     pub const ENOUGH_FOR_A_RATE: u64 = 30;
 
     #[must_use]
@@ -275,18 +276,19 @@ pub struct ReadReport {
     /// A draw that lists a review's claims beside its readings must take the review apart the same
     /// way, so this is recorded.
     pub depth: Depth,
-    /// A batch is padded to its longest member, so its composition decides where half precision rounds.
-    /// Each doubling moves a few answers in ten thousand, so a reading says which size answered it.
+    /// A batch is padded to its longest member, so its composition decides where half precision
+    /// rounds. Each doubling moves a few answers in ten thousand, so a reading says which size
+    /// answered it.
     pub batch_size: usize,
     pub claims: u64,
-    /// Claims the model was actually asked about. A claim written a thousand times is one question, so
-    /// this shows how much of the corpus was repetition.
+    /// Claims the model was actually asked about. A claim written a thousand times is one question,
+    /// so this shows how much of the corpus was repetition.
     pub forward_passes: u64,
     /// Reported rather than filed under whatever scored highest.
     pub unclassified_claims: u64,
     pub silent_reviews: u64,
-    /// Reviews the splitter found no claim in (markup, emoji, one punctuation mark). They are counted
-    /// but write no rows, so without this counts and rows cannot be reconciled.
+    /// Reviews the splitter found no claim in (markup, emoji, one punctuation mark). They are
+    /// counted but write no rows, so without this counts and rows cannot be reconciled.
     pub claimless_reviews: u64,
     pub positive: u64,
     pub top_helpful: u64,
@@ -304,8 +306,8 @@ pub struct ReadReport {
     /// What this model usually declines on games it never saw, to read this corpus against. None if
     /// never measured so.
     pub usual_declined: Option<f32>,
-    /// Copied in so a report can say what its rates are worth without the model present. None if the
-    /// reader was never held to such games.
+    /// Copied in so a report can say what its rates are worth without the model present. None if
+    /// the reader was never held to such games.
     pub held_out: Option<crate::reader::HeldOut>,
     /// The same model cannot be asked both ways, so this says which question was asked.
     pub context: bool,
@@ -315,16 +317,17 @@ pub struct ReadReport {
     /// Its crawl, or the last sweep that updated it. A capture swept since is one these counts no
     /// longer describe.
     pub captured_unix: i64,
-    /// Seconds since the epoch, 0 where a reading was written without one. A recount keeps it, since
-    /// a recount asks the reader nothing.
+    /// Seconds since the epoch, 0 where a reading was written without one. A recount keeps it,
+    /// since a recount asks the reader nothing.
     #[serde(default)]
     pub read_unix: i64,
     pub subjects: Vec<SubjectCount>,
     /// In taxonomy order.
     pub said: Vec<crate::said::SaidAbout>,
     pub languages: Vec<(String, u64)>,
-    /// Languages the reader has no line for, with review counts. Those reviews are read and declined in
-    /// full, so without this a corpus declined far above the usual rate shows no reason.
+    /// Languages the reader has no line for, with review counts. Those reviews are read and
+    /// declined in full, so without this a corpus declined far above the usual rate shows no
+    /// reason.
     pub unread_languages: Vec<(String, u64)>,
     /// Languages the reader must be surer about than English before it answers, with review counts.
     /// A high decline rate wants a category if the taxonomy lacks one and labels if the language is
@@ -370,8 +373,8 @@ impl ReadReport {
         (usual > 0.0).then(|| here / usual)
     }
 
-    /// A ratio alone is not enough: 1.2 times a 45% rate is nine points more, but 1.2 times a 16% rate
-    /// is three. So the gap has to be wide in points as well as in proportion.
+    /// A ratio alone is not enough: 1.2 times a 45% rate is nine points more, but 1.2 times a 16%
+    /// rate is three. So the gap has to be wide in points as well as in proportion.
     #[must_use]
     pub fn declined_unusually(&self) -> bool {
         let (Some(ratio), Some(usual), Some(here)) = (
@@ -385,8 +388,9 @@ impl ReadReport {
     }
 }
 
-/// Above this ratio to the usual decline rate, and this many points above it ([`UNUSUALLY_DECLINED_BY`]),
-/// a corpus is about something the taxonomy lacks rather than merely hard to read.
+/// Above this ratio to the usual decline rate, and this many points above it
+/// ([`UNUSUALLY_DECLINED_BY`]), a corpus is about something the taxonomy lacks rather than merely
+/// hard to read.
 pub const UNUSUALLY_DECLINED: f64 = 1.2;
 pub const UNUSUALLY_DECLINED_BY: f64 = 0.05;
 
@@ -403,15 +407,16 @@ impl ReadReport {
 fn reading_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
         Field::new("recommendationid", DataType::Utf8, false),
-        // Where the claim sits in the review, which a label names too. An ordinal would change meaning
-        // with the next splitter change.
+        // Where the claim sits in the review, which a label names too. An ordinal would change
+        // meaning with the next splitter change.
         Field::new("start", DataType::UInt32, false),
         Field::new("end", DataType::UInt32, false),
         // Null where the model declined, which is a recorded answer rather than a gap.
         Field::new("subject", DataType::Utf8, true),
         Field::new("confidence", DataType::Float32, false),
         Field::new("polarity", DataType::Utf8, false),
-        // Every other subject the claim covers, as "audio:praise,controls:complaint". Null for none.
+        // Every other subject the claim covers, as "audio:praise,controls:complaint". Null for
+        // none.
         Field::new("also", DataType::Utf8, true),
         // Fingerprint of the review text as read, so a later read keeps this answer only while the
         // review still says the same.
@@ -466,8 +471,8 @@ fn read_with(
     let captured = finished_download(&options.out_dir, app_id)?;
 
     let context = model.model_provenance().context;
-    // A reader told whether a game is played in a headset has to be told for every game, or a headset
-    // game's claims are asked as a screen game's.
+    // A reader told whether a game is played in a headset has to be told for every game, or a
+    // headset game's claims are asked as a screen game's.
     let headset_only = if model.model_provenance().headset_marker {
         crate::facts::Facts::load(&options.out_dir.join(format!("appid={app_id}")))
             .ok_or_else(|| {
@@ -532,14 +537,14 @@ fn read_with(
 }
 
 /// Counts a corpus again from the readings already written, without the model, so a change to the
-/// counting (which words stand out, how a month is cut) costs no re-read. The provenance must be the
-/// reader that answered, since its language lines are part of the counting.
+/// counting (which words stand out, how a month is cut) costs no re-read. The provenance must be
+/// the reader that answered, since its language lines are part of the counting.
 ///
 /// # Errors
 ///
 /// Fails if the capture, readings or reading are missing, were answered under other lines than the
-/// reader named, or if this build splits a review differently from the build that read it. Stops once
-/// `stop` is set. [`crate::Error::Refused`] at once while the game's files are being removed.
+/// reader named, or if this build splits a review differently from the build that read it. Stops
+/// once `stop` is set. [`crate::Error::Refused`] at once while the game's files are being removed.
 pub fn recount_corpus(
     out_dir: &Path,
     app_id: u32,
@@ -628,8 +633,8 @@ pub fn recount_corpus(
         model: earlier.model,
         trained_on: earlier.trained_on,
         read_with: earlier.read_with,
-        // The run id is the identity, so a reading made under an earlier name is called what it is called
-        // today.
+        // The run id is the identity, so a reading made under an earlier name is called what it is
+        // called today.
         reader: provenance.name.clone(),
         read_by_rule: earlier.read_by_rule,
         usual_declined: earlier.usual_declined,
@@ -661,8 +666,8 @@ fn kept_for<'a>(
     (*answered == text_key && same_cut).then_some(readings)
 }
 
-/// This reader's answers at this depth and mode, for reviews whose text is unchanged. None where the
-/// reading is another reader's, and then every claim is read.
+/// This reader's answers at this depth and mode, for reviews whose text is unchanged. None where
+/// the reading is another reader's, and then every claim is read.
 fn kept_answers(
     snapshot: &Path,
     provenance: &Provenance,
@@ -888,8 +893,8 @@ fn key(context: bool, review: &[u8; 32], index: usize, claim: &str, language: &s
     } else {
         hasher.update(claim.as_bytes());
     }
-    // The language is part of the question: "10/10" clears different bars in Russian and English, so a
-    // cache keyed on the text alone would hand one answer to the other.
+    // The language is part of the question: "10/10" clears different bars in Russian and English,
+    // so a cache keyed on the text alone would hand one answer to the other.
     hasher.update(language.as_bytes());
     hasher.finalize().into()
 }
@@ -988,8 +993,8 @@ fn read_and_count(
             return Err(Error::Stopped);
         }
         counting.note_corpus(&row);
-        // Reading a claim nothing will count is a forward pass for nothing, and with the named language a
-        // third of the corpus it is most of the work.
+        // Reading a claim nothing will count is a forward pass for nothing, and with the named
+        // language a third of the corpus it is most of the work.
         if options
             .language
             .as_ref()
@@ -1714,9 +1719,10 @@ impl ReadingRows {
 pub(crate) mod tests {
     use super::*;
 
-    /// Answers from what a claim says: "bug-free" praises the bugs, "bug" complains, "music" praises
-    /// the audio, "story" praises the story with a complaint about the controls. "great" praises the
-    /// audio only in a review that mentions music, which only a reader in context can see. Else declined.
+    /// Answers from what a claim says: "bug-free" praises the bugs, "bug" complains, "music"
+    /// praises the audio, "story" praises the story with a complaint about the controls. "great"
+    /// praises the audio only in a review that mentions music, which only a reader in context can
+    /// see. Else declined.
     pub(crate) struct Table {
         provenance: Provenance,
         pub(crate) runs: usize,
@@ -1820,8 +1826,8 @@ pub(crate) mod tests {
     pub(crate) const CRAWLED: i64 = 1_700_000_000;
     pub(crate) const SWEPT: i64 = 1_712_000_000;
 
-    /// Seven reviews of app 1: "Bugs everywhere." three times, a review that is only punctuation, one in
-    /// Chinese, and one that both damns and praises the bugs.
+    /// Seven reviews of app 1: "Bugs everywhere." three times, a review that is only punctuation,
+    /// one in Chinese, and one that both damns and praises the bugs.
     pub(crate) fn corpus(out: &Path) -> PathBuf {
         corpus_of(out, 1)
     }

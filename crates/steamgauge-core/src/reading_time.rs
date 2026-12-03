@@ -22,7 +22,8 @@ struct Taken {
     /// `None` for a reading of every language.
     language: Option<String>,
     seconds: f64,
-    /// Reviews in the captures read, whatever the language: all that is known before a game is read.
+    /// Reviews in the captures read, whatever the language: all that is known before a game is
+    /// read.
     reviews: u64,
 }
 

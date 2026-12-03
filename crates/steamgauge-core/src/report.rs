@@ -94,7 +94,8 @@ impl CrawlFacts {
 pub struct Example {
     pub review: CapturedReview,
     pub claim: String,
-    /// Where the point sits in the review, in bytes, so nothing has to be told which splitter cut it.
+    /// Where the point sits in the review, in bytes, so nothing has to be told which splitter cut
+    /// it.
     pub at: (u32, u32),
     pub polarity: String,
     /// How sure the model was. Shown, because a claim scraping past the threshold and one the
@@ -137,8 +138,8 @@ pub struct AppReport {
     /// equally sure.
     pub top: Vec<Example>,
     pub agreement: Measurement,
-    /// Agreement with one labeller cannot say whether a disagreement is the model's. Agreement on the
-    /// claims two labellers settled alike can.
+    /// Agreement with one labeller cannot say whether a disagreement is the model's. Agreement on
+    /// the claims two labellers settled alike can.
     pub ceiling: Option<crate::measure::Ceiling>,
     pub induced: Vec<InducedEvidence>,
     pub updates: crate::before_after::Updates,
@@ -199,9 +200,9 @@ impl AppReport {
         self.reading.app_id
     }
 
-    /// Only subjects a real part of the top of the pile discusses are eligible: one review mentioning
-    /// something the corpus almost never mentions gives an enormous ratio out of a count of one, which
-    /// is noise.
+    /// Only subjects a real part of the top of the pile discusses are eligible: one review
+    /// mentioning something the corpus almost never mentions gives an enormous ratio out of a count
+    /// of one, which is noise.
     #[must_use]
     pub fn worst_bias(&self) -> Option<(&crate::read::SubjectCount, f64)> {
         let floor = self.reading.top_helpful.div_ceil(HEADLINE_TOP_SHARE);
@@ -313,8 +314,9 @@ impl Report {
             .collect()
     }
 
-    /// Like each game's own section, but over every game, so it cannot be answered with "that is just
-    /// that game". The eligibility floor is the per-game one scaled to the pooled top of the pile.
+    /// Like each game's own section, but over every game, so it cannot be answered with "that is
+    /// just that game". The eligibility floor is the per-game one scaled to the pooled top of the
+    /// pile.
     #[must_use]
     pub fn worst_bias(&self) -> Option<(Pooled, f64)> {
         self.pooled()
@@ -428,9 +430,9 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
         .iter()
         .map(|subject| {
             let mut quoted: Vec<Example> = Vec::new();
-            // The top of the pile first, where the subject reaches it. A random sample of a million reviews
-            // will almost never contain one of the fifty most-helpful, and what those said is the argument
-            // in miniature.
+            // The top of the pile first, where the subject reaches it. A random sample of a million
+            // reviews will almost never contain one of the fifty most-helpful, and what those said
+            // is the argument in miniature.
             let drawn_here = drawn.get(subject.id).map_or_default(Vec::as_slice);
             for claim in drawn_here
                 .iter()
@@ -487,8 +489,9 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
 }
 
 /// Each review once, most votes first, with the claim the reader is surest of. Ties go to the claim
-/// earlier in the review, then the polarity by name, so the pick never rests on the order the claims
-/// were drawn in. By id within a count of votes, so one review's claims sit together for the dedup.
+/// earlier in the review, then the polarity by name, so the pick never rests on the order the
+/// claims were drawn in. By id within a count of votes, so one review's claims sit together for the
+/// dedup.
 fn one_claim_per_review(top: &mut Vec<Example>) {
     top.sort_by(|a, b| {
         b.review

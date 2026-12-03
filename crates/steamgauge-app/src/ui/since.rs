@@ -1,6 +1,6 @@
-//! The looks are kept in the library beside its other records, so they follow the library. The window
-//! compares with the record as it stood when the app opened: a look in this visit is the next visit's
-//! starting point, and the card keeps saying what moved while it is being read.
+//! The looks are kept in the library beside its other records, so they follow the library. The
+//! window compares with the record as it stood when the app opened: a look in this visit is the
+//! next visit's starting point, and the card keeps saying what moved while it is being read.
 
 use std::sync::{Mutex, PoisonError};
 

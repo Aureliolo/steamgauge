@@ -1,7 +1,7 @@
 //! Finding claims about the subjects the labelled set has fewest labels for, by keyword or by
-//! neighbours. A keyword list says where claims tend to be found, not what a subject means, so a loose
-//! one costs only a labelled claim. Aim a draw at games that could hold the subject: `licensing` and
-//! `vr` otherwise find film comparisons and "has no VR".
+//! neighbours. A keyword list says where claims tend to be found, not what a subject means, so a
+//! loose one costs only a labelled claim. Aim a draw at games that could hold the subject:
+//! `licensing` and `vr` otherwise find film comparisons and "has no VR".
 
 use std::path::Path;
 

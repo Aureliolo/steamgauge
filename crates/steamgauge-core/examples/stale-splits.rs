@@ -1,9 +1,10 @@
 //! How much of what labellers called a bad split this build still splits that way.
 //!
 //! Re-cuts each flagged claim's review with this build's splitter. Broken out by draw subset,
-//! because the published rate covers random draws alone and a teaching draw is chosen for being hard.
+//! because the published rate covers random draws alone and a teaching draw is chosen for being
+//! hard.
 //!
-//!     cargo run --release -p steamgauge-core --example stale-splits -- training/data/claims.jsonl
+//! cargo run --release -p steamgauge-core --example stale-splits -- training/data/claims.jsonl
 
 use std::collections::HashMap;
 
@@ -20,7 +21,8 @@ struct Row {
 }
 
 /// Whether a claim holds nothing a splitter could have cut on: no line break and at most one comma
-/// of any script, so it is a sentence carrying two subjects in ordinary grammar, not a missing rule.
+/// of any script, so it is a sentence carrying two subjects in ordinary grammar, not a missing
+/// rule.
 fn no_punctuation_to_cut_on(text: &str) -> bool {
     !text.contains('\n')
         && text

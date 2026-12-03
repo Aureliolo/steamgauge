@@ -513,9 +513,10 @@ async fn walk_shard(
     })
 }
 
-/// The crawl sets its own fields and keeps the rest, since a sweep may have run between two runs.
-/// A sweep field of a type the sweep would not read is dropped, so the record still reads as
-/// [`crate::report::CrawlFacts`]. `walk_from_unix` is set only where absent, since a sweep moves it on.
+/// The crawl sets its own fields and keeps the rest, since a sweep may have run between two runs. A
+/// sweep field of a type the sweep would not read is dropped, so the record still reads as
+/// [`crate::report::CrawlFacts`]. `walk_from_unix` is set only where absent, since a sweep moves it
+/// on.
 fn write_sidecar(
     report: &CrawlReport,
     snapshot: i64,
@@ -613,7 +614,8 @@ const SWEEP_SLACK: i64 = 24 * 60 * 60;
 
 /// One walk in last-edit order finds edits and arrivals alike and stops at the watermark. Rows land
 /// in a sweep file of their own, so nothing captured is touched. `stop` is checked between pages,
-/// and a stopped sweep returns [`crate::Error::Stopped`] leaving an unfinished file no reader looks for.
+/// and a stopped sweep returns [`crate::Error::Stopped`] leaving an unfinished file no reader looks
+/// for.
 ///
 /// # Errors
 ///
@@ -769,8 +771,8 @@ fn take_lock(file: &std::path::Path, app_id: u32) -> Result<crate::FileLock> {
     })
 }
 
-/// A stopped sweep leaves a file no later sweep writes over, and nothing in it was counted, since
-/// a pass reads whole files only. Called under the sweep's lock, so no running sweep loses its file.
+/// A stopped sweep leaves a file no later sweep writes over, and nothing in it was counted, since a
+/// pass reads whole files only. Called under the sweep's lock, so no running sweep loses its file.
 fn forget_unfinished_sweeps(dir: &std::path::Path) -> Result<()> {
     for entry in std::fs::read_dir(dir)?.filter_map(std::result::Result::ok) {
         let name = entry.file_name();

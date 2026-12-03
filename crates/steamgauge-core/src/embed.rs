@@ -125,9 +125,9 @@ impl Embedder {
         self.embed_as(texts, self.encoder.prefix())
     }
 
-    /// [`Embedder::embed`] with an explicit instruction prefix: e5 retrieval asks about a question as
-    /// `query:` and about what might answer it as `passage:`, while two texts of one kind share one
-    /// prefix.
+    /// [`Embedder::embed`] with an explicit instruction prefix: e5 retrieval asks about a question
+    /// as `query:` and about what might answer it as `passage:`, while two texts of one kind share
+    /// one prefix.
     ///
     /// # Errors
     ///
@@ -184,9 +184,9 @@ impl Embedder {
     }
 }
 
-/// Reduces each row to one vector the way its encoder was trained to, then L2-normalises.
-/// Under mean pooling padding must not contribute, or a vector would depend on its batch neighbours.
-/// The mean is never divided out: normalising leaves nothing of the length.
+/// Reduces each row to one vector the way its encoder was trained to, then L2-normalises. Under
+/// mean pooling padding must not contribute, or a vector would depend on its batch neighbours. The
+/// mean is never divided out: normalising leaves nothing of the length.
 fn pool(
     hidden: &ndarray::ArrayView3<'_, f32>,
     mask: &[i64],
@@ -579,9 +579,9 @@ pub(crate) fn for_each_vector(
     Ok(())
 }
 
-/// The mean of every distinct review vector. A dot product is linear, so an anchor's mean similarity
-/// to every review equals its similarity to this mean. Distinct texts, so a copypasta posted five
-/// hundred times counts once.
+/// The mean of every distinct review vector. A dot product is linear, so an anchor's mean
+/// similarity to every review equals its similarity to this mean. Distinct texts, so a copypasta
+/// posted five hundred times counts once.
 ///
 /// # Errors
 ///
@@ -623,8 +623,8 @@ pub fn corpus_centroid(out_dir: &Path, app_id: u32) -> Result<Vec<f32>> {
         .collect())
 }
 
-/// The stored vectors for a named set of reviews. Labels name reviews by id and vectors are keyed by
-/// text hash, so this finds the ids in the capture first, then streams the vectors.
+/// The stored vectors for a named set of reviews. Labels name reviews by id and vectors are keyed
+/// by text hash, so this finds the ids in the capture first, then streams the vectors.
 ///
 /// # Errors
 ///
@@ -735,8 +735,8 @@ fn crawled_and_found_nothing(app_dir: &Path) -> bool {
     })
 }
 
-/// The file must be non-empty: a crawl creates each shard file before fetching its first page, so an
-/// interrupted one leaves zero-byte shards.
+/// The file must be non-empty: a crawl creates each shard file before fetching its first page, so
+/// an interrupted one leaves zero-byte shards.
 pub(crate) fn holds_a_shard(snapshot: &Path) -> bool {
     std::fs::read_dir(snapshot).is_ok_and(|entries| {
         entries.filter_map(std::result::Result::ok).any(|entry| {
@@ -1258,8 +1258,9 @@ mod tests {
         assert!(matches!(err, Error::NoCapture { .. }));
     }
 
-    /// Valve serves no reviews for some games, so a crawl of one finishes cleanly with nothing in it.
-    /// That is not the same as never having crawled, and telling the person to crawl fetches nothing.
+    /// Valve serves no reviews for some games, so a crawl of one finishes cleanly with nothing in
+    /// it. That is not the same as never having crawled, and telling the person to crawl fetches
+    /// nothing.
     #[test]
     fn a_crawl_that_found_nothing_is_not_reported_as_a_crawl_that_never_ran() {
         let root = std::env::temp_dir().join(format!("steamgauge-empty-{}", std::process::id()));
@@ -1291,7 +1292,8 @@ mod tests {
     #[test]
     fn an_interrupted_crawl_does_not_hide_the_finished_one_behind_it() {
         // Restarting a crawl creates its snapshot directory before it fetches anything, so an
-        // interrupted restart leaves an empty directory newer than the corpus. Age alone would pick it.
+        // interrupted restart leaves an empty directory newer than the corpus. Age alone would pick
+        // it.
         let scratch = crate::tempdir::Dir::new();
         let root = scratch.path();
         let app = root.join("appid=1");

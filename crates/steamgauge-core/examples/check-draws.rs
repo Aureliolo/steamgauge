@@ -82,9 +82,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 missing += review.claims.len();
                 continue;
             };
-            // A span is a byte range into the captured review, which is what a label carries. The claim's
-            // text is the tidied piece, so the two are checked apart: a span no longer cut cannot be scored,
-            // a text that reads differently is only the tidying.
+            // A span is a byte range into the captured review, which is what a label carries. The
+            // claim's text is the tidied piece, so the two are checked apart: a span no longer cut
+            // cannot be scored, a text that reads differently is only the tidying.
             let spans = Depth::Deep.spans_of(text);
             for claim in &review.claims {
                 if review

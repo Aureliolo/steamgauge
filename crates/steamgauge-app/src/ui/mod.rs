@@ -218,7 +218,8 @@ struct ReadOffer {
     download_bytes: u64,
     published: bool,
     here: bool,
-    /// The sizes to choose from, smallest first. Empty where a card is reached, because the card decides.
+    /// The sizes to choose from, smallest first. Empty where a card is reached, because the card
+    /// decides.
     choices: Vec<ReaderChoice>,
 }
 
@@ -328,8 +329,8 @@ struct Reading {
     measured: Option<Measured>,
     /// True when this game's labels are in the model's weights, so it is not measured.
     learned: bool,
-    /// Shown where the game on screen has no labels of its own, so the window can still say the model
-    /// has a measurement.
+    /// Shown where the game on screen has no labels of its own, so the window can still say the
+    /// model has a measurement.
     held_out: Option<steamgauge_core::reader::HeldOut>,
     /// Fewer than two and there is no line to draw.
     months: Vec<MonthOut>,
@@ -359,7 +360,8 @@ struct ThemeOut {
     also_in: Vec<&'static str>,
 }
 
-/// A point said under a handful of subjects is a pattern, past that the names are a list nobody reads.
+/// A point said under a handful of subjects is a pattern, past that the names are a list nobody
+/// reads.
 const ALSO_IN_SHOWN: usize = 3;
 
 fn said_most(snapshot: &Path, reviews: u64) -> Option<SaidMost> {
@@ -462,9 +464,9 @@ fn corrected_share(
     agreement?.corrected_share(subject, claims, of_claims)
 }
 
-/// A game the reader learned from reproduces its labels at 99%, which would advertise its memory, so
-/// only a game it did not learn from gets an agreement. Without one the window says it cannot tell
-/// how often the model is wrong.
+/// A game the reader learned from reproduces its labels at 99%, which would advertise its memory,
+/// so only a game it did not learn from gets an agreement. Without one the window says it cannot
+/// tell how often the model is wrong.
 fn measurement(dir: &Path, app_id: u32) -> (bool, Option<steamgauge_core::ClaimAgreement>) {
     let reference = steamgauge_core::claimset::default_reference_dir(app_id);
     let labelled = reference.join("labels.json").is_file();
@@ -872,8 +874,8 @@ struct Searching {
 #[derive(Default)]
 struct LastSearch(Arc<Mutex<Searching>>);
 
-/// Holds the lock while searching. The words and the meaning are asked at once and the meaning leaves
-/// out what the words found, so whichever comes second waits for the first one's search.
+/// Holds the lock while searching. The words and the meaning are asked at once and the meaning
+/// leaves out what the words found, so whichever comes second waits for the first one's search.
 fn words_found(
     last: &Mutex<Searching>,
     snapshot: &Path,
@@ -1319,8 +1321,8 @@ pub(crate) fn run() -> anyhow::Result<()> {
             cockpit::check_when_due(app.handle());
             newer::remember_opening(app.handle());
             newer::check_on_opening(app.handle());
-            // The library is kept up to date only while the app is open. It may stay open for days, so the check
-            // for a newer release runs here too.
+            // The library is kept up to date only while the app is open. It may stay open for days,
+            // so the check for a newer release runs here too.
             let open = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 loop {

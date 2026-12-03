@@ -1,7 +1,7 @@
-//! Every part is named by what removing it costs, which is what makes removing it safe to offer: a search
-//! index is rebuilt when next needed, a read takes hours to redo, and downloaded reviews come back from
-//! Steam in minutes. Sizes are counted by walking the folders on each ask: a ledger kept beside every
-//! write would cost more than it saves at this size.
+//! Every part is named by what removing it costs, which is what makes removing it safe to offer: a
+//! search index is rebuilt when next needed, a read takes hours to redo, and downloaded reviews
+//! come back from Steam in minutes. Sizes are counted by walking the folders on each ask: a ledger
+//! kept beside every write would cost more than it saves at this size.
 
 use std::path::{Path, PathBuf};
 
@@ -75,8 +75,8 @@ enum Part {
     Other,
 }
 
-/// `claims.parquet` is named although nothing writes it now: a download from an earlier build can hold
-/// it. A lock file is no part, so no removal of a part takes one.
+/// `claims.parquet` is named although nothing writes it now: a download from an earlier build can
+/// hold it. A lock file is no part, so no removal of a part takes one.
 fn part_of(within: &Path) -> Part {
     if is_lock(within) {
         return Part::Other;

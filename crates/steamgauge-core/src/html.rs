@@ -203,8 +203,8 @@ fn corpora(out: &mut String, report: &Report) {
             .agreement
             .report()
             .and_then(crate::measure::ClaimAgreement::rate);
-        // Sorted on the number, not its text: "982,291" reads as less than "2,000" as a string, and a
-        // game with no reference set has to sort as unmeasured rather than as zero agreement.
+        // Sorted on the number, not its text: "982,291" reads as less than "2,000" as a string, and
+        // a game with no reference set has to sort as unmeasured rather than as zero agreement.
         let sortable = |value: Option<f64>| value.unwrap_or(-1.0);
         let _ = writeln!(
             out,
@@ -1126,8 +1126,8 @@ fn category_row(out: &mut String, app: &AppReport, category: &SubjectCount, wide
     if has_examples {
         let _ = writeln!(out, "<tr class=\"panel\" id=\"{panel}\"><td colspan=\"7\">");
         if let Some(measured) = measured {
-            // Declined claims are included because the labels the correction rests on were measured over
-            // them too.
+            // Declined claims are included because the labels the correction rests on were measured
+            // over them too.
             let observed = (app.reading.claims > 0).then(|| {
                 #[expect(
                     clippy::cast_precision_loss,
@@ -1468,8 +1468,8 @@ fn who_said_it(out: &mut String, app: &AppReport) {
                 escape(kind.label),
                 thousands(kind.reviews)
             );
-            // A kind carries a share against the rest only where both hold enough reviews, and a gap of
-            // no standard errors is never clear, so the sign alone says which way it leans.
+            // A kind carries a share against the rest only where both hold enough reviews, and a
+            // gap of no standard errors is never clear, so the sign alone says which way it leans.
             match kind.recommended {
                 Some(gap) => {
                     let tone = match (gap.clear, gap.z.is_sign_positive()) {
@@ -1970,15 +1970,15 @@ fn trust(out: &mut String, app: &AppReport) {
     // A model answering a fifth of the claims describes the fifth it was sure about, and no rate
     // below can be read without knowing that.
     if let Some(share) = app.reading.unclassified_share() {
-        // Against what the model usually declines, because a share alone cannot say whether the corpus
-        // is hard or the taxonomy is short a row.
+        // Against what the model usually declines, because a share alone cannot say whether the
+        // corpus is hard or the taxonomy is short a row.
         let against = match app.reading.declined_against_usual() {
             Some(ratio) if app.reading.declined_unusually() => format!(
                 ". That is {ratio:.1} times what it declines on a game it has never seen: this \
                  game's players talk about something the taxonomy has no row for"
             ),
-            // Both rates rather than the ratio: "about 76% of what it usually declines" reads at a glance
-            // as a share of the claims.
+            // Both rates rather than the ratio: "about 76% of what it usually declines" reads at a
+            // glance as a share of the claims.
             Some(_) => app
                 .reading
                 .usual_declined
@@ -2051,8 +2051,8 @@ fn measured_here(out: &mut String, app: &AppReport) {
              agrees with them says how well it remembers them, not how it reads, and nothing \
              here is scored against them.",
         ),
-        // Not the same as nobody having labelled it, and saying so sends a reader to do work that is
-        // already done.
+        // Not the same as nobody having labelled it, and saying so sends a reader to do work that
+        // is already done.
         crate::report::Measurement::Unscored(why) => {
             let _ = writeln!(
                 out,
@@ -3076,8 +3076,8 @@ mod tests {
         );
         assert!(well.contains("from 100 labels"), "{well}");
 
-        // Twelve labels describe a row. The sensitivity they measure has an interval twenty-five points
-        // wide, and a share divided by it would move by more than itself.
+        // Twelve labels describe a row. The sensitivity they measure has an interval twenty-five
+        // points wide, and a share divided by it would move by more than itself.
         let mut thin = String::new();
         how_well_this_row_is_known(&mut thin, &scored(12, 10), Some(0.2));
         assert!(thin.contains("12 labelled claims"), "{thin}");
@@ -3194,8 +3194,8 @@ mod tests {
             SCRIPT.contains("hashchange"),
             "a second link to a second category would open nothing"
         );
-        // 30 of the 50 Steam ranks most helpful raise bugs, against 40% of the corpus. The reader is
-        // owed the count the claim is built on.
+        // 30 of the 50 Steam ranks most helpful raise bugs, against 40% of the corpus. The reader
+        // is owed the count the claim is built on.
         assert!(
             headline.contains("30 of the 50 reviews Steam ranks most helpful raise it"),
             "the finding hides how few reviews it rests on: {}",
@@ -3408,7 +3408,8 @@ mod tests {
             .collect()
     }
 
-    /// Recommending the game is 100% of eight reviews or a thousand, and only one is a warm subject.
+    /// Recommending the game is 100% of eight reviews or a thousand, and only one is a warm
+    /// subject.
     #[test]
     fn a_verdict_share_is_called_warm_only_when_the_count_can_carry_it() {
         let warmth = |mentions: u64, positive: u64| {
@@ -3450,8 +3451,8 @@ mod tests {
             page.contains("against a busiest month of 600 in Feb 2024"),
             "the chart has no scale on it"
         );
-        // The busiest month is also the angriest here, and naming it twice in three lines reads as a
-        // mistake.
+        // The busiest month is also the angriest here, and naming it twice in three lines reads as
+        // a mistake.
         assert!(
             page.contains("falls furthest in that same month, when 63% of them recommended"),
             "the chart's low point can only be reached with a pointer"
@@ -3496,7 +3497,8 @@ mod tests {
         let mut report = two_games();
         for (app, mentions) in report.apps.iter_mut().zip([3_u64, 2]) {
             app.reading.reviews = 100_000;
-            // Performance exists as a row only because five reviews in two hundred thousand mention it.
+            // Performance exists as a row only because five reviews in two hundred thousand mention
+            // it.
             app.reading.subjects[1].mention_reviews = mentions;
         }
         // Bugs is loud on both games and loudest on one, so it keeps its mark.
@@ -4177,7 +4179,8 @@ mod tests {
     #[test]
     fn a_language_the_reader_declines_is_named_rather_than_left_as_a_silence() {
         // Without the sentence the page shows a corpus declined far above the usual rate with no
-        // reason, and the reason a reader reaches for, a subject the taxonomy lacks, is the wrong one.
+        // reason, and the reason a reader reaches for, a subject the taxonomy lacks, is the wrong
+        // one.
         let mut report = sample_report("It crashes.");
         report.apps[0].reading.unread_languages = vec![("indonesian".to_owned(), 250)];
         let page = render(&report);

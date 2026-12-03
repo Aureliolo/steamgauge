@@ -1,9 +1,10 @@
 //! Does every reading say what its own rows hold?
 //!
 //! `reading.json` holds the counts every rate is built from and `readings.parquet` one row per
-//! claim, and nothing else checks that they agree. Rows, declines, order and reviews must reconcile.
+//! claim, and nothing else checks that they agree. Rows, declines, order and reviews must
+//! reconcile.
 //!
-//!     cargo run --release -p steamgauge-core --example check-readings -- data
+//! cargo run --release -p steamgauge-core --example check-readings -- data
 
 use std::collections::HashMap;
 
@@ -46,8 +47,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         checked += 1;
-        // A footer that will not parse is almost always a read still writing, so the walk reports it
-        // per game and goes on, which still reports a genuinely damaged file.
+        // A footer that will not parse is almost always a read still writing, so the walk reports
+        // it per game and goes on, which still reports a genuinely damaged file.
         let said = match reconcile(&snapshot, &rows, &reading) {
             Ok(said) => said,
             Err(why) => {
@@ -96,8 +97,9 @@ fn reconcile(
             last = Some(id.to_owned());
             began_at = 0;
         }
-        // Claims of a review start no earlier than the one before. Not no earlier than where it ended:
-        // a filled-in template gives every answer a span back to its heading, so those overlap.
+        // Claims of a review start no earlier than the one before. Not no earlier than where it
+        // ended: a filled-in template gives every answer a span back to its heading, so those
+        // overlap.
         if at.0 < began_at {
             out_of_order += 1;
         }

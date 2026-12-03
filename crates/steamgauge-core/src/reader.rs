@@ -117,11 +117,12 @@ impl Also {
     }
 }
 
-/// The default is "no subject, no confidence", which is what a claim the model never reached counts as.
+/// The default is "no subject, no confidence", which is what a claim the model never reached counts
+/// as.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Reading {
-    /// Position in [`crate::taxonomy::SHEET`], or `None` when nothing cleared the threshold. `None` is
-    /// an answer and is counted as one.
+    /// Position in [`crate::taxonomy::SHEET`], or `None` when nothing cleared the threshold. `None`
+    /// is an answer and is counted as one.
     pub subject: Option<usize>,
     /// How sure the model was of its best guess, whether or not it cleared the threshold.
     pub confidence: f32,
@@ -145,16 +146,17 @@ pub struct Provenance {
     /// Below this the model says nothing. Chosen on validation claims, never the held-out ones.
     pub threshold: f32,
     /// One line per subject, in `subjects` order, because a single threshold keeps the promise only
-    /// on average. `None` for a subject declines it outright, and `None` as a whole means the reader
-    /// was exported without lines, so `threshold` governs.
+    /// on average. `None` for a subject declines it outright, and `None` as a whole means the
+    /// reader was exported without lines, so `threshold` governs.
     pub thresholds: Option<Vec<Option<f32>>>,
-    /// One line per language, which a claim must clear as well as its subject's, since subject lines
-    /// are drawn mostly from English claims. A language absent from the map declines every claim.
-    /// `None` as a whole on a reader exported without lines, and then the subject lines govern alone.
+    /// One line per language, which a claim must clear as well as its subject's, since subject
+    /// lines are drawn mostly from English claims. A language absent from the map declines every
+    /// claim. `None` as a whole on a reader exported without lines, and then the subject lines
+    /// govern alone.
     pub language_thresholds: Option<std::collections::HashMap<String, Option<f32>>>,
     /// On a reader with an aspect head, how sure it must be that a claim covers each subject, in
-    /// `subjects` order. `None` for a subject no line keeps the promise for, which is then never named
-    /// beside another. Absent on a reader that names one subject per claim.
+    /// `subjects` order. `None` for a subject no line keeps the promise for, which is then never
+    /// named beside another. Absent on a reader that names one subject per claim.
     #[serde(default)]
     pub aspect_thresholds: Option<Vec<Option<f32>>>,
     pub max_tokens: usize,
@@ -175,17 +177,17 @@ pub struct Provenance {
     pub headset_marker: bool,
     pub trained_from: String,
     pub data_fingerprint: String,
-    /// A hash of the rule this reader abstains by: the one threshold and every subject's and language's
-    /// line. Lines can be redrawn without retraining, so two readers can share a `run_id` and weights
-    /// and still answer differently.
+    /// A hash of the rule this reader abstains by: the one threshold and every subject's and
+    /// language's line. Lines can be redrawn without retraining, so two readers can share a
+    /// `run_id` and weights and still answer differently.
     pub lines_fingerprint: String,
-    /// The training run this reader came out of. Every candidate of one generation shares a backbone
-    /// and a label set, so this alone tells two apart.
+    /// The training run this reader came out of. Every candidate of one generation shares a
+    /// backbone and a label set, so this alone tells two apart.
     pub run_id: String,
     /// What somebody downloads and cites, where a run id names weights for the index.
     pub name: String,
-    /// The share of claims this model declined on games it never saw. A corpus declined far above this
-    /// is about something the taxonomy lacks. `None` on a reader no held-out games measured.
+    /// The share of claims this model declined on games it never saw. A corpus declined far above
+    /// this is about something the taxonomy lacks. `None` on a reader no held-out games measured.
     pub usual_declined: Option<f32>,
     /// What this model did on games it never saw, carried so a report of an unlabelled game can say
     /// what its rates are worth.
@@ -211,8 +213,8 @@ impl Provenance {
         )?)
     }
 
-    /// Infinity where a subject has a line of `None`, so it declines every claim rather than answering
-    /// at a stray threshold.
+    /// Infinity where a subject has a line of `None`, so it declines every claim rather than
+    /// answering at a stray threshold.
     #[must_use]
     pub fn line_for(&self, class: usize) -> f32 {
         match self.thresholds.as_ref().and_then(|lines| lines.get(class)) {
@@ -222,8 +224,9 @@ impl Provenance {
         }
     }
 
-    /// Zero where the reader carries no language lines. Infinity where it carries them and this language
-    /// is not among them: too little evidence to draw a line is too little to promise with.
+    /// Zero where the reader carries no language lines. Infinity where it carries them and this
+    /// language is not among them: too little evidence to draw a line is too little to promise
+    /// with.
     #[must_use]
     pub fn line_for_language(&self, language: &str) -> f32 {
         match self.language_thresholds.as_ref() {
@@ -240,8 +243,8 @@ impl Provenance {
         self.line_for(class).max(self.line_for_language(language))
     }
 
-    /// Its own line and the language's, since a language the subject lines cannot promise for is one the
-    /// aspect lines cannot either. Infinity where either has none.
+    /// Its own line and the language's, since a language the subject lines cannot promise for is
+    /// one the aspect lines cannot either. Infinity where either has none.
     #[must_use]
     pub fn aspect_bar(&self, class: usize, language: &str) -> f32 {
         match self
@@ -287,9 +290,9 @@ pub struct Size {
 }
 
 impl Size {
-    /// Beside the encoder in the platform cache, since an application opened from a menu has no working
-    /// directory. A directory in the working tree wins, so a freshly trained model can be tried before
-    /// it is published.
+    /// Beside the encoder in the platform cache, since an application opened from a menu has no
+    /// working directory. A directory in the working tree wins, so a freshly trained model can be
+    /// tried before it is published.
     #[must_use]
     pub fn home(&self) -> std::path::PathBuf {
         let local = std::path::PathBuf::from("models").join(self.dir);
@@ -299,8 +302,8 @@ impl Size {
         crate::model::default_cache_dir().join(self.dir)
     }
 
-    /// In the size's own folder in the app's model folder that is the published reader with nothing left
-    /// to fetch. A graph anywhere else is somebody's own and never fetched over.
+    /// In the size's own folder in the app's model folder that is the published reader with nothing
+    /// left to fetch. A graph anywhere else is somebody's own and never fetched over.
     #[must_use]
     pub fn here(&self, dir: &Path) -> bool {
         self.state_in(dir, &crate::model::default_cache_dir()).0
@@ -380,7 +383,8 @@ const STANDARD_FILES: [crate::model::Asset; 3] = [
     },
 ];
 
-/// Games held out of training that `reference/frontier-key.json` labels, behind every size's `agreement`.
+/// Games held out of training that `reference/frontier-key.json` labels, behind every size's
+/// `agreement`.
 pub const AGREEMENT_GAMES: usize = 10;
 
 /// Smallest first. `needs` is measured with `steamgauge read 920210`, 117,664 claims, on `DirectML`
@@ -450,8 +454,8 @@ pub fn on_the_processor(card: Option<crate::card::Card>, reaches_a_card: bool) -
 pub struct Published {
     pub repository: &'static str,
     pub revision: &'static str,
-    /// The release tag that commit carries, to name it to a person. The commit is what is fetched, since
-    /// a tag can be moved.
+    /// The release tag that commit carries, to name it to a person. The commit is what is fetched,
+    /// since a tag can be moved.
     pub release: &'static str,
     /// The Hub's origin: [`crate::model::HUB`] everywhere but a test.
     pub hub: &'static str,
@@ -476,8 +480,8 @@ impl Published {
                 .all(|file| !file.sha256.is_empty() && file.bytes > 0)
     }
 
-    /// Only the files not there count. The record counts unless it hashes to its pin, since two releases
-    /// can differ in nothing else.
+    /// Only the files not there count. The record counts unless it hashes to its pin, since two
+    /// releases can differ in nothing else.
     #[must_use]
     pub fn bytes_left(&self, dir: &Path) -> u64 {
         self.files
@@ -531,8 +535,8 @@ pub struct ClaimReader {
     device: &'static str,
 }
 
-/// The half of a reading that runs on the processor, apart from the session so one batch is prepared
-/// while the card works on the previous one. Tokenising is most of the processor's work.
+/// The half of a reading that runs on the processor, apart from the session so one batch is
+/// prepared while the card works on the previous one. Tokenising is most of the processor's work.
 pub struct Encoder {
     tokenizer: Tokenizer,
     /// The same tokenizer with nothing cut off, for reading a whole review's offsets.
@@ -545,8 +549,8 @@ pub struct Prepared {
     cols: usize,
     ids: Vec<i64>,
     mask: Vec<i64>,
-    /// Each row's language, since the bar is drawn per language and the graph's output does not say which
-    /// it read.
+    /// Each row's language, since the bar is drawn per language and the graph's output does not say
+    /// which it read.
     languages: Vec<String>,
 }
 
@@ -583,7 +587,8 @@ impl std::fmt::Debug for ClaimReader {
 impl ClaimReader {
     /// # Errors
     ///
-    /// Fails if a file is missing, the graph loads on no backend, or the taxonomy differs from this build's, which is refused, never worked around.
+    /// Fails if a file is missing, the graph loads on no backend, or the taxonomy differs from this
+    /// build's, which is refused, never worked around.
     pub fn load(dir: &Path) -> Result<Self> {
         let provenance = Provenance::load(dir)?;
 
@@ -614,9 +619,10 @@ impl ClaimReader {
         let (session, device) = crate::model::session_at(&dir.join("model.onnx"))?;
         let mut tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
             .map_err(|e| Error::Tokenizer(e.to_string()))?;
-        // Offsets come from a tokenizer that cuts nothing and the pair from one that cuts to the budget. A
-        // trainer-saved tokenizer carries padding and truncation, so its offsets would be one entry per
-        // budget token whatever the review says, and the claim would not be found among them.
+        // Offsets come from a tokenizer that cuts nothing and the pair from one that cuts to the
+        // budget. A trainer-saved tokenizer carries padding and truncation, so its offsets would be
+        // one entry per budget token whatever the review says, and the claim would not be found
+        // among them.
         let mut whole = tokenizer.clone();
         whole.with_padding(None);
         whole
@@ -628,9 +634,10 @@ impl ClaimReader {
             .with_truncation(Some(crate::model::cut_at(provenance.max_tokens)))
             .map_err(|e| Error::Tokenizer(e.to_string()))?;
 
-        // Proved once rather than trusted: a tokenizer that pads or truncates hands back offsets that do not
-        // describe the text, and every answer still looks like an answer. The probe is short because padding
-        // shows only on text under the budget, and long enough to be several tokens.
+        // Proved once rather than trusted: a tokenizer that pads or truncates hands back offsets
+        // that do not describe the text, and every answer still looks like an answer. The probe is
+        // short because padding shows only on text under the budget, and long enough to be several
+        // tokens.
         let probe = "the quick brown fox jumps over the lazy dog";
         let covered = whole
             .encode(probe, false)
@@ -821,8 +828,8 @@ impl Encoder {
         as_passage(self.provenance.prefix, window)
     }
 
-    /// Each review is tokenised once however many claims it holds, since the offsets are the same for
-    /// every claim of a review.
+    /// Each review is tokenised once however many claims it holds, since the offsets are the same
+    /// for every claim of a review.
     fn windows(&self, asked: &[Asked<'_>]) -> Vec<String> {
         let owners = same_review(asked);
         let mut offsets: Vec<Vec<(usize, usize)>> = vec![Vec::new(); asked.len()];
@@ -841,8 +848,8 @@ impl Encoder {
             .collect()
     }
 
-    /// Truncating a pair from the end spends the whole budget on the opening of the review, so a claim at
-    /// the foot of a long one would be read beside paragraphs it is nowhere near.
+    /// Truncating a pair from the end spends the whole budget on the opening of the review, so a
+    /// claim at the foot of a long one would be read beside paragraphs it is nowhere near.
     fn window(&self, asked: &Asked<'_>, offsets: &[(usize, usize)]) -> String {
         let cut = window_around(
             asked,
@@ -902,8 +909,9 @@ fn same_review(asked: &[Asked<'_>]) -> Vec<usize> {
         .collect()
 }
 
-/// `multilingual-e5-*` was pre-trained on "query: " and "passage: ", and a model fine-tuned that way
-/// answers a differently shaped question without them. Matches `Claims.pair` in `training/train.py`.
+/// `multilingual-e5-*` was pre-trained on "query: " and "passage: ", and a model fine-tuned that
+/// way answers a differently shaped question without them. Matches `Claims.pair` in
+/// `training/train.py`.
 fn as_query(prefix: bool, text: &str) -> String {
     let text = plain(text);
     if prefix {
@@ -922,8 +930,9 @@ fn as_passage(prefix: bool, window: &str) -> String {
     }
 }
 
-/// The tokenizer folds bold and fullwidth letters but leaves small capitals alone, so they reached the
-/// reader as symbols it had never learned. Read from the same file `training/train.py` folds with.
+/// The tokenizer folds bold and fullwidth letters but leaves small capitals alone, so they reached
+/// the reader as symbols it had never learned. Read from the same file `training/train.py` folds
+/// with.
 static SMALL_CAPITALS: std::sync::LazyLock<std::collections::HashMap<char, char>> =
     std::sync::LazyLock::new(|| {
         serde_json::from_str::<std::collections::HashMap<String, String>>(include_str!(
@@ -985,12 +994,12 @@ pub fn centred(
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a> {
     pub claim: &'a str,
-    /// The review's language as the capture reports it. The abstention line is drawn per language, so a
-    /// claim asked without one cannot hold its promise.
+    /// The review's language as the capture reports it. The abstention line is drawn per language,
+    /// so a claim asked without one cannot hold its promise.
     pub language: &'a str,
-    /// The claims of the review joined back together: what the labeller read and the model was trained
-    /// on, since the capture's own text carries markup the splitter removed. Ignored by a model that
-    /// reads claims alone.
+    /// The claims of the review joined back together: what the labeller read and the model was
+    /// trained on, since the capture's own text carries markup the splitter removed. Ignored by a
+    /// model that reads claims alone.
     pub review: &'a str,
     pub at: usize,
     /// The game is played only in a headset, as the store says. Read only by a reader trained
@@ -998,9 +1007,9 @@ pub struct Asked<'a> {
     pub headset_only: bool,
 }
 
-/// From the aspect head's answers `[subjects, answers]`, where answer 0 is absent and 1 + i polarity
-/// i. A subject the sheet never lets stand beside another is never named beside one, however sure the
-/// head is: a line fitted on the folds only approximates that rule.
+/// From the aspect head's answers `[subjects, answers]`, where answer 0 is absent and 1 + i
+/// polarity i. A subject the sheet never lets stand beside another is never named beside one,
+/// however sure the head is: a line fitted on the folds only approximates that rule.
 fn also_named(
     answers: &ndarray::ArrayView2<'_, f32>,
     best: usize,
@@ -1037,8 +1046,8 @@ fn softmax_at(logits: &[f32], class: usize) -> f32 {
         .map_or(0.0, |value| (value - highest).exp() / total)
 }
 
-/// The maximum is subtracted before exponentiating: a logit of 90 is entirely possible and `exp(90)`
-/// is not.
+/// The maximum is subtracted before exponentiating: a logit of 90 is entirely possible and
+/// `exp(90)` is not.
 fn softmax_best(logits: &[f32]) -> (usize, f32) {
     let mut best = 0;
     let mut highest = f32::NEG_INFINITY;
@@ -1200,8 +1209,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reader_is_checked_against_the_categories_it_names_rather_than_a_word_for_them() {
-        // The list of categories a model answered is in the file. Anything else is a word somebody has to
-        // keep in step by hand.
+        // The list of categories a model answered is in the file. Anything else is a word somebody
+        // has to keep in step by hand.
         let ids: Vec<String> = crate::taxonomy::SHEET
             .iter()
             .map(|category| category.id.to_owned())
@@ -1247,8 +1256,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_subject_no_threshold_can_make_reliable_answers_nothing() {
-        // Not a high line but no line: the export writes `null` where no threshold keeps the promise for
-        // that subject, and its claims must be declined.
+        // Not a high line but no line: the export writes `null` where no threshold keeps the
+        // promise for that subject, and its claims must be declined.
         let found = provenance(Some(vec![Some(0.55), Some(0.94), None]));
         assert!((found.line_for(0) - 0.55).abs() < f32::EPSILON);
         assert!((found.line_for(1) - 0.94).abs() < f32::EPSILON);
@@ -1288,8 +1297,8 @@ pub(crate) mod tests {
             &[Some(0.55), Some(0.94), None],
             serde_json::json!({"english": 0.51, "koreana": 0.88}),
         );
-        // The subject binds in English and the language in Korean: one line drawn mostly from English claims
-        // does not hold for a language that is 1% of the set.
+        // The subject binds in English and the language in Korean: one line drawn mostly from
+        // English claims does not hold for a language that is 1% of the set.
         assert!((found.bar(0, "english") - 0.55).abs() < f32::EPSILON);
         assert!((found.bar(0, "koreana") - 0.88).abs() < f32::EPSILON);
         assert!(
@@ -1318,9 +1327,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reader_whose_languages_all_declined_says_nothing_rather_than_everything() {
-        // No map at all is a reader exported before the axis existed, and it reads as it always did. An empty
-        // map is a reader that found no language it could keep a promise in, and answering anyway is the
-        // failure the axis exists to stop. It costs every answer, and that is wanted.
+        // No map at all is a reader exported before the axis existed, and it reads as it always
+        // did. An empty map is a reader that found no language it could keep a promise in, and
+        // answering anyway is the failure the axis exists to stop. It costs every answer, and that
+        // is wanted.
         let silent = speaking(&[Some(0.55)], serde_json::json!({}));
         assert!(silent.bar(0, "english").is_infinite());
 
@@ -1330,9 +1340,10 @@ pub(crate) mod tests {
 
     #[test]
     fn offsets_that_do_not_describe_the_review_give_a_window_of_nothing() {
-        // A warning about where offsets must come from: a trainer-saved tokenizer pads and truncates, so a
-        // review read through it gives exactly `max_tokens` entries, the tail padding at (0, 0). The claim is
-        // then looked for among offsets that describe nothing, and the window still comes back a string.
+        // A warning about where offsets must come from: a trainer-saved tokenizer pads and
+        // truncates, so a review read through it gives exactly `max_tokens` entries, the tail
+        // padding at (0, 0). The claim is then looked for among offsets that describe nothing, and
+        // the window still comes back a string.
         let real: Vec<(usize, usize)> = (0..10).map(|token| (token * 5, token * 5 + 4)).collect();
         let padded: Vec<(usize, usize)> = real
             .iter()
@@ -1367,8 +1378,8 @@ pub(crate) mod tests {
         assert_eq!(centred(&touching, 10, 5, 6), Some((10, 15)));
     }
 
-    /// Offsets are whatever a tokenizer hands back for a stranger's text, and the first panic stops the
-    /// reading of a whole library. Each case has to come back as a string.
+    /// Offsets are whatever a tokenizer hands back for a stranger's text, and the first panic stops
+    /// the reading of a whole library. Each case has to come back as a string.
     #[test]
     fn offsets_of_any_shape_give_a_window_rather_than_a_panic() {
         let review = "Ça tourne mal. 画面が綺麗です。";

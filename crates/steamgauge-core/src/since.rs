@@ -61,7 +61,8 @@ impl Counted {
         }
     }
 
-    /// Whether the reviews both counted were answered alike, so one count can be taken from the other.
+    /// Whether the reviews both counted were answered alike, so one count can be taken from the
+    /// other.
     fn alike(&self, other: &Self) -> bool {
         self.read_with == other.read_with
             && self.read_by_rule == other.read_by_rule
@@ -95,7 +96,8 @@ pub enum Standing {
     Nothing,
     Unread,
     FirstRead,
-    /// Read again with another reader, lines, language or depth, so the earlier count cannot be used.
+    /// Read again with another reader, lines, language or depth, so the earlier count cannot be
+    /// used.
     Reread,
     /// Fewer new reviews were read than a share of them needs.
     Few,

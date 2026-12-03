@@ -647,7 +647,8 @@ struct Taken {
 
 pub const TIMES_FILE: &str = "meaning-times.json";
 
-/// Seconds a claim takes on a reference machine, for estimates before this one has measured its own.
+/// Seconds a claim takes on a reference machine, for estimates before this one has measured its
+/// own.
 pub const PROCESSOR_SECONDS_PER_CLAIM: f64 = 0.118;
 pub const CARD_SECONDS_PER_CLAIM: f64 = 0.0087;
 
