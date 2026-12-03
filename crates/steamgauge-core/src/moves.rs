@@ -1,10 +1,7 @@
-//! What changed lately in what a game's reviewers say.
+//! What changed lately in what reviewers say: the last three months against the twelve before.
 //!
-//! The last three months of a capture against the twelve before them, from the months a reading
-//! counted: the share of reviews recommending the game, and for each subject the share of
-//! reviews praising it and the share complaining about it. A change is reported only where the
-//! two windows hold enough reviews for a share to mean something and the gap is wider than the
-//! reviews behind it can explain, so a quiet game does not lead with noise.
+//! A change is reported only where both windows hold enough reviews and the gap is wider than those
+//! reviews can explain, so a quiet game does not lead with noise.
 
 use serde::Serialize;
 
@@ -16,21 +13,19 @@ pub const RECENT_MONTHS: i64 = 3;
 /// Months in the window the recent one is held against, which ends the month before it starts.
 pub const BEFORE_MONTHS: i64 = 12;
 
-/// Reviews each window needs before a share of it is compared. Below these a handful of
-/// reviews moves a share by whole points, and a game reviewed twice a week would report a
-/// change every month.
+/// Reviews each window needs before a share is compared: below it a handful moves a share by
+/// whole points.
 pub const ENOUGH_RECENT: u64 = 100;
 pub const ENOUGH_BEFORE: u64 = 300;
 
-/// How many standard errors a gap has to span: a library of seventy games tests some
-/// thousands of shares, and at two of them a few dozen would clear by chance alone.
+/// How many standard errors a gap has to span: a library tests thousands of shares, and at
+/// two of them many would clear by chance alone.
 pub const CLEAR: f64 = 3.0;
 
-/// The smallest change worth a line, in share points. A corpus of a million reviews makes a
-/// change of a fifth of a point significant, and nobody acts on a fifth of a point.
+/// The smallest change worth a line, as a share (0.02 is two points): a huge corpus makes
+/// tiny gaps significant.
 pub const WORTH_SAYING: f64 = 0.02;
 
-/// A share in each window, and how far apart they are in standard errors.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Shift {
     pub before: f64,
@@ -70,16 +65,14 @@ impl Shift {
         })
     }
 
-    /// Wider than chance and big enough to act on.
     #[must_use]
     pub fn clear(&self) -> bool {
         self.z.abs() >= CLEAR && (self.recent - self.before).abs() >= WORTH_SAYING
     }
 }
 
-/// How many standard errors of the pooled share separate two shares, each given as the reviews
-/// it counts and the reviews it is a share of: positive where the second is the higher, and
-/// nothing where neither side holds a review or every review is on the same side.
+/// Positive where the second share is the higher. Zero where either side holds no review or
+/// every review is on the same side.
 #[expect(
     clippy::cast_precision_loss,
     reason = "review counts are far below 2^53"
@@ -110,7 +103,6 @@ pub enum Side {
     Complaint,
 }
 
-/// One subject whose praise or complaints moved.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Move {
     pub subject: &'static str,
@@ -119,13 +111,11 @@ pub struct Move {
     pub shift: Shift,
 }
 
-/// What moved in one game, clearest first.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Recent {
     /// First and last month of the recent window, as `2024-02`.
     pub from: String,
     pub to: String,
-    /// First month of the window it is held against.
     pub since: String,
     /// The share recommending the game, where both windows hold enough reviews.
     pub recommended: Option<Shift>,
@@ -133,7 +123,6 @@ pub struct Recent {
     pub moves: Vec<Move>,
 }
 
-/// A month label as a count of months, so windows can be stepped through.
 pub(crate) fn index_of(label: &str) -> Option<i64> {
     let (year, month) = label.split_once('-')?;
     let year: i64 = year.parse().ok()?;
@@ -149,8 +138,6 @@ pub(crate) fn label_of(index: i64) -> String {
     )
 }
 
-/// What moved lately in a game, or nothing where its reading has no months to compare.
-///
 /// The recent window ends with the month the capture was made in, so a capture a year old
 /// says what was moving a year ago rather than reporting an empty quarter as a collapse.
 #[must_use]
@@ -235,7 +222,6 @@ mod tests {
         }
     }
 
-    /// 15 March 2024, midday UTC.
     const MID_MARCH_2024: i64 = 1_710_504_000;
 
     fn reading(months: Vec<Month>) -> ReadReport {

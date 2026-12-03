@@ -1,14 +1,8 @@
 //! Does every reading say what its own rows hold?
 //!
-//! A reading is two artefacts written by one pass: `reading.json`, which holds the counts every
-//! rate and report is built from, and `readings.parquet`, which holds one row per claim. Nothing
-//! else checks that they agree, and a pass that counted a review twice, or lost its place inside
-//! one, would leave a corpus that reads perfectly and is wrong.
-//!
-//! Four things have to hold, and each is a different way for the walk to have gone wrong:
-//! the rows are as many as the claims counted, the rows with no subject are as many as the
-//! claims declined, each review's rows sit together and are numbered from zero, and the reviews
-//! in the rows plus the reviews the splitter found nothing in are the reviews counted.
+//! `reading.json` holds the counts every rate is built from and `readings.parquet` one row per
+//! claim, and nothing else checks that they agree. Rows, declines, order and reviews must
+//! reconcile.
 //!
 //!     cargo run --release -p steamgauge-core --example check-readings -- data
 
@@ -46,17 +40,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             complained += 1;
             continue;
         }
-        // A read in flight has the file open and has written nothing to it yet, which is not
-        // something wrong with the corpus.
+        // A read in flight has the file open and has written nothing yet, which is not corruption.
         if std::fs::metadata(&rows)?.len() == 0 {
             println!("{}: being read right now, skipped", reading.app_id);
             continue;
         }
 
         checked += 1;
-        // A file whose footer will not parse is almost always one a read is still writing, and
-        // stopping the whole walk on it means a library cannot be checked while any of it is
-        // being read. Said per game, so a genuinely damaged file is still reported.
+        // A footer that will not parse is almost always a read still writing, so the walk reports
+        // it per game and goes on, which still reports a genuinely damaged file.
         let said = match reconcile(&snapshot, &rows, &reading) {
             Ok(said) => said,
             Err(why) => {
@@ -80,7 +72,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Everything one reading has to be able to say about its own rows.
 fn reconcile(
     snapshot: &std::path::Path,
     rows: &std::path::Path,
@@ -106,10 +97,9 @@ fn reconcile(
             last = Some(id.to_owned());
             began_at = 0;
         }
-        // Claims of one review are written in the order they were cut, so each starts no
-        // earlier than the one before it. Not where the last one ended: a filled-in template
-        // gives every answer a span running back to the heading it answers, so those overlap
-        // on purpose and share their first bytes.
+        // Claims of a review start no earlier than the one before. Not no earlier than where it
+        // ended: a filled-in template gives every answer a span back to its heading, so those
+        // overlap.
         if at.0 < began_at {
             out_of_order += 1;
         }
@@ -143,9 +133,8 @@ fn reconcile(
             thousands(out_of_order)
         ));
     }
-    // Counted from the capture rather than read out of the reading: an auditor that takes
-    // the audited pass's word for the one number that reconciles it is not checking
-    // anything. A reading made before the count existed is reconciled the same way.
+    // Counted from the capture, not read from the reading: an auditor that trusts the audited pass
+    // for the number that reconciles it checks nothing.
     let walk = capture(snapshot, reading, &seen)?;
     if walk.walked != reading.reviews {
         said.push(format!(
@@ -163,9 +152,8 @@ fn reconcile(
             thousands(reading.reviews)
         ));
     }
-    // The one that is not arithmetic. A review with rows in the reading that this build
-    // now finds nothing in was cut by a different splitter from the one in this binary,
-    // whatever version both of them claim to be.
+    // Not arithmetic: a review with rows that this build finds nothing in was cut by a different
+    // splitter, whatever version both claim to be.
     if walk.both > 0 {
         said.push(format!(
             "{} reviews hold rows in the reading and no claim in this build: the splitter \
@@ -185,14 +173,9 @@ fn reconcile(
     Ok(said)
 }
 
-/// What a walk of the capture finds, counted the way the reading pass counts reviews: in the
-/// language it was read in, and at the depth it was read at.
 struct Walk {
-    /// Reviews the reading pass would have visited.
     walked: u64,
-    /// Of those, the ones this build's splitter finds no point in.
     claimless: u64,
-    /// Of those, the ones that nonetheless have rows in the reading.
     both: u64,
     example: Option<String>,
 }
@@ -232,7 +215,6 @@ fn capture(
     Ok(walk)
 }
 
-/// The newest snapshot of a game, which is the one every other command reads.
 fn newest(game: &std::path::Path) -> std::io::Result<Option<std::path::PathBuf>> {
     let mut snapshots: Vec<std::path::PathBuf> = std::fs::read_dir(game)?
         .filter_map(|entry| entry.ok().map(|found| found.path()))

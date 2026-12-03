@@ -1,11 +1,7 @@
-// The adjudication page. Every question is in the file already and nothing is fetched to ask
-// one. Answers are kept in this browser as they are made, because fourteen hundred claims is
-// not one sitting and a closed tab must not cost a night's work.
-//
-// Opened from a file, the browser is the only copy until somebody presses Export, and a browser
-// loses its storage for reasons nobody controls. Served by `steamgauge gold --serve`, every
-// answer is posted as it is made and the disk is the copy that matters: the page reads the file
-// back when it opens, the store here becomes a cache, and there is nothing to remember.
+// The adjudication page. Every question is in the file and nothing is fetched to ask one.
+// Answers are kept in this browser as made, so a closed tab costs nothing. Served by
+// `steamgauge gold --serve`, each answer is also posted and the disk wins: the store here is a cache.
+// Opened from a file, the browser is the only copy until Export.
 (() => {
   const data = JSON.parse(document.querySelector('#data').textContent);
   const questions = data.questions || [];
@@ -19,7 +15,6 @@
   let at = firstUnanswered();
   let notice = '';
   let kept = Served ? 'saved' : '';
-  // When the question now on screen was put there, so an answer can record how long it took.
   let shownAt = Math.floor(Date.now() / 1000);
   let showing = -1;
 
@@ -35,21 +30,16 @@
     try {
       localStorage.setItem(Store, JSON.stringify(answers));
     } catch {
-      /* A full or blocked store is not a reason to stop. The file on disk is the copy. */
+      /* A full or blocked store is not a reason to stop: served, the file on disk is the copy. */
     }
     if (Served) {
       post();
     }
   }
 
-  // Posted whole rather than as a delta. A thousand answers is a few hundred kilobytes to a
-  // process on the same machine, and sending the lot means a dropped request costs nothing: the
-  // next answer carries everything the missed one did.
-  //
-  // One post at a time. A subject and a polarity are two keys and two posts, and two posts in
-  // flight can land in either order, so the older one, with the polarity still missing, can
-  // overwrite the newer on disk. A change made while one is out is sent when it returns, and
-  // because a post carries everything, that one carries every change made meanwhile.
+  // Posted whole, not as a delta, so a dropped request costs nothing. One post at a time: two in
+  // flight can land out of order and the older, polarity still missing, overwrite the newer. A change
+  // made while one is out is sent when it returns.
   let posting = false;
   let changedSince = false;
 
@@ -89,13 +79,9 @@
     }
   }
 
-  // What is on disk wins over what this browser remembers: the file is the one copy that
-  // survives a cleared cache and a second machine, and a browser holding a stale half of the
-  // work must not overwrite it.
   function wantedKind(question) {
-    // A re-judgement asks about a claim that is already answered on disk, and that answer is
-    // the one being questioned: taking it as done would leave nothing to ask. Only an answer
-    // marked as given with the rule in view counts.
+    // A re-judgement asks about a claim already answered on disk, so only an answer marked as given
+    // with the rule in view counts as done.
     // An acceptability question is about one subject, and an answer about another is not its.
     if (question.offered) {
       return `offered:${question.offered}`;
@@ -113,6 +99,9 @@
     return !(kind.indexOf('offered:') === 0 && kind !== `offered:${row.offered}`);
   }
 
+  // What is on disk wins over what this browser remembers: the file is the one copy that
+  // survives a cleared cache and a second machine, and a browser holding a stale half of the
+  // work must not overwrite it.
   function adopt(rows) {
     const wanted = {};
     for (const question of questions) {
@@ -132,11 +121,8 @@
     }
   }
 
-  // What the task is, in the page rather than in somebody's head. Without it the first screen
-  // is a sentence, a review, twenty-six buttons and the word "polarity", and the commonest
-  // thing to conclude from that is that the question is about the review. It is not: a review
-  // is cut into its separate points and each one is its own question, so a review making
-  // thirty-six points is thirty-six answers and not one.
+  // What the task is, in the page. Without it the first screen reads as a question about the
+  // review, but a review is cut into separate points and each one is its own answer.
   function howto() {
     return (
       '<details class="howto"' +
@@ -260,13 +246,8 @@
     return nextUnanswered(0);
   }
 
-  // The next question nobody has answered. The search wraps once, then gives up.
-  //
-  // An answered set is not a prefix. Claims are set aside and asked again when a rule moves
-  // under them, a draw made later holds back what an earlier one asked, and either leaves
-  // holes behind wherever the reader has got to. Stepping one place on from the last answer
-  // walks straight into one of them, and the reader is shown a claim they have already
-  // judged with no way to tell that from a claim they have not.
+  // The next question nobody has answered, wrapping once. Answered claims are not a prefix: moved
+  // rules and later draws leave holes, and stepping on from the last answer shows a claim already judged.
   function nextUnanswered(from) {
     for (let i = from; i < questions.length; i += 1) {
       if (!isAnswered(questions[i])) {
@@ -291,19 +272,13 @@
     return n;
   }
 
-  // Letters rather than numbers: twenty-six categories do not fit on the number row, and a
-  // letter out of the category's own name is the one a reader remembers. Each category takes
-  // the first letter of its name nobody has taken, then the first letter of its label, then
-  // any letter at all, because two categories sharing a key means one of them cannot be
-  // reached from the keyboard and the reader finds that out at claim four hundred.
+  // Letters, not numbers: twenty-six categories do not fit on the number row. Each takes the first
+  // unused letter of its name, then of its label, then any, because a shared key leaves one category
+  // unreachable from the keyboard.
   const Alphabet = 'abcdefghijklmnopqrstuvwxyz';
   const keys = {};
   const spent = {};
 
-  // Whichever category has fewest of its own letters left goes first, rather than whichever
-  // comes first in the taxonomy. Assigning in taxonomy order lets `accessibility` and
-  // `atmosphere` spend the letters `story` and `policy` needed, and those two then take
-  // whatever the alphabet has left, which is nothing anyone remembers.
   const own = (category) => `${category.id} ${category.label || ''}`.toLowerCase();
   const free = (category) => {
     let count = 0;
@@ -318,6 +293,8 @@
     return count;
   };
 
+  // Whichever category has fewest of its own letters left goes first. Taxonomy order lets
+  // `accessibility` and `atmosphere` spend the letters `story` and `policy` needed.
   const waiting = categories.slice();
   while (waiting.length > 0) {
     waiting.sort((a, b) => free(a) - free(b));
@@ -355,11 +332,8 @@
   // The page redraws itself on every answer, so anything the reader opened has to be put back
   // or the sheet slams shut the moment they use it.
   let sheetOpen = false;
-  // Open until it is closed once, and closed thereafter: the explanation is needed on the
-  // first question and in the way on the four hundredth.
-  //
-  // Deliberately not under `STORE`: that key holds the answers and only the answers, which is
-  // an invariant the browser check asserts, and it is per-draw where this preference is not.
+  // Open until closed once, then closed: needed for the first question, in the way by the four hundredth.
+  // Not under `Store`: that holds only answers, which the browser check asserts, and is per-draw.
   const Howto = 'steamgauge-adjudication-howto';
   let howtoOpen = (() => {
     try {
@@ -430,10 +404,9 @@
     html.push('</div>');
   }
 
-  // A re-judgement asks a different question from a cold reading: not what the claim is
-  // about, but whether the person accepts the rule the labellers applied. So the rule is
-  // put in front of them, for every category anybody named, and their own first answer
-  // beside it. The answer they give replaces the first.
+  // A re-judgement asks whether the person accepts the rule the labellers applied, so the rule is
+  // shown for every category anybody named, with their own first answer beside it. The new answer
+  // replaces the first.
   function renderWas(question, html) {
     html.push(
       '<div class="shown"><span class="who">You said:</span>' +
@@ -679,13 +652,9 @@
     mine.answered_at = Math.floor(Date.now() / 1000);
     answers[key] = mine;
     save();
-    // Moving on the moment both halves of an answer exist is what makes fourteen hundred
-    // claims possible: the reader never touches a "next" button.
-    //
-    // What holds the page is a flag pressed last, not a flag existing. Somebody who decides a
-    // claim is contested after answering it would otherwise watch the page leave while they
-    // reached for the key, and those are the claims the whole exercise is for. Flagging first
-    // and then answering is the ordinary way round, and it has no reason to wait.
+    // Moving on once both halves exist is what makes fourteen hundred claims possible. What holds the
+    // page is a flag pressed last: flagging a claim contested after answering it must not make the page
+    // leave. Flagging first and then answering is the ordinary way round.
     const flag = field === 'ambiguous' || field === 'split_wrong' || field === 'unsure';
     if (mine.subject && mine.polarity && !flag) {
       at = nextUnanswered(at + 1);
@@ -731,10 +700,8 @@
         set(question, 'acceptable', button.getAttribute('data-acceptable') === 'true');
       };
     });
-    // A long review opens at its top and the claim can be anywhere in it, so without this the
-    // reader hunts for the highlight before they can start. Centred rather than scrolled just
-    // into view, because a claim resting against the bottom edge of the box is read with no
-    // idea what follows it, and what follows it is half of why the review is here at all.
+    // A long review opens at its top, so centre the claim rather than scroll it just into view: a
+    // claim against the bottom edge is read with no idea what follows.
     const highlight = app.querySelector('.review mark');
     if (highlight) {
       const box = highlight.parentNode;
@@ -790,9 +757,8 @@
     }
   }
 
-  // The browser is the only copy of the work until the file is exported, and a browser loses
-  // its storage for reasons nobody controls: a cleared cache, a private window, another
-  // machine. Reading an exported file back turns the export into a save rather than a delivery.
+  // The browser is the only copy until exported, so reading an exported file back makes the export
+  // a save rather than a delivery.
   function restoreControl() {
     return (
       '<label class="go quiet" for="restore">Load answers</label>' +
@@ -881,10 +847,8 @@
       if (!mine || (!mine.subject && typeof mine.acceptable !== 'boolean')) {
         continue;
       }
-      // Stamped per answer rather than once per file, because an answer outlives the file it
-      // was exported in: these get merged, re-exported and ingested separately. A gold label
-      // whose sheet nobody can name is the one label here that cannot be checked against
-      // anything, and an unnamed one already cost 39 answers.
+      // Stamped per answer, not per file, because answers are merged, re-exported and ingested
+      // separately and a label whose sheet nobody can name cannot be checked.
       mine.sheet = data.taxonomy;
       mine.by = data.for;
       rows.push(mine);
@@ -892,8 +856,7 @@
     return rows;
   }
 
-  // The export is otherwise unreachable from outside, and a stamp nothing can inspect is a
-  // stamp nobody will notice the absence of.
+  // Exposed so the browser check can inspect the export, including the stamp.
   globalThis.__exportForCheck = exportable;
 
   function exportAnswers() {

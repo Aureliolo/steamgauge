@@ -1,15 +1,11 @@
 //! Models small enough to write out in a test: an ONNX graph of a few tables and a tokenizer of a
 //! few words.
 //!
-//! The code that loads and runs a model is tested on CPU with no model downloaded.
-//!
-//! The graph is written as the protobuf ONNX defines, field by field, which needs nothing beyond
-//! the standard library. Each output is a table looked up by token id and, where asked, summed
-//! over the tokens: what a test then asserts follows from the tables by arithmetic.
+//! The graph is written as protobuf field by field, needing only std. Each output is a table looked
+//! up by token id and optionally summed, so a test's assertions follow by arithmetic.
 
 use std::path::Path;
 
-/// `ONNX`'s numbers for the element types a graph here uses.
 const FLOAT: i64 = 1;
 const INT64: i64 = 7;
 
@@ -32,7 +28,6 @@ fn bytes(out: &mut Vec<u8>, field: u64, value: &[u8]) {
     out.extend_from_slice(value);
 }
 
-/// A tensor's type: its elements, and each dimension named where it varies or sized where not.
 fn value_info(name: &str, element: i64, dims: &[Dim]) -> Vec<u8> {
     let mut shape = Vec::new();
     for dim in dims {
@@ -58,16 +53,12 @@ fn width_of(table: &[Vec<f32>]) -> i64 {
     i64::try_from(table.first().map_or(0, Vec::len)).unwrap()
 }
 
-/// One dimension of an input or an output.
 #[derive(Debug, Clone, Copy)]
 pub enum Dim {
-    /// A dimension that varies, under this name.
     Named(&'static str),
-    /// A dimension of this size.
     Sized(i64),
 }
 
-/// A graph taking `input_ids` and `attention_mask`, as every model the core runs does.
 #[derive(Debug, Default)]
 pub struct Graph {
     body: Vec<u8>,
@@ -75,7 +66,6 @@ pub struct Graph {
 }
 
 impl Graph {
-    /// A graph with its two inputs and nothing else.
     #[must_use]
     pub fn new() -> Self {
         let mut graph = Self::default();
@@ -85,14 +75,13 @@ impl Graph {
         graph
     }
 
-    /// Another input of token-shaped integers, taken and never read.
+    /// Taken and never read.
     pub fn input(&mut self, name: &str, dims: &[Dim]) -> &mut Self {
         bytes(&mut self.body, 11, &value_info(name, INT64, dims));
         self
     }
 
-    /// A float input `past`, given back unchanged as `present`, as a decoder's cache of keys and
-    /// values is handed from one step to the next.
+    /// Given back unchanged as `present`, as a decoder's key-value cache is.
     pub fn passed(&mut self, past: &str, present: &str, dims: &[Dim]) -> &mut Self {
         bytes(&mut self.body, 11, &value_info(past, FLOAT, dims));
         self.node("Identity", &[past], present, &[]);
@@ -154,7 +143,6 @@ impl Graph {
         bytes(&mut self.body, 5, &tensor);
     }
 
-    /// Writes `table` as a float initializer named `name`, a row to each token id.
     fn table(&mut self, name: &str, table: &[Vec<f32>]) {
         let raw: Vec<u8> = table
             .iter()
@@ -301,8 +289,6 @@ pub fn letter_tokenizer(letters: &str) -> serde_json::Value {
     })
 }
 
-/// Writes `value` as JSON at `path`, making the folder first.
-///
 /// # Panics
 ///
 /// Panics when the file cannot be written.
@@ -313,7 +299,6 @@ pub fn write_json(path: &Path, value: &serde_json::Value) {
     std::fs::write(path, serde_json::to_vec(value).unwrap()).unwrap();
 }
 
-/// The words the tiny reader knows, after `[PAD]` and `[UNK]`.
 pub const READER_WORDS: [&str; 7] = ["query", ":", "passage", "crashes", "pretty", "love", "hate"];
 
 /// A reader's record as the export writes it, every field present, with `given` laid over
@@ -337,8 +322,6 @@ pub fn reader_record(given: &serde_json::Value) -> serde_json::Value {
     record
 }
 
-/// A tiny reader in `dir`, trained, as far as `reader.json` says, on `subjects` in the order given.
-///
 /// "crashes" argues for bugs and "pretty" for graphics, five each a time it appears, "love" for
 /// praise and "hate" for complaint. `settings` is laid over its record.
 ///

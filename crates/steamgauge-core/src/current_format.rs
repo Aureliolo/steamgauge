@@ -1,15 +1,8 @@
-//! Bringing a library written by an earlier release to the format this build reads.
+//! Rewrites a library written by an earlier release into the format this build reads.
 //!
-//! Every pass that reads a library reads the current format and nothing else, so what an
-//! earlier release wrote differently is rewritten here, once, before anything reads it. Each
-//! step recognises its file by its shape, not by a version stamp, and leaves a file already in
-//! the current format as it is, so bringing a library twice changes nothing the second time.
-//! A file a step rewrites keeps the time it was written, since a game's vectors
-//! and its themes and its themes are recorded by that time.
-//!
-//! What an earlier release wrote that the current format cannot express is removed rather than
-//! guessed at: a game whose reading goes is a game downloaded and not yet read, which the
-//! window already offers to read.
+//! Each step recognises its file by shape, not by version stamp, so a second pass changes nothing.
+//! A rewritten file keeps its write time, which vectors and themes are recorded by. What the
+//! current format cannot express is removed, which leaves its game downloaded and unread.
 
 use std::path::{Path, PathBuf};
 
@@ -17,48 +10,34 @@ use serde_json::Value;
 
 use crate::{Error, Result};
 
-/// What bringing a library changed.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Brought {
-    /// Readings given the fingerprint of the text each answer was read from.
     pub keyed: Vec<PathBuf>,
-    /// Readings given the day their game was read, which earlier releases told by the time of
-    /// the file.
+    /// Earlier releases told this by the time of the file.
     pub dated: Vec<PathBuf>,
-    /// Readings whose held-out figure was under the name releases before 0.2.0 gave it.
     pub renamed: Vec<PathBuf>,
-    /// Readings removed, each with why. Their game is left to be read again.
+    /// Each with why. Their game is left to be read again.
     pub removed: Vec<(PathBuf, String)>,
-    /// Snapshots where a reading or a record could not be read or written, each with the error,
-    /// left as it was. A pass that reads a reading says it was written by another build.
+    /// Each with the error, left as it was.
     pub failed: Vec<(PathBuf, String)>,
-    /// Snapshots whose vectors, themes or paragraph named their model by less than its files.
     pub named: Vec<PathBuf>,
 }
 
-/// What earlier releases recorded a game's vectors and themes by, and the one encoder published
-/// under it. Literals, since the pins of the current encoder move with its next release.
+/// Literals, since the pins of the current encoder move with its next release.
 const ENCODER_BY_NAME: (&str, &str) = (
     "search-encoder",
     "c87c38db060bafb0122019c0c749ec1eb1ae510dae43c93f0042ec51099942e8+f69a8a7017cfc32ae862bed62b8858a540d627ce691047f610a13821285aa859",
 );
 
-/// What those releases recorded a paragraph by, the graph alone, and the one writer published
-/// with it.
 const WRITER_BY_GRAPH: (&str, &str) = (
     "04ca14036926efcb3f97a6f9fdd981000e87a556f8d7a902b305c907cbd27080",
     "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506+04ca14036926efcb3f97a6f9fdd981000e87a556f8d7a902b305c907cbd27080+c39f184b43404066dde244d07360908b2dbb1f5a061dda43e9bf100f09d67a4f",
 );
 
-/// Brings every reading in the library at `library`, and the records of what was prepared from
-/// it, to the current format.
-///
 /// # Errors
 ///
 /// Fails if the library cannot be listed. A reading that cannot be brought does not stop the
-/// rest: one the current format cannot express is removed and listed in [`Brought::removed`],
-/// and one that cannot be read or written is listed in [`Brought::failed`], as is a game whose
-/// files are being removed.
+/// rest. It is listed in [`Brought::removed`] or [`Brought::failed`].
 pub fn bring_library(library: &Path) -> Result<Brought> {
     let mut brought = Brought::default();
     let Ok(games) = std::fs::read_dir(library) else {
@@ -73,7 +52,7 @@ pub fn bring_library(library: &Path) -> Result<Brought> {
         {
             continue;
         }
-        // Held until the game is brought, so a removal waits for the whole of it.
+        // Held until the game is brought, so a removal is refused until the whole of it is done.
         let _writing = match crate::lock_file::writing_in(&game) {
             Ok(held) => held,
             Err(refused) => {
@@ -99,9 +78,8 @@ pub fn bring_library(library: &Path) -> Result<Brought> {
     Ok(brought)
 }
 
-/// Names the records beside one snapshot by their model's files, where an earlier release named
-/// them by less. A record that is absent, cannot be read or is no JSON object is left, since no
-/// release wrote one.
+/// A record that is absent, cannot be read or is no JSON object is left, since no release wrote
+/// one.
 ///
 /// # Errors
 ///
@@ -141,7 +119,6 @@ fn name_files(snapshot: &Path) -> Result<bool> {
     Ok(changed)
 }
 
-/// Brings the reading beside one snapshot.
 fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
     let path = snapshot.join("reading.json");
     let mut reading: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
@@ -149,8 +126,8 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
         remove_reading(snapshot, "it is not a reading", brought)?;
         return Ok(());
     };
-    // Releases before 0.1.6 counted no kind of reviewer apart, and counting them takes the
-    // reader that answered, which no release carries any more.
+    // Releases before 0.1.6 counted no kind of reviewer apart, and no release carries the reader
+    // that counting needs.
     if !fields.contains_key("who") {
         remove_reading(
             snapshot,
@@ -159,8 +136,7 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
         )?;
         return Ok(());
     }
-    // Earlier releases told the day a game was read by when this file was written, which a
-    // recount moved.
+    // A recount moves the file time, which earlier releases told the day by.
     let dated = if fields.contains_key("read_unix") {
         false
     } else {
@@ -203,16 +179,15 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
     Ok(())
 }
 
-/// Puts `partial` in place of `file` with the time `file` was written, which what was made from
-/// the file is recorded by. Where it cannot, `partial` is removed and `file` is left as it was.
+/// The time of `file` goes on `partial` because what was made from `file` is recorded by it.
+/// On failure `partial` is removed and `file` is left as it was.
 ///
 /// # Errors
 ///
 /// Fails if the time of `file` cannot be read, the time cannot be set on `partial`, or the
 /// rename fails.
 pub(crate) fn replace_keeping_time(partial: &Path, file: &Path) -> std::io::Result<()> {
-    // The time goes on before the rename, so a stop between the two leaves the old file whole
-    // and never a new one that carries the time of the bring.
+    // The time goes on before the rename, so a stop between leaves the old file whole.
     let put = || -> std::io::Result<()> {
         let written = std::fs::metadata(file)?.modified()?;
         std::fs::File::options()
@@ -229,8 +204,8 @@ pub(crate) fn replace_keeping_time(partial: &Path, file: &Path) -> std::io::Resu
 }
 
 fn remove_reading(snapshot: &Path, why: &str, brought: &mut Brought) -> Result<()> {
-    // The readings first: the reading is what makes a game read, so a failure part way
-    // leaves it whole rather than a game counted as unread beside answers nobody can open.
+    // The readings file first: if it cannot be removed, `reading.json` stays and the reading is
+    // left whole.
     for file in ["readings.parquet", "reading.json"] {
         match std::fs::remove_file(snapshot.join(file)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -386,8 +361,8 @@ mod tests {
         edit_reading(&snapshot, |fields| {
             fields.remove("who");
         });
-        // A folder where the readings file is: removing it as a file fails, and not because
-        // it is missing.
+        // A folder in place of the file: removing it as a file fails for a reason other than
+        // missing.
         std::fs::remove_file(snapshot.join("readings.parquet")).unwrap();
         std::fs::create_dir(snapshot.join("readings.parquet")).unwrap();
 
@@ -709,8 +684,6 @@ mod tests {
         );
     }
 
-    /// The snapshot's vectors as releases before the encoder was recorded by its files left them,
-    /// and how many claims were embedded.
     fn by_name(snapshot: &Path) -> u64 {
         let embedded = prepared(snapshot);
         name_meaning(snapshot);
@@ -833,20 +806,20 @@ mod tests {
         let figure = serde_json::json!(
             {"games": 10, "claims": 7, "coverage": 0.9, "accuracy": 0.8, "macro_f1": 0.7}
         );
-        // As releases 0.1.0 to 0.1.5 wrote it.
+        // Written by 0.1.0 to 0.1.5.
         edit_reading(&snapshot(0), |fields| {
             fields.remove("who");
         });
         // As 0.4.0 left that one.
         std::fs::remove_file(snapshot(1).join("reading.json")).unwrap();
         std::fs::remove_file(snapshot(1).join("readings.parquet")).unwrap();
-        // As releases 0.1.6 to 0.1.10 wrote it.
+        // Written by 0.1.6 to 0.1.10.
         unkey_readings(&snapshot(2));
         edit_reading(&snapshot(2), |fields| {
             fields.remove("held_out");
             fields.insert("frozen".to_owned(), figure.clone());
         });
-        // As releases 0.2.0 to 0.2.17 wrote it.
+        // Written by 0.2.0 to 0.2.17.
         unkey_readings(&snapshot(3));
         // A reading that cannot be removed.
         edit_reading(&snapshot(4), |fields| {
@@ -908,7 +881,6 @@ mod tests {
         assert_eq!(std::fs::read(&game).unwrap(), b"{}");
     }
 
-    /// A record of this kind holding `content` is left as it is and nothing is said of it.
     fn record_is_left(file: &str, content: Option<&str>) {
         let out = crate::tempdir::Dir::new();
         let snapshot = read_these(out.path(), 1, &[review("1", "Bugs everywhere.")]);
@@ -925,7 +897,6 @@ mod tests {
         }
     }
 
-    /// A record by name that cannot be written is said to have failed and left whole.
     fn record_cannot_be_written(file: &str, field: &str, by: &str) {
         let out = crate::tempdir::Dir::new();
         let snapshot = read_these(out.path(), 1, &[review("1", "Bugs everywhere.")]);

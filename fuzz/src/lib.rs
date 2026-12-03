@@ -1,18 +1,11 @@
-//! What the code that reads a stranger's text promises, asked of whatever the fuzzer writes.
-//!
-//! Each function takes one input and panics where a promise is broken, which libFuzzer reports
-//! as a crash together with the input that broke it. A panic in any of this code in the product
-//! stops the reading of a whole library, so not panicking is the first promise, and the rest
-//! are the ones the code downstream relies on: a claim is named by its span and nothing else,
-//! so a span that moves when it is brought to its words again, or two claims that share one,
-//! lose a label as surely as a crash loses a reading.
+//! What the code that reads a stranger's text promises, asked of whatever the fuzzer writes. A
+//! panic breaks a promise. A claim is named by its span alone, so a span that moves when
+//! re-resolved, or two claims sharing one, lose a label as surely as a crash loses a reading.
 
 use std::{borrow::Cow, ops::Range};
 
 use steamgauge_core::{claims, reader, said};
 
-/// The splitter over a whole review.
-///
 /// # Panics
 ///
 /// Wherever a claim it cuts breaks a promise the rest of the tool relies on.
@@ -76,16 +69,13 @@ pub fn splitter(text: &str) {
     let _ = claims::is_not_a_claim(text);
 }
 
-/// A stored span brought to its words, whatever it points at.
-///
-/// Labels and readings carry spans cut by earlier rules and against captures that may since
-/// have changed, so the spans asked about here are the review's own claims nudged a byte or
-/// two either way, positions drawn from the text, and numbers past its end.
+/// Spans come from earlier rules and captures that may have changed, so the spans asked about are
+/// claims nudged a byte or two, positions drawn from the text, and numbers past its end.
 ///
 /// # Panics
 ///
-/// Wherever the span it answers with is not inside the one it was asked about, is not words,
-/// or moves when asked about again.
+/// Wherever the span it answers with is not inside the one it was asked about, is not words, or
+/// moves when asked about again.
 pub fn stored_span(text: &str) {
     let length = text.len();
     let mut draw = Draw::of(text);
@@ -134,22 +124,19 @@ fn brought_to_its_words(text: &str, from: u32, to: u32) {
     );
 }
 
-/// Budgets from none to more than any review holds: a reader is exported with its own.
+/// Token budgets a reader may be exported with, from none to unbounded.
 const BUDGETS: [usize; 9] = [0, 1, 4, 6, 12, 32, 128, 512, usize::MAX];
 
-/// The window the reader reads each claim in, as the reading pass builds it: the claims of
-/// the review rejoined, and each claim's place in them.
+/// Windows a reader cuts around each claim of `text`, at every token budget.
 ///
-/// The offsets are what a tokenizer would hand back for the rejoined review, drawn from the
-/// text: a word cut into pieces of one to four characters, sometimes with the space before it,
-/// sometimes with a multi-byte character spelt out as a token per byte, all of which the
-/// tokenizers the readers ship with do. Then again through offsets that describe nothing, which
-/// is what a tokenizer saved with padding or truncation hands back.
+/// The offsets are what a tokenizer would hand back for the rejoined review: words cut into pieces,
+/// with or without the space before, multi-byte characters spelt out byte by byte. Then offsets
+/// that describe nothing, as a tokenizer saved with padding or truncation hands back.
 ///
 /// # Panics
 ///
-/// Wherever a claim is not inside its own window, the window is not the piece of the review
-/// the budget buys, or offsets of any shape make it index out of bounds.
+/// Wherever a claim is not inside its own window, the window is not the piece of the review the
+/// budget buys, or offsets of any shape make it index out of bounds.
 pub fn reader_window(text: &str) {
     let claims = claims::split(text);
     let review = claims.join(" ");
@@ -260,8 +247,8 @@ fn window(asked: &reader::Asked<'_>, offsets: &[(usize, usize)], budget: usize, 
     }
 }
 
-/// Offsets as a tokenizer with no padding and no truncation reports them: in order, none
-/// across whitespace, and none over whitespace alone.
+/// Offsets as a tokenizer with no padding and no truncation reports them: in order, none across
+/// two words, and none over whitespace alone. A piece may take the space before it.
 fn tokenised(review: &str, draw: &mut Draw, spelt_out: bool) -> Vec<(usize, usize)> {
     let mut offsets = Vec::new();
     let mut chars = review.char_indices().peekable();
@@ -305,8 +292,6 @@ fn tokenised(review: &str, draw: &mut Draw, spelt_out: bool) -> Vec<(usize, usiz
     offsets
 }
 
-/// The terms a claim is counted under.
-///
 /// # Panics
 ///
 /// Wherever a term is not the shape every term is, or the cut that counts a term and the one
@@ -385,7 +370,6 @@ impl Draw {
         }))
     }
 
-    /// A number below `bound`, which must not be zero.
     fn below(&mut self, bound: usize) -> usize {
         // splitmix64.
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);

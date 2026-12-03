@@ -1,17 +1,8 @@
 //! What moved in a game since a person last looked at it.
 //!
-//! When a person looks at a game, what the library held of it and what its reading counted are
-//! kept. On a later look, the reviews read in between are the difference between the reading then
-//! and the reading now. That holds where both were made by the same reader under the same lines,
-//! in the same language and at the same depth, because the reviews they share are answered alike
-//! again. The share of those new reviews recommending the game, praising each subject and
-//! complaining about it is held against the twelve months of reviews before the capture that was
-//! seen, with what moved's floors and two-proportion test.
-//!
-//! The new reviews are a later kind of reviewer, and they are held to who wrote it's bar rather
-//! than what moved's: a person looks again and again, and every look at every game tests some fifty
-//! shares. At three standard errors a library of ten games each gathering a few hundred reviews
-//! would show about one change chance made on every look. At four, about one look in thirty.
+//! The reviews read in between are held against the twelve months before the capture that was
+//! seen, only where both readings share reader, lines, language and depth. The bar is four standard
+//! errors, since every look at every game tests about fifty shares.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -27,20 +18,17 @@ use crate::{
 /// Standard errors a change in the new reviews has to span.
 pub const CLEAR: f64 = 4.0;
 
-/// The file in the library the looks are kept in.
 pub const FILE: &str = "last-seen.json";
 
-/// The subject that says nothing about the game, which nobody acts on a change in.
+/// Nobody acts on a change in this subject.
 const SAYS_NOTHING: &str = "offtopic";
 
-/// What a reading counted, kept as a person saw it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Counted {
     pub read_with: String,
     pub read_by_rule: String,
     pub language: Option<String>,
     pub depth: Depth,
-    /// When the capture the reading counted was last changed.
     pub captured: i64,
     pub reviews: u64,
     pub positive: u64,
@@ -74,8 +62,8 @@ impl Counted {
         }
     }
 
-    /// Whether `other` asked the reviews the same question, so the ones both counted were
-    /// answered alike and one count can be taken from the other.
+    /// Whether the reviews both counted were answered alike, so one count can be taken from the
+    /// other.
     fn alike(&self, other: &Self) -> bool {
         self.read_with == other.read_with
             && self.read_by_rule == other.read_by_rule
@@ -84,7 +72,6 @@ impl Counted {
     }
 }
 
-/// A game as a person last saw it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seen {
     pub at: i64,
@@ -104,18 +91,14 @@ impl Seen {
     }
 }
 
-/// How far what changed since a look could be compared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
-    /// Nothing was added or read since.
     Nothing,
-    /// Reviews were added and are not read yet.
     Unread,
-    /// Read for the first time since, so nothing earlier stands beside it.
     FirstRead,
-    /// Read again by another reader, under other lines, in another language or at another depth,
-    /// so the earlier count cannot be taken from the new one.
+    /// Read again with another reader, lines, language or depth, so the earlier count cannot be
+    /// used.
     Reread,
     /// Fewer new reviews were read than a share of them needs.
     Few,
@@ -124,7 +107,6 @@ pub enum Standing {
     Compared,
 }
 
-/// What moved in one game since a look.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Since {
     pub looked: i64,
@@ -144,7 +126,6 @@ pub struct Since {
 }
 
 impl Since {
-    /// Whether anything moved by more than chance.
     #[must_use]
     pub const fn moved(&self) -> bool {
         self.recommended.is_some() || !self.moves.is_empty()
@@ -157,7 +138,6 @@ pub fn clear(shift: &Shift) -> bool {
     shift.z.abs() >= CLEAR && (shift.recent - shift.before).abs() >= moves::WORTH_SAYING
 }
 
-/// What moved in a game since `seen`, given what the library holds of it now and its reading.
 #[must_use]
 pub fn since(seen: &Seen, held: u64, now: Option<&ReadReport>) -> Since {
     let mut found = Since {
@@ -201,8 +181,7 @@ fn ratio(part: u64, whole: u64) -> f64 {
     part as f64 / whole as f64
 }
 
-/// How many more reviews `now` counts under a subject than `then` did. An edited review can take
-/// one away, and a count that fell has gained nothing.
+/// An edited review can take one away, and a count that fell has gained nothing.
 fn gained(now: &BTreeMap<String, u64>, then: &BTreeMap<String, u64>, id: &str) -> u64 {
     now.get(id)
         .copied()
@@ -210,7 +189,6 @@ fn gained(now: &BTreeMap<String, u64>, then: &BTreeMap<String, u64>, id: &str) -
         .saturating_sub(then.get(id).copied().unwrap_or(0))
 }
 
-/// The new reviews against the twelve months before the capture that was seen.
 fn compare(found: &mut Since, then: &Counted, now: &Counted, report: &ReadReport) -> Standing {
     let new = found.read_new;
     if new < moves::ENOUGH_RECENT {
@@ -296,14 +274,12 @@ fn compare(found: &mut Since, then: &Counted, now: &Counted, report: &ReadReport
     Standing::Compared
 }
 
-/// The library looked at as a whole, and every game as it stood then.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub at: i64,
     pub games: BTreeMap<u32, Seen>,
 }
 
-/// When a person last looked at the cockpit and at each game's page, and what they saw.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LastSeen {
@@ -324,8 +300,8 @@ impl LastSeen {
             .unwrap_or_default()
     }
 
-    /// Written whole beside its place, flushed to the disk, and moved over it, so a crash at any
-    /// point leaves either the record before or the record after.
+    /// Written whole beside its place, flushed, and moved over it, so a crash leaves either the
+    /// record before or after.
     ///
     /// # Errors
     ///
@@ -342,7 +318,6 @@ impl LastSeen {
         self.told.clear();
     }
 
-    /// One game's page seen.
     pub fn page_seen(&mut self, app_id: u32, seen: Seen) {
         self.pages.insert(app_id, seen);
         self.told.remove(&app_id);
@@ -357,7 +332,6 @@ impl LastSeen {
             .or_else(|| self.cockpit.as_ref()?.games.get(&app_id))
     }
 
-    /// The most recent look at a game, on its page or on the cockpit.
     #[must_use]
     pub fn latest(&self, app_id: u32) -> Option<&Seen> {
         let page = self.pages.get(&app_id);
@@ -372,7 +346,7 @@ impl LastSeen {
         }
     }
 
-    /// Notes that a notification named `about` for a game, and whether it had not already.
+    /// Returns whether it had not already.
     pub fn tell(&mut self, app_id: u32, about: &str) -> bool {
         let told = self.told.entry(app_id).or_default();
         if told.iter().any(|said| said == about) {
@@ -382,7 +356,6 @@ impl LastSeen {
         true
     }
 
-    /// A game removed from the library leaves no look behind.
     pub fn forget(&mut self, app_id: u32) {
         self.pages.remove(&app_id);
         self.told.remove(&app_id);
@@ -397,9 +370,7 @@ mod tests {
     use super::*;
     use crate::read::Month;
 
-    /// 15 March 2024, midday UTC.
     const MID_MARCH_2024: i64 = 1_710_504_000;
-    /// 15 May 2024, midday UTC.
     const MID_MAY_2024: i64 = 1_715_774_400;
 
     fn slot(id: &str) -> usize {
@@ -427,8 +398,6 @@ mod tests {
         })
     }
 
-    /// A reading of `reviews` reviews, `positive` recommending, with bugs complained about in
-    /// `bugs` of them, captured at `captured`, over a year of 1,200 reviews before March 2024.
     fn reading(captured: i64, reviews: u64, positive: u64, bugs: u64) -> ReadReport {
         let mut report = crate::read::tests::reading_with(&serde_json::json!({
             "reviews": reviews, "corpus_reviews": reviews, "language": "english",
@@ -579,7 +548,6 @@ mod tests {
 
     #[test]
     fn a_share_recommending_that_fell_in_the_new_reviews_moved() {
-        // 200 of 400 new reviews recommend the game, against 960 of 1,200 before.
         let found = since(
             &seen_at_march(),
             1_900,
@@ -656,8 +624,6 @@ mod tests {
     #[test]
     fn praise_is_compared_as_well_as_complaint_and_clearest_comes_first() {
         let mut now = reading(MID_MAY_2024, 1_650, 1_300, 120);
-        // Story praised by 200 of the 400 new reviews, against 10% of the year before. Bugs
-        // complained about by 60 of them, against 5%.
         now.subjects = serde_json::from_value(serde_json::json!([
             subject("bugs", 0, 120, 0),
             subject("story", 250, 0, 0)

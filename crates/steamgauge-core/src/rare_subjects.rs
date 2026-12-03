@@ -1,46 +1,17 @@
-//! Finding claims about the subjects the labelled set has fewest labels for.
+//! Finding claims about the subjects the labelled set has fewest labels for, by keyword or by
+//! neighbours.
 //!
-//! A random draw lands on the distribution the corpus already has, so a subject with a few dozen
-//! labels gains a handful from another thousand random claims. Reweighting the loss does not
-//! help either, because it redistributes a gradient those few claims do not contain. What helps
-//! is finding them: the unlabelled claims hold the rare subjects at their natural rate, which is
-//! small but not zero.
-//!
-//! Two ways of finding them live here. [`KEYWORDS`] lists words each rare subject tends to be
-//! written with; [`Neighbours`] embeds every labelled claim and takes the unlabelled claims that
-//! sit nearer a rare subject's labelled claims than any common subject's. Either one only puts a
-//! claim in front of a labeller, who decides what it is about.
-//!
-//! **A keyword list is not a definition.** It says where claims about a subject tend to be
-//! found, which is a different thing from what the subject means: the taxonomy says what `vr`
-//! is and a labeller decides whether a claim is one. So a list may be loose, and several here
-//! are: a false match costs one labelled claim that turns out to be `gameplay`, which is still a
-//! labelled claim.
-//!
-//! **Keywords are the weaker way.** Neighbours find the paraphrases no list has and cross
-//! languages, where the keywords lean on borrowed tokens that survive translation ("VR",
-//! "Denuvo", "Proton", "mod") and on the scripts where a term is written the same way
-//! everywhere. A Russian review complaining about subtitles is not matched here. Keywords cost a
-//! scan rather than a GPU, and the borrowed tokens alone find `vr` and `policy` claims at more
-//! than ten times a random draw's rate.
-//!
-//! **Point the draw at games that could plausibly hold the subject.** Two of these lists are
-//! about a property of the game rather than a thing reviewers say: `licensing` matches
-//! adaptation vocabulary, and in a game that adapts nothing it finds film comparisons, which are
-//! `genre`; `vr` matches headset vocabulary, and a flat game's reviews mention headsets only to
-//! say it has none.
+//! A loose keyword list costs only a labelled claim. Aim a draw at games that could hold the
+//! subject: `licensing` and `vr` otherwise find film comparisons and "has no VR".
 
 use std::path::Path;
 
 use crate::{Error, Result};
 
-/// A claim a neighbour search kept: where it is, and its margin over the nearest common subject.
 type Near = (String, crate::claims::Span, f32);
 
-/// The words claims about one rare subject tend to be written with.
 #[derive(Debug)]
 pub struct Keywords {
-    /// Subject id in [`crate::taxonomy::SHEET`].
     pub subject: &'static str,
     /// Matched case-insensitively against the claim. An ASCII term must fall on a word
     /// boundary, so "mod" does not match "modern"; a term with non-ASCII characters matches
@@ -51,12 +22,8 @@ pub struct Keywords {
     pub unless: &'static [&'static str],
 }
 
-/// The rare subjects a keyword can find, and the words to look for.
-///
 /// The draw fills its quotas in this order and a claim that matches two subjects is counted once,
-/// for the first of them, so the rarer subject comes first. Which subjects are worth a draw is a
-/// measurement that moves, and `--only` is where it goes. The lists themselves are vocabulary and
-/// stay whether or not a subject needs them for a given draw.
+/// for the first of them, so the rarer subject comes first.
 pub const KEYWORDS: &[Keywords] = &[
     Keywords {
         // Real names, not licence agreements: a protest about an EULA is `policy`, and this
@@ -78,7 +45,7 @@ pub const KEYWORDS: &[Keywords] = &[
             "real teams",
             "real cars",
             // Not "real players": it means human opponents rather than bots, which is
-            // `multiplayer`, and it did so in all 21 claims it caught, the football game's too.
+            // `multiplayer`.
             "fake names",
             "official teams",
             "fictional",
@@ -125,16 +92,16 @@ pub const KEYWORDS: &[Keywords] = &[
             "6dof",
             "vr头显",
             "头显",
-            // Not "motion sickness": a flat game induces it through camera shake and field of
-            // view, which is `graphics` or `accessibility`, and DRG alone offered dozens.
+            // Not "motion sickness": a flat game induces it through camera shake and field of view,
+            // which is `graphics` or `accessibility`.
         ],
         unless: &[],
     },
     Keywords {
         subject: "accessibility",
         terms: &[
-            // Not bare "accessible": in a review it nearly always means easy to get into,
-            // which is `difficulty` or `verdict`, and it drowned this line when it was here.
+            // Not bare "accessible": in a review it nearly always means easy to get into, which is
+            // `difficulty` or `verdict`.
             "accessibility option",
             "accessibility setting",
             "accessibility feature",
@@ -221,10 +188,9 @@ pub const KEYWORDS: &[Keywords] = &[
             "steam forums",
             "subreddit",
         ],
-        // "The community" is most often the modding one or the one the developers listen to,
-        // and a labeller files those under `mods` and `updates`: on the first draw aimed at
-        // this row, 16% of what this line caught was `community`. Over its four games these
-        // terms turn away 84 claims, 70 of them `mods` or `updates`, and not one `community`.
+        // "The community" is most often the modding one or the one the developers listen to, which
+        // a labeller files under `mods` and `updates`. These terms turn away claims that are not
+        // `community`.
         unless: &[
             "mods",
             "modded",
@@ -249,9 +215,8 @@ pub const KEYWORDS: &[Keywords] = &[
     Keywords {
         subject: "mods",
         terms: &[
-            // Not bare "mod", "модов" or "模组": a great many games call their own weapon
-            // upgrades mods, and in Deep Rock Galactic that sense was most of what this line
-            // caught. The forms below only name the user-made kind.
+            // Not bare "mod", "модов" or "模组": a great many games call their own weapon upgrades
+            // mods. The forms below only name the user-made kind.
             "modded",
             "modding",
             "modder",
@@ -355,8 +320,8 @@ pub const KEYWORDS: &[Keywords] = &[
             "soundtracks",
             "ost",
             "bgm",
-            // Not "score": in a games corpus it is the review score four times in six, and
-            // the two that mean the music are already caught by "soundtrack".
+            // Not "score": in a games corpus it is usually the review score, and the music sense is
+            // already caught by "soundtrack".
             "sound design",
             "sound effects",
             "sound effect",
@@ -385,9 +350,8 @@ pub const KEYWORDS: &[Keywords] = &[
         unless: &[],
     },
     Keywords {
-        // The row is about being taught the game, so the line is the teaching and its absence.
-        // Not "learning curve": how hard a game is to learn is difficulty by the sheet's rule,
-        // and the curve is the commonest way to say it.
+        // The row is about being taught the game. Not "learning curve": how hard a game is to learn
+        // is difficulty by the sheet's rule.
         subject: "tutorial",
         terms: &[
             "tutorial",
@@ -418,20 +382,14 @@ pub const KEYWORDS: &[Keywords] = &[
     },
 ];
 
-/// The rare subject whose keywords a claim matches, if any.
-///
 /// First match wins, in [`KEYWORDS`] order, so the rarer subject gets a claim that matches two.
-/// A claim saying "the VR mod" is offered as `vr` and not as `mods`.
 #[must_use]
 pub fn keyword_subject(claim: &str) -> Option<&'static str> {
     keyword_subject_among(claim, &[])
 }
 
-/// The same, restricted to the subjects named, or every subject in [`KEYWORDS`] when none are.
-///
-/// Which subjects are worth a draw is a measurement and it moves. Deleting a list once its
-/// subject has enough labels would throw away the vocabulary. Naming the subjects per draw keeps
-/// it and aims the draw where the evidence is.
+/// Only the subjects in `only` are tried, or all where it is empty, so a draw for one subject is
+/// not taken by the vocabulary of another.
 #[must_use]
 pub fn keyword_subject_among(claim: &str, only: &[String]) -> Option<&'static str> {
     let haystack = claim.to_lowercase();
@@ -451,10 +409,6 @@ pub fn keyword_subject_among(claim: &str, only: &[String]) -> Option<&'static st
         .map(|keywords| keywords.subject)
 }
 
-/// Whether a lowercased claim holds this term, on a word boundary when the term is ASCII.
-///
-/// Without the boundary "mod" matches "modern" and "model", and "vr" matches nothing useful at
-/// all in a language that happens to spell a common word with those two letters together.
 pub(crate) fn contains_term(haystack: &str, term: &str) -> bool {
     if !term.is_ascii() {
         return haystack.contains(term);
@@ -469,10 +423,9 @@ pub(crate) fn contains_term(haystack: &str, term: &str) -> bool {
         if !before_is_word && !after_is_word {
             return true;
         }
-        // Advance by one byte rather than by the term, so overlapping positions are seen. The
-        // haystack is lowercase ASCII-searchable but may hold multi-byte characters, and
-        // `find` returns a char boundary, so stepping one byte and letting `find` resynchronise
-        // is safe.
+        // Advance by one byte, not by the term, so overlapping positions are seen. `find` returns a
+        // char boundary, so stepping one byte and letting it resynchronise is safe on multi-byte
+        // text.
         from = start + 1;
         if from >= haystack.len() {
             break;
@@ -485,47 +438,26 @@ const fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-/// Every labelled claim, embedded, to search the unlabelled ones with.
+/// Every labelled claim that is not contested is a query, not a centroid:
 ///
-/// The stronger of the two ways. A keyword list names words. A labelled `policy` claim about
-/// Denuvo sits near every other complaint about copy protection whatever words it uses and
-/// whatever language it is in, and a Russian review complaining about subtitles is near an
-/// English one. Selecting by retrieval is the published method for exactly that reason
-/// ([arXiv:2307.14899](https://arxiv.org/pdf/2307.14899)).
-///
-/// Every labelled claim is a query, not a centroid of them. `policy` spans DRM, region locks,
-/// account requirements and delistings, and the mean of those points is near none of them.
-///
-/// **The common subjects' claims are queries too, and they are what makes this work.** A short
-/// generic claim such as "great game" sits near every short claim, so with the rare subjects'
-/// queries alone one short query pulls in every short claim in the corpus. What a claim is
-/// nearest to among the rare subjects is not the question. The question is whether it is nearer
-/// a rare subject than it is to `verdict` or `gameplay`, and answering that needs `verdict` and
-/// `gameplay` among the queries as well. That is a nearest-neighbour vote, with every labelled
-/// claim voting.
+/// `policy` spans DRM, region locks and delistings, and their mean is near none of them. The common
+/// subjects' claims are queries too, or one short query pulls in every short claim.
 #[derive(Debug)]
 pub struct Neighbours {
-    /// The rare subjects searched for, in [`KEYWORDS`] order.
+    /// In [`KEYWORDS`] order.
     subjects: Vec<&'static str>,
-    /// Every query's unit vector, one row each.
     matrix: ndarray::Array2<f32>,
-    /// Which rare subject a query belongs to, or `None` for a query of a common subject.
+    /// `None` for a query of a common subject.
     owner: Vec<Option<usize>>,
 }
 
 impl Neighbours {
-    /// Embeds every labelled claim under `reference_root`.
+    /// `only` narrows the search to some rare subjects. The others keep voting, so a draw for
+    /// `licensing` alone keeps `policy` claims about licence agreements out.
     ///
     /// # Errors
     ///
     /// Fails if the reference sets cannot be read or the forward pass fails.
-    /// `only` narrows the search to some of the rare subjects. The others do not stop voting:
-    /// they join the common subjects on the far side of the margin, so a draw aimed at
-    /// `licensing` alone keeps `policy` claims about licence agreements out of it. A draw for
-    /// one subject is how a subject that no game's draw for the others fills gets filled.
-    ///
-    /// `embed` turns a batch of texts into unit vectors, as [`crate::embed::Embedder::embed`]
-    /// does.
     pub fn from_reference(
         embed: &mut impl FnMut(&[String]) -> Result<Vec<Vec<f32>>>,
         reference_root: &Path,
@@ -581,8 +513,7 @@ impl Neighbours {
         })
     }
 
-    /// How many queries each rare subject holds, in [`KEYWORDS`] order, and how many vote
-    /// against.
+    /// The second figure counts the queries of common subjects, which vote against.
     #[must_use]
     pub fn queries_per_subject(&self) -> (Vec<(&'static str, usize)>, usize) {
         let mut counts = vec![0; self.subjects.len()];
@@ -596,17 +527,9 @@ impl Neighbours {
         (self.subjects.iter().copied().zip(counts).collect(), against)
     }
 
-    /// For each claim in a batch: the rare subject it sits nearest, and by what margin over the
-    /// nearest common subject.
-    ///
-    /// The margin is the figure. Positive means the claim is nearer some labelled claim of
-    /// that rare subject than it is to any labelled claim of any common one, which is what
-    /// "looks like a `vr` claim" has to mean when `verdict` is a fifth of the corpus.
-    ///
-    /// A large game is three million claims against twenty thousand queries, forty-five
-    /// teraflops, and the card is busy embedding. Single-threaded that product took longer
-    /// than the forward pass it followed, so the batch is cut across every core and each
-    /// slice takes its own product against the whole query matrix.
+    /// The margin is positive where the claim is nearer a labelled claim of that rare subject than
+    /// of any common one. The batch is cut across every core because a single-threaded product took
+    /// longer than the forward pass.
     fn margins(&self, batch: &[Vec<f32>]) -> Result<Vec<Option<(usize, f32)>>> {
         if batch.is_empty() {
             return Ok(Vec::new());
@@ -660,41 +583,27 @@ impl Neighbours {
     }
 }
 
-/// What a neighbour draw found: the claims, and by what margin each subject's were kept.
 #[derive(Debug)]
 pub struct Retrieved {
     pub drawn: Vec<crate::claimset::DrawnReview>,
-    /// Per rare subject: how many were taken, the widest margin and the narrowest, in
-    /// [`KEYWORDS`] order. The narrowest is the figure to read. A margin is how much nearer a
-    /// claim sits to the subject's labelled claims than to any common subject's, so a subject
-    /// whose two-hundredth claim has a negative one was drawn from a corpus that barely holds
-    /// it, and those labels will mostly say `gameplay`.
+    /// Per subject: claims kept, then the margin of the widest and of the narrowest. The narrowest
+    /// is the figure to read: negative means the corpus barely holds the subject, and those labels
+    /// will mostly say `gameplay`.
     pub by_subject: Vec<(&'static str, usize, f32, f32)>,
     pub claims_seen: u64,
 }
 
-/// Draws the claims that sit nearer a rare subject's labelled claims than any common one's.
+/// Embeds the corpus as it goes, because a stored vector file cut by another splitter names claims
+/// this one does not.
 ///
-/// Embeds the corpus as it goes rather than reading stored vectors, for two reasons. Stored
-/// claim vectors exist for no game yet, and the splitter changes: a vector file cut by one
-/// splitter names claims another does not, which is the failure `check-draws` exists to catch,
-/// and a draw that re-embeds cannot suffer it. The cost is a forward pass over the corpus per
-/// draw, minutes on a card for a large game, which a draw of two hundred claims can afford.
-///
-/// A claim goes to the rare subject it sits nearest, keyed by its margin over the nearest
-/// common subject, and each subject keeps its widest `wanted`. There is deliberately no floor on
-/// the margin: a floor that suits `vr` leaves `licensing` with nothing, and the per-subject
-/// narrowest margin in [`Retrieved::by_subject`] is what says whether a subject was worth
-/// drawing from this game.
-///
-/// Every review carries `subset: "retrieved"`, and no prevalence figure may count one.
-///
-/// `embed` is the encoder `neighbours` was built with, as in [`Neighbours::from_reference`].
+/// There is deliberately no floor on the margin: [`Retrieved::by_subject`] says whether a subject
+/// was worth drawing. Every review carries `subset: "retrieved"`, and no prevalence figure may
+/// count one.
 ///
 /// # Errors
 ///
-/// Fails if there is no capture, no reading, the reading was cut by another splitter, or the
-/// forward pass fails.
+/// Fails if there is no capture, no reading, a different splitter cut the reading, or the forward
+/// pass fails.
 #[expect(
     clippy::too_many_arguments,
     reason = "a draw is its corpus, its reference set and its budget, and each is a separate thing"
@@ -730,11 +639,8 @@ pub fn draw_by_neighbour(
         .collect();
     let mut claims_seen = 0_u64;
 
-    // Claims are gathered by the thousand and embedded shortest first, the way the embedding
-    // pass does. A batch is padded to its longest member, and in review order every batch
-    // holds one wall of text that pads two hundred and fifty short claims to five hundred
-    // tokens: measured at three hundred and fifty claims a second before this, which made a
-    // large game two hours.
+    // Claims are embedded shortest first, as in the embedding pass: a batch pads to its longest
+    // member, and in review order one wall of text pads hundreds of short claims.
     let window = batch_size.saturating_mul(64).max(batch_size);
     let mut pending: Vec<(String, crate::claims::Span, String)> = Vec::with_capacity(window);
     let mut flush = |pending: &mut Vec<(String, crate::claims::Span, String)>,
@@ -813,11 +719,8 @@ pub fn draw_by_neighbour(
     })
 }
 
-/// A margin as a key the bounded keeper sorts ascending, widest first.
-///
-/// A margin is a difference of two cosines and lies in [-2, 2]. Quantised to a millionth,
-/// which is finer than an fp16 forward pass can tell two claims apart by, so nothing is lost
-/// in the ordering.
+/// A margin lies in [-2, 2]. Quantised to a millionth, finer than an fp16 pass can tell apart, so
+/// the ordering loses nothing.
 fn margin_key(margin: f32) -> u32 {
     #[expect(
         clippy::cast_possible_truncation,
@@ -941,10 +844,8 @@ mod tests {
         assert_eq!(keyword_subject("创意工坊的模组很多"), Some("mods"));
     }
 
-    /// Each of these is the commonest wrong sense of a word on a list rather than a curiosity: a
-    /// shooter says "launcher" about a weapon, a game with an upgrade tree says "mods" about it,
-    /// "accessible" is how reviewers say a game is easy to get into, and a publisher is called
-    /// tone deaf.
+    /// Each is the commonest wrong sense of a word on a list, such as a shooter's "launcher", an
+    /// upgrade tree's "mods", "accessible" for easy to get into, and a publisher who is tone deaf.
     #[test]
     fn the_wrong_sense_of_a_word_does_not_match() {
         assert_eq!(keyword_subject("the grenade launcher is devastating"), None);
@@ -1029,7 +930,6 @@ mod tests {
         assert!(!contains_term("\u{e9}mod", "mod"));
     }
 
-    /// Texts as unit vectors on three axes: a headset, a licence, and everything else.
     fn embedded(texts: &[String]) -> Vec<Vec<f32>> {
         texts
             .iter()
@@ -1046,9 +946,7 @@ mod tests {
             .collect()
     }
 
-    /// A reference set of app 1: a claim each about a headset and a licence, a verdict, and two
-    /// that cast no vote, one contested and one empty. The verdict is review 3 of the corpus
-    /// `read::tests` writes.
+    /// The verdict is review 3 of the corpus `read::tests` writes.
     fn reference(root: &Path) {
         let game = root.join("1");
         std::fs::create_dir_all(&game).unwrap();

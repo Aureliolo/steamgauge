@@ -1,13 +1,7 @@
-//! What the app keeps on this computer, how much room each part of it takes, and giving the room
-//! back.
-//!
-//! Every part is named by what removing it costs, which is what makes removing it safe to
-//! offer: a search index is rebuilt when it is next needed, a read takes hours to redo, and
-//! downloaded reviews come back from Steam in minutes.
-//!
-//! Sizes are counted by walking the folders each time the page asks. A game holds a few dozen
-//! files and the models a handful, so the walk is milliseconds. A ledger kept beside every write
-//! would cost more than it saves at this size.
+//! Every part is named by what removing it costs, which is what makes removing it safe to offer: a
+//! search index is rebuilt when next needed, a read takes hours to redo, and downloaded reviews
+//! come back from Steam in minutes. Sizes are counted by walking the folders on each ask, which
+//! takes milliseconds: a ledger kept beside every write would cost more than it saves.
 
 use std::path::{Path, PathBuf};
 
@@ -20,21 +14,17 @@ use super::{
     work::{Job, State, Task, Work},
 };
 
-/// The room a game's files take, by what removing each costs.
 #[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
 pub(super) struct Parts {
-    /// The downloaded reviews of the newest download, fetched again from Steam in minutes.
+    /// Fetched again from Steam in minutes.
     pub reviews: u64,
-    /// The reads: hours of the reader's work to redo.
+    /// Hours of the reader's work to redo.
     pub reads: u64,
-    /// Preparations for search by meaning, made again when next needed.
+    /// Made again when next needed.
     pub search: u64,
-    /// Earlier downloads a newer one replaced.
     pub earlier: u64,
-    /// Downloads and reads that stopped part way, which are restarted rather than continued
-    /// from these files.
+    /// Restarted rather than continued from these files.
     pub partial: u64,
-    /// The library's own records: crawl progress, groups, choices.
     pub other: u64,
 }
 
@@ -85,13 +75,8 @@ enum Part {
     Other,
 }
 
-/// What a file in a game's newest download is, by its path within the download's folder: the
-/// name the core writes it under, and the search's own folder.
-///
-/// `claims.parquet` is named although nothing writes it now: a download made by an earlier
-/// build can hold it, and it goes with the game's readings.
-///
-/// A lock file is no part, so no removal of a part takes one.
+/// `claims.parquet` is named although nothing writes it now: a download from an earlier build can
+/// hold it. A lock file is no part, so no removal of a part takes one.
 fn part_of(within: &Path) -> Part {
     if is_lock(within) {
         return Part::Other;
@@ -116,7 +101,6 @@ fn part_of(within: &Path) -> Part {
     }
 }
 
-/// Every byte under a folder, or in a file, which is what removing it gives back.
 pub(super) fn bytes_under(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else {
         return std::fs::metadata(path)
@@ -132,7 +116,6 @@ pub(super) fn bytes_under(path: &Path) -> u64 {
         .fold(0, u64::saturating_add)
 }
 
-/// Each file under a folder with its size, however deep.
 fn files_under(dir: &Path, found: &mut Vec<(PathBuf, u64)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -150,7 +133,6 @@ fn game_dir(library: &Path, app_id: u32) -> PathBuf {
     library.join(format!("appid={app_id}"))
 }
 
-/// A game's files sorted into parts: the newest download's by name, earlier downloads whole.
 fn game_parts(library: &Path, app_id: u32) -> Parts {
     let newest = embed::latest_snapshot(library, app_id).ok();
     let mut parts = Parts::default();
@@ -178,7 +160,6 @@ fn game_parts(library: &Path, app_id: u32) -> Parts {
     parts
 }
 
-/// One game and the room it takes.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GameRoom {
     pub app_id: u32,
@@ -187,26 +168,22 @@ pub(super) struct GameRoom {
     pub total: u64,
 }
 
-/// One model in the cache and the room it takes.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct ModelRoom {
-    /// What the model is called, as the cockpit names it.
     pub name: String,
-    /// How the window asks for it to be removed.
     pub key: &'static str,
     pub role: String,
     pub bytes: u64,
-    /// Whether this computer reads or searches with it, so removing it means fetching it again.
+    /// Whether this computer reads, searches or writes with it, so removing it means fetching it
+    /// again.
     pub used: bool,
 }
 
-/// A drive the app keeps something on.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Drive {
     pub name: String,
     pub total: u64,
     pub free: u64,
-    /// What of the app's is on it: the library, the models, or both.
     pub holds: Vec<&'static str>,
 }
 
@@ -215,22 +192,19 @@ pub(super) struct Storage {
     pub library: String,
     pub models: String,
     pub drives: Vec<Drive>,
-    /// The library's parts across every game, its own records included.
     pub parts: Parts,
     pub games: Vec<GameRoom>,
     pub model_rooms: Vec<ModelRoom>,
-    /// Games the removal that gave this answer left, each with why. Empty after any other call.
+    /// Empty unless this answer came from a removal.
     pub spared: Vec<Spared>,
 }
 
-/// A game a removal left alone, and why.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(super) struct Spared {
     pub app_id: u32,
     pub why: String,
 }
 
-/// The models a computer can hold, each with the folder it lives in.
 fn models(cache: &Path, reader_in_use: &str, writing: bool) -> Vec<(ModelRoom, PathBuf)> {
     let mut found: Vec<(ModelRoom, PathBuf)> = reader::SIZES
         .iter()
@@ -278,12 +252,11 @@ fn models(cache: &Path, reader_in_use: &str, writing: bool) -> Vec<(ModelRoom, P
     found
 }
 
-/// The nearest folder that exists, since a library not yet made still has a drive.
+/// A library not yet made still has a drive.
 fn existing(path: &Path) -> &Path {
     path.ancestors().find(|dir| dir.exists()).unwrap_or(path)
 }
 
-/// What a person calls the drive a folder is on: its letter on Windows, the folder elsewhere.
 fn drive_name(path: &Path) -> String {
     match path.components().next() {
         Some(std::path::Component::Prefix(prefix)) => {
@@ -305,9 +278,8 @@ fn drives(library: &Path, models: &Path) -> Vec<Drive> {
     drives
 }
 
-/// Notes what `holds` keeps on the drive with these totals, which is the same drive as one
-/// already listed where both totals match. On Unix there is no letter to tell two folders on
-/// one volume apart by, so the totals are what does.
+/// Notes what `holds` keeps on the drive with these totals. Both totals matching one already listed
+/// makes it the same drive, since a Unix folder has no letter to say which volume it is on.
 fn keep_on_drive(
     drives: &mut Vec<Drive>,
     name: String,
@@ -388,19 +360,13 @@ pub(super) async fn storage(app: AppHandle) -> Storage {
         })
 }
 
-/// What a person can ask to have removed from a game.
 #[derive(Debug, Clone, Copy, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Removal {
-    /// Its readings, which a read makes again.
     Reads,
-    /// Its preparation for search by meaning.
     Search,
-    /// Its downloads from before the newest one.
     Earlier,
-    /// What a stopped download, read or recount left behind.
     Partial,
-    /// The whole game, with its crawl records and its place in groups.
     Game,
 }
 
@@ -408,7 +374,6 @@ const fn active(job: &Job) -> bool {
     matches!(job.state, State::Queued | State::Running)
 }
 
-/// Why a model may not be removed now, if it may not.
 fn model_busy(jobs: &[Job], key: &str) -> Option<String> {
     let mut active_jobs = jobs.iter().filter(|job| active(job));
     if active_jobs
@@ -428,14 +393,14 @@ fn model_busy(jobs: &[Job], key: &str) -> Option<String> {
         })
 }
 
-/// Whether a file is one that programs lock. They stay, since removing one would let a program
-/// that has it open lock a file no other program finds.
+/// Lock files are never removed, since removing one would let a program that has it open lock a
+/// file no other program finds.
 fn is_lock(file: &Path) -> bool {
     file.extension()
         .is_some_and(|extension| extension == "lock")
 }
 
-/// Removes every file under a folder but the lock files. Folders stay.
+/// Folders and lock files stay.
 fn remove_files_under(dir: &Path) -> std::io::Result<()> {
     let mut files = Vec::new();
     files_under(dir, &mut files);
@@ -447,7 +412,6 @@ fn remove_files_under(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A refusal to take a game's folder, worded for the storage page.
 fn refusal(refused: steamgauge_core::Error) -> std::io::Error {
     match refused {
         steamgauge_core::Error::Refused(_) => {
@@ -457,7 +421,6 @@ fn refusal(refused: steamgauge_core::Error) -> std::io::Error {
     }
 }
 
-/// Removes the chosen part of one game, or of every game when none is named.
 fn remove_from_game(library: &Path, app_id: u32, what: Removal) -> std::io::Result<()> {
     let _alone = steamgauge_core::crawl::lock_for_removal(library, app_id).map_err(refusal)?;
     let dir = game_dir(library, app_id);
@@ -515,7 +478,7 @@ fn remove_from_game(library: &Path, app_id: u32, what: Removal) -> std::io::Resu
     Ok(())
 }
 
-/// Removes a part from each game. A game that refuses is left and listed, and the rest are done.
+/// A game that refuses is left and listed, and the rest are done.
 fn remove_from_each(library: &Path, games: &[u32], what: Removal) -> Vec<Spared> {
     games
         .iter()
@@ -589,7 +552,6 @@ pub(super) async fn free_room(
     Ok(with_spared(storage(app).await, spared))
 }
 
-/// The answer a removal gives: what is kept now, and the games the removal left.
 fn with_spared(kept: Storage, spared: Vec<Spared>) -> Storage {
     Storage { spared, ..kept }
 }
@@ -629,7 +591,6 @@ pub(super) async fn remove_model(
     Ok(storage(app).await)
 }
 
-/// Whether the model called `key` is the writer, whose removal turns writing off.
 fn is_the_writer(key: &str) -> bool {
     key == writer::WRITER.name
 }
@@ -717,7 +678,6 @@ mod tests {
         std::fs::write(path, vec![0_u8; bytes]).unwrap();
     }
 
-    /// A game with an earlier download and a newer one holding every kind of file.
     fn game(library: &Path) {
         let game = library.join("appid=7");
         file(&game.join("snapshot=100/shard-0000.parquet"), 50);
@@ -806,7 +766,6 @@ mod tests {
         );
     }
 
-    /// Every file under a folder, named from it, sorted.
     fn files_of(dir: &Path) -> Vec<String> {
         let mut found = Vec::new();
         super::files_under(dir, &mut found);
@@ -823,7 +782,6 @@ mod tests {
         names
     }
 
-    /// Whether `groups.json` in the library names the game.
     fn grouped(library: &Path, app_id: u32) -> bool {
         let groups: serde_json::Value =
             serde_json::from_slice(&std::fs::read(library.join("groups.json")).unwrap()).unwrap();
@@ -936,7 +894,6 @@ mod tests {
         assert_eq!(files_of(&scratch.0.join("appid=7")), ["writing.lock"]);
     }
 
-    /// Games 7, 8 and 9 with an earlier and a newer download each, and a crawl open on game 8.
     fn three_games(library: &Path, unfinished: &[u32]) {
         for app_id in [7, 8, 9] {
             let game = library.join(format!("appid={app_id}"));

@@ -1,11 +1,6 @@
-//! What moved since the person last looked, and the notification when an update the app made by
-//! itself finds a subject that moved.
-//!
-//! The looks are kept in the library beside its other records (`last-seen.json`, written whole
-//! by the core), because they describe the library's games and follow the library wherever it is
-//! kept. What the window compares with is the record as it stood when the app opened: a look in
-//! this visit is the next visit's starting point, and the card keeps saying what moved while it
-//! is being read.
+//! The looks are kept in the library beside its other records, so they follow the library. The
+//! window compares with the record as it stood when the app opened: a look in this visit is the
+//! next visit's starting point, and the card keeps saying what moved while it is being read.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -20,7 +15,6 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use super::{cockpit::Row, library_dir, now_unix, read_report, settings::Settings, text};
 
-/// The looks as they stood when the app opened.
 #[derive(Default)]
 pub(super) struct Baseline(Mutex<Option<LastSeen>>);
 
@@ -44,7 +38,6 @@ fn reading_of(dir: &std::path::Path, app_id: u32) -> Option<ReadReport> {
     read_report(&snapshot).ok()
 }
 
-/// One game's change since the cockpit was last seen.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GameSince {
     pub app_id: u32,
@@ -53,15 +46,12 @@ pub(super) struct GameSince {
     pub since: Since,
 }
 
-/// What the cockpit's first card shows: when the person last looked, or never, and every game
-/// with something to say since.
 #[derive(Debug, Clone, Default, Serialize)]
 pub(super) struct Lately {
     pub looked: Option<i64>,
     pub games: Vec<GameSince>,
 }
 
-/// How clearly anything in a game moved, so the clearest comes first.
 fn clearest(since: &Since) -> f64 {
     since
         .moves
@@ -71,9 +61,7 @@ fn clearest(since: &Since) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// Every game the look saw that has something to say since: the ones that moved first, the
-/// clearest first, then the most new reviews first. A game added since the look was added by
-/// the person, and is not news to them.
+/// A game added since the look was added by the person, and is not news to them.
 fn since_each<'a>(
     look: &Look,
     games: impl Iterator<Item = (u32, &'a str, u64, Option<&'a ReadReport>)>,
@@ -116,7 +104,6 @@ pub(super) fn lately(app: &AppHandle, rows: &[Row]) -> Lately {
     }
 }
 
-/// The person has looked at the cockpit, where no game is named, or at one game's page.
 #[tauri::command]
 pub(super) async fn looked(app: AppHandle, app_id: Option<u32>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -144,8 +131,8 @@ pub(super) async fn looked(app: AppHandle, app_id: Option<u32>) -> Result<(), St
     .map_err(text)?
 }
 
-/// What moved in one game since its page was last seen, or where it never was, since the cockpit
-/// last showed it. Nothing where neither has.
+/// Falls back to what the cockpit last showed where the page was never seen. Nothing where neither
+/// has.
 #[tauri::command]
 pub(super) async fn since_last_look(app: AppHandle, app_id: u32) -> Result<Option<Since>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -165,7 +152,6 @@ pub(super) async fn since_last_look(app: AppHandle, app_id: u32) -> Result<Optio
     .map_err(text)?
 }
 
-/// A game removed from the library leaves no look behind.
 pub(super) fn forget(dir: &std::path::Path, app_id: u32) -> Result<(), String> {
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut looks = LastSeen::load(dir);
@@ -194,7 +180,6 @@ fn mid_sentence(label: &str) -> String {
         .join(" ")
 }
 
-/// What a notification says about one subject that moved in a game's new reviews.
 fn words(game: &str, moved: &Move, read: u64) -> (String, String) {
     let subject = mid_sentence(moved.label);
     let more = moved.shift.recent > moved.shift.before;
@@ -221,7 +206,7 @@ fn words(game: &str, moved: &Move, read: u64) -> (String, String) {
 
 /// After an update the app made by itself has been read, one notification naming the game and
 /// the clearest subject that moved since the person last looked, where they asked for that and no
-/// notification has named that subject since.
+/// notification has named that subject since they last looked.
 pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
     if !Settings::load(app).notify_moves {
         return;
@@ -287,7 +272,6 @@ fn notify(app: &AppHandle, app_id: u32, title: &str, body: &str) {
     });
 }
 
-/// Brings the window forward on a game's page.
 fn open_game(app: &AppHandle, app_id: u32) {
     super::mcp::bring_forward(app);
     let _ = app.emit("open-game", app_id);
@@ -436,7 +420,6 @@ mod tests {
         assert_eq!(title, "Alpha: less praise for story");
     }
 
-    /// A library holding one game's snapshot with a reading of `reviews` reviews.
     fn library_with_a_reading(app_id: u32, reviews: u64) -> steamgauge_stand_ins::tempdir::Dir {
         let library = steamgauge_stand_ins::tempdir::Dir::new();
         let snapshot = library

@@ -1,15 +1,7 @@
-//! What a game's reviewers say about anything somebody types, by the words they used.
+//! Searches a game's reviews for the words somebody typed.
 //!
-//! The subjects on the sheet are the questions the reader was trained to answer, and the terms
-//! that stand out are the ones the counts surfaced on their own. Neither answers "what do they
-//! say about the Steam Deck", which is the first thing a developer asks and is on no sheet.
-//! This does, over the claims a reading already cut, so a match is one point a reviewer made
-//! and is counted the way every other figure on the page is: once per review, split by what
-//! the reader said about it.
-//!
-//! It matches words, not meaning. "Steam Deck" does not find "the Deck" or a review in
-//! Russian, and every figure it gives is a count of the words typed and of nothing else. The
-//! forms that matched are returned beside it so nobody has to guess which those were.
+//! It matches words, not meaning: "Steam Deck" does not find "the Deck" or a review in Russian. The
+//! forms that matched are returned beside the count.
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 
@@ -20,15 +12,13 @@ use crate::{Result, claims::Span, reader::Polarity, taxonomy::SHEET};
 /// "artist" and "run" would "runes", so it matches only itself.
 const PREFIX_FROM: usize = 4;
 
-/// How many of the matched word forms are returned, commonest first.
 const FORMS_KEPT: usize = 12;
 
-/// What somebody typed, ready to be looked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Phrase {
     /// Lowercased, in order. Empty for a phrase in a script written without spaces.
     words: Vec<String>,
-    /// The phrase as one lowercased run, for scripts with no spaces to find words by.
+    /// The phrase as one lowercased run, for scripts with no spaces.
     run: Option<String>,
 }
 
@@ -48,7 +38,7 @@ impl Phrase {
         (!words.is_empty()).then_some(Self { words, run: None })
     }
 
-    /// Whether `text` says the phrase. Each form it was said in is handed to `form`.
+    /// Each form the phrase was said in is handed to `form`.
     pub fn found_in(&self, text: &str, mut form: impl FnMut(&str)) -> bool {
         let lowered = text.to_lowercase();
         if let Some(run) = &self.run {
@@ -89,8 +79,6 @@ fn matches(word: &str, wanted: &str) -> bool {
     word == wanted || (wanted.chars().count() >= PREFIX_FROM && word.starts_with(wanted))
 }
 
-/// Scripts written without spaces between words, where a phrase can only be looked for as a
-/// run of characters.
 const fn spaceless(c: char) -> bool {
     matches!(c,
         '\u{3040}'..='\u{30FF}'   // hiragana and katakana
@@ -101,7 +89,6 @@ const fn spaceless(c: char) -> bool {
     )
 }
 
-/// One claim that says the phrase.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
     /// Shared by every hit in one review, since a common word is said many times in a long one.
@@ -113,13 +100,10 @@ pub struct Hit {
     pub confidence: f32,
 }
 
-/// What a game's reviewers said in the words searched for.
-///
 /// Every hit is kept, most helpful review first, because a search is one walk of the whole
 /// capture and a page turned or a side chosen should not be another.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Said {
-    /// Reviews with at least one claim that says it.
     pub reviews: u64,
     pub claims: u64,
     pub praise: u64,
@@ -128,14 +112,12 @@ pub struct Said {
     /// Claims per subject, commonest first, by the subject the reader put first, and
     /// [`DECLINED`] for the claims it would not put a subject on.
     pub subjects: Vec<(&'static str, u64)>,
-    /// The forms the phrase was found in, commonest first, and how many claims used each.
     pub forms: Vec<(String, u64)>,
     /// Most helpful review first: the order Steam's own page reads in.
     pub hits: Vec<Hit>,
 }
 
 impl Said {
-    /// How many hits `narrow` leaves, and `count` of them from `from`.
     #[must_use]
     pub fn page(&self, narrow: Narrow<'_>, from: usize, count: usize) -> (u64, Vec<&Hit>) {
         let left: Vec<&Hit> = self
@@ -155,7 +137,6 @@ impl Said {
 /// subject on the sheet is called this, so it cannot be mistaken for one.
 pub const DECLINED: &str = "declined";
 
-/// Which of the claims that say it to page through: one side, one subject, or both.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Narrow<'a> {
     /// `praise`, `complaint` or `neutral`.
@@ -164,7 +145,7 @@ pub struct Narrow<'a> {
     pub subject: Option<&'a str>,
 }
 
-/// A claim as the readings file holds it, small enough to keep a whole game's in memory.
+/// Small enough to keep a whole game's in memory.
 struct Filed {
     at: Span,
     subject: Option<u16>,
@@ -172,14 +153,11 @@ struct Filed {
     confidence: f32,
 }
 
-/// Every claim of a read game, ordered by the review it is in: what a search looks for words in.
+/// Loading is most of a search of a large game, so a window keeps the game it searches.
 ///
-/// Loading it is most of a search of a large game, a second for the largest's three million
-/// claims against a third of one to walk its capture, so a window keeps the game it is
-/// searching, at about 32 bytes a claim. One flat list rather than a map of reviews, whose
-/// million keys and lists took longer to build and to free than the capture takes to walk.
-/// Steam's review ids are numbers, so a claim is found by its number without a string held for
-/// it. An id that is not one is no review Steam served and finds nothing.
+/// One flat list keyed by the review's number, not a map of reviews, whose million keys took longer
+/// to build and free than the capture takes to walk. A review id that is not a number is no review Steam served and finds
+/// nothing.
 pub struct Readings(Vec<(u64, Filed)>);
 
 impl std::fmt::Debug for Readings {
@@ -189,8 +167,6 @@ impl std::fmt::Debug for Readings {
 }
 
 impl Readings {
-    /// The readings of the game read at `snapshot`.
-    ///
     /// # Errors
     ///
     /// Fails if the readings cannot be read.
@@ -231,9 +207,6 @@ impl Readings {
     }
 }
 
-/// Every claim of the game read at `snapshot`, whose readings are `filed`, that says `phrase`,
-/// counted and kept.
-///
 /// # Errors
 ///
 /// Fails if the capture cannot be read.
@@ -243,8 +216,8 @@ pub fn search(snapshot: &Path, filed: &Readings, phrase: &Phrase) -> Result<Said
             .and_then(|index| SHEET.get(usize::from(index)))
             .map_or(DECLINED, |row| row.id)
     };
-    // Each review that says it, with its helpfulness so the hits can be the most helpful first
-    // rather than the first the capture happened to hold, and each claim's first form.
+    // Each review that says it, with its helpfulness so hits can be the most helpful first, and
+    // each claim's first form.
     let reviews = crate::capture::rows_kept(snapshot, |row, text| {
         let mut claims = filed.of(&row.recommendationid).peekable();
         claims.peek()?;
@@ -380,7 +353,6 @@ pub(crate) mod tests {
         assert_eq!(Phrase::new("?!"), None);
     }
 
-    /// Three reviews read into five claims, three of which mention the Steam Deck.
     pub(crate) fn snapshot(dir: &Path) {
         let reviews = [
             json!({"recommendationid": "1", "review": "Runs badly on Steam Deck. Great story.",

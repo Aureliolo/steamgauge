@@ -1,14 +1,11 @@
 //! Renders an adjudication page from made-up claims, for the browser check.
 //!
-//! The real page is drawn from reference sets, which carry review text and are not in the
-//! repository, so CI cannot make one. Everything the check drives is in the page's behaviour
-//! rather than in the claims, so invented ones exercise it exactly as well: a blind question,
-//! a split one with both labellers' answers, a multibyte one, one whose claim appears twice in
-//! its review so that marking the wrong copy would show. With `--acceptable`, a page of the
-//! other kind: questions asking whether a reader's other answer would also do.
+//! The real page needs reference sets that are not in the repository. The check drives behaviour,
+//! not claims, so invented ones do as well. With `--acceptable`, the page of other-answer
+//! questions.
 //!
-//! cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
-//! cargo run -p steamgauge-core --example sample-gold -- sample-acceptable-gold.html --acceptable
+//!     cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
+//!     cargo run -p steamgauge-core --example sample-gold -- sample-acceptable-gold.html --acceptable
 
 use steamgauge_core::gold::{Answered, GoldDraw, Question, render};
 
@@ -37,9 +34,8 @@ fn said(subject: &str, polarity: &str, confidence: &str, ambiguous: bool) -> Ans
     }
 }
 
-/// Whether a reader's other answer would also do: the person's own answer and the reader's ride
-/// together, and each question is yes or no rather than a subject. Three, so a check can answer
-/// one each way and still find one left.
+/// Whether a reader's other answer would also do: each question is yes or no, not a subject. Three,
+/// so a check can answer one each way and still find one left.
 fn acceptability() -> Vec<Question> {
     let asked = |id: &str, claim: &str, review: &str, was: &str, offered: &str| Question {
         was: Some(said(was, "neutral", "high", false)),
@@ -74,8 +70,8 @@ fn acceptability() -> Vec<Question> {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    // gold.html at the repository's root is the page a person is answering, and git ignores it.
-    // A sample written there with no name given would replace their answers.
+    // gold.html at the repository root is the page a person is answering, so a sample written
+    // there with no name given would replace their answers.
     let to = args.next().unwrap_or_else(|| "sample-gold.html".into());
     if args.next().as_deref() == Some("--acceptable") {
         let found = GoldDraw {
@@ -99,7 +95,7 @@ fn main() {
             None,
         ),
         // The same words twice in one review: marking the first copy when the label names the
-        // second would put the reader's eye on the wrong sentence and nothing would look wrong.
+        // second would highlight the wrong sentence and nothing would look wrong.
         question(
             "2",
             "it runs badly",
@@ -114,8 +110,8 @@ fn main() {
              \u{6218}\u{6597}\u{624b}\u{611f}\u{6781}\u{597d}\u{3002}",
             None,
         ),
-        // A re-judgement: the person's own first answer rides with the labellers', and the
-        // page has to put the sheet's rule for each named category in front of them.
+        // A re-judgement: the person's own first answer rides with the labellers', and the page
+        // has to put the sheet's rule for each named category in front of them.
         Question {
             was: Some(said("content", "praise", "high", false)),
             ..question(
@@ -134,9 +130,8 @@ fn main() {
             "The last reviewer said the tutorial explains nothing. same here",
             None,
         ),
-        // A sixth, because the checks need a claim nobody has answered left over at the end.
-        // A page with none of those left renders the finished screen instead of a question,
-        // and every check that reads the counter then reports the page cannot be driven.
+        // A sixth, so a claim nobody has answered is left at the end: a page with none renders the
+        // finished screen, and every check reading the counter then cannot drive it.
         question(
             "6",
             "The soundtrack carried the whole third act.",
@@ -144,8 +139,7 @@ fn main() {
             None,
         ),
         // A seventh, for the half answer: one claim is given a subject and left, the next is
-        // finished, and the page has to come back to the first. That spends two, and the one
-        // above still has to be there unanswered at the end.
+        // finished, and the page has to come back to the first. That spends two.
         question(
             "7",
             "Crashes on every load screen since the patch.",

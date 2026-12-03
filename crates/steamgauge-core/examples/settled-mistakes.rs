@@ -1,9 +1,7 @@
-//! The claims two labellers settled and the model read differently, which is the only list of
-//! its mistakes nobody can argue with.
+//! The claims two labellers settled and the model read differently.
 //!
-//! Agreement with one labeller mixes the model's errors with the labeller's. Where a set has
-//! been read twice and both readings reached the same subject, a disagreement is the model's,
-//! and a list of those grouped by what it said instead is where a pattern shows up.
+//! Agreement with one labeller mixes the model's errors with the labeller's. Where both readings
+//! of a set reached the same subject, a disagreement is the model's.
 //!
 //!     cargo run --release -p steamgauge-core --example settled-mistakes -- <app id>... [--quote]
 
@@ -32,12 +30,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // (what both labellers said, what the model said) -> the claims behind it
     let mut mistakes: HashMap<(String, String), Vec<String>> = HashMap::new();
     let (mut settled, mut agreed) = (0_u64, 0_u64);
-    // Settled and agreed per language, because a model that reads one language worse is a
-    // different problem from one that reads one subject worse, and the totals hide it.
+    // Per language, because a model that reads one language worse is a different problem and the
+    // totals hide it.
     let mut by_language: HashMap<String, (u64, u64)> = HashMap::new();
-    // And by how many labellers called the claim contested, which is the flag's only real
-    // test: a claim neither of them flagged should be one they agree on and one the model
-    // has no excuse for.
+    // And by how many labellers called the claim contested, whose only real test is that a claim
+    // neither flagged is one they agree on and the model has no excuse for.
     let mut by_flag: [(u64, u64); 3] = [(0, 0); 3];
 
     for app_id in apps {
@@ -130,8 +127,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// What this build cuts from the capture and from the text kept for the labels, the second
-/// empty where the game keeps none.
 fn cuts(
     reference: &std::path::Path,
     app_id: u32,
@@ -151,10 +146,8 @@ fn labels(path: &std::path::Path) -> Result<Vec<ClaimLabel>, Box<dyn std::error:
     Ok(serde_json::from_slice(&std::fs::read(path)?)?)
 }
 
-/// What a stored reading filed each claim under, keyed by the review and the span it covers.
 type Filed = HashMap<(String, (u32, u32)), String>;
 
-/// What the stored reading filed each claim under, by the span it covers.
 fn subjects_read(snapshot: &std::path::Path) -> Result<Filed, Box<dyn std::error::Error>> {
     let mut said = HashMap::new();
     steamgauge_core::read::for_each_reading(
@@ -168,7 +161,6 @@ fn subjects_read(snapshot: &std::path::Path) -> Result<Filed, Box<dyn std::error
     Ok(said)
 }
 
-/// One line of "right of total, as a share", or nothing where there is nothing to divide.
 #[expect(clippy::cast_precision_loss, reason = "claim counts are small")]
 fn rate(name: &str, (total, right): (u64, u64)) {
     if total == 0 {

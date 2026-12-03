@@ -1,23 +1,17 @@
-// Drives the adjudication page in headless Chrome and fails if it does not do what it promises.
-//
-// This page is the only place a person's judgement enters the project, and every figure that
-// can be called accuracy rather than agreement will rest on it. A keyboard shortcut that does
-// nothing, an answer that does not survive a reload, or an export that drops a field would all
-// be discovered after somebody had read a thousand claims, which is exactly too late.
+// Drives the adjudication page in headless Chrome. The page is the only place a person's judgement
+// enters, so a dead shortcut, a lost answer or a dropped export field would surface after a thousand
+// claims were read. `served.mjs` covers the served page. This one asserts the page, opened as a file,
+// fetches nothing and keeps its own answers.
 //
 //   steamgauge gold --for <name> --to gold.html
 //   node tools/gold-check/check.mjs gold.html
-//
-// `served.mjs` is the other half: this one asserts the page fetches nothing and keeps its own
-// answers, which is what a file on disk has to do. That one asserts every answer reaches the
-// server, which is what `--serve` promises and is how the page is meant to be run.
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { debuggerUrl, open, sleep } from '../chrome.mjs';
 import { connect } from './chrome.mjs';
 
-// Runs inside the page. Returns a list of failures, so one run reports everything wrong.
+// Runs in the page and returns every failure.
 const PROBE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -163,7 +157,7 @@ const PROBE = `(function () {
 
   // An exported answer has to say which sheet it answered. A gold label is the only thing here
   // that cannot be recomputed, so one whose wording nobody can name can never be checked against
-  // anything again, and 39 answers were already lost to exactly that.
+  // anything again.
   var data = JSON.parse(document.getElementById('data').textContent);
   var out = window.__exportForCheck ? window.__exportForCheck() : null;
   check('the page will not hand its answers over for checking', out !== null);
@@ -204,9 +198,8 @@ const PROBE = `(function () {
   return wrong;
 })()`;
 
-// Every question in turn, on a page nobody has answered anything on. Marking by an offset
-// counted in bytes and spent in a browser highlights most of a Chinese review instead of one
-// sentence of it, and the first question in a fixture is usually English.
+// Marking by a byte offset highlights most of a Chinese review instead of one sentence, and the first
+// question in a fixture is usually English.
 const MARKS = `(function () {
   var data = JSON.parse(document.getElementById('data').textContent);
   var wrong = [];
@@ -253,10 +246,9 @@ const MARKS = `(function () {
   return wrong;
 })()`;
 
-// On a re-judgement every answer is one already on the page, so each of them is a button that
-// gives both halves at once and moves on. On a split it must not be: an answer with a button
-// on it is a suggestion taken. Run on a fresh page and cleaned up after, because the marks are
-// walked next on a page nobody has answered anything on.
+// On a re-judgement every answer is already on the page, so each is a button giving both halves and moving on.
+// On a split it must not be: a button is a suggestion taken. Run on a fresh page and cleaned up after, since
+// the marks are walked next on an unanswered one.
 const TAKE = `(function () {
   var wrong = [];
   var data = JSON.parse(document.getElementById('data').textContent);
@@ -317,10 +309,8 @@ const RELOADED = `(function () {
   return wrong;
 })()`;
 
-// A browser loses its storage for reasons nobody controls, and by then the reader has spent a
-// night on it. Emptying the store and reloading is that loss exactly: in-memory answers go with
-// the page. What the reader has left is the file they exported, so it has to load back, and a
-// file from another draw has to be refused rather than counted.
+// A browser can lose its storage and the reader has the file they exported. Emptying the store and reloading
+// is that loss exactly, so the file must load back and a file from another draw must be refused.
 const EMPTIED = `(function () {
   var kept = Object.keys(localStorage).filter(function (k) { return k.indexOf('steamgauge-gold') === 0; });
   if (kept.length !== 1) return null;
@@ -405,13 +395,13 @@ try {
 
   const fetched = asked.filter((url) => url !== page);
 
-  // Walked first, on a page nobody has answered anything on, because answering moves which
-  // question is on screen and the marks have to be checked against all of them.
   const taken = (await evaluate(TAKE)).result?.result?.value ?? [
     'taking an answer could not be driven',
   ];
   await reload();
   await ready();
+  // Walked before the probe, on a page nobody has answered anything on, because answering moves which
+  // question is on screen and the marks have to be checked against all of them.
   const marks = (await evaluate(MARKS)).result?.result?.value ?? ['the marks could not be read'];
   await reload();
   await ready();

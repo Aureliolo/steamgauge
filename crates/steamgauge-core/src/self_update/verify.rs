@@ -1,11 +1,7 @@
-//! Whether a downloaded file is one this repository's release workflow built, for the release
-//! the app set out to install.
+//! Whether a downloaded file was built by this repository's release workflow for that release.
 //!
-//! The release workflow attests SLSA build provenance over every file it publishes with
-//! Sigstore, keyless: GitHub's OIDC token names the workflow run, Fulcio certifies that name for
-//! ten minutes, and Rekor logs the signature in public. Nothing here holds a key. What is
-//! checked is who the certificate was issued to, at which tag, from which repository, and that
-//! the signed statement names this very file with the digest it arrived with.
+//! Keyless Sigstore provenance is checked for who the certificate was issued to, at which tag and
+//! from which repository, and that the statement names this file with the digest it arrived with.
 
 use semver::Version;
 use serde::Deserialize;
@@ -28,12 +24,11 @@ pub struct Builder {
     /// repository of the same name made after this one was deleted.
     pub repository_id: &'static str,
     pub owner_id: &'static str,
-    /// A self-hosted runner is a machine its owner controls. GitHub's are not.
+    /// A self-hosted runner is a machine its owner controls, a GitHub-hosted one is not.
     pub runner: &'static str,
     pub predicate_type: &'static str,
 }
 
-/// This repository's release workflow, as Fulcio certifies it.
 pub const RELEASE_BUILD: Builder = Builder {
     repository: env!("CARGO_PKG_REPOSITORY"),
     workflow: ".github/workflows/release-build.yml",
@@ -45,21 +40,17 @@ pub const RELEASE_BUILD: Builder = Builder {
 };
 
 impl Builder {
-    /// The certificate's subject for a build at the tag of `version`.
     #[must_use]
     pub fn identity(&self, version: &Version) -> String {
         format!("{}/{}@refs/tags/v{version}", self.repository, self.workflow)
     }
 }
 
-/// The file about to be installed, as it arrived.
 #[derive(Debug, Clone, Copy)]
 pub struct Arrived<'a> {
     /// The release asset's name, which the provenance names it by.
     pub name: &'a str,
-    /// Its SHA-256 in lower-case hex, taken as it was written.
     pub sha256: &'a str,
-    /// The release it was downloaded from.
     pub version: &'a Version,
 }
 
@@ -92,7 +83,6 @@ pub enum Refusal {
     NotNamed { name: String },
 }
 
-/// The in-toto statement inside the signed envelope, as far as it is read here.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Statement {
@@ -109,14 +99,11 @@ struct Subject {
     digest: std::collections::BTreeMap<String, String>,
 }
 
-/// Whether `bundle`, a Sigstore bundle as JSON, proves that `arrived` was built by `builder` at
-/// the tag of its release, and that this release is newer than `running`.
+/// Sigstore checks the certificate chain, timestamp, transparency log, envelope signature and that
+/// the statement lists the file's digest.
 ///
-/// Sigstore checks that the certificate chains to Fulcio, carries a log's timestamp, was in
-/// the transparency log when it was used, and signed this envelope, and that the envelope's
-/// statement has the file's digest among its subjects. Everything Sigstore leaves to the caller
-/// is checked here: the identity, the issuer and the certificate's claims about the build, the
-/// statement's type, and that the subject carrying the digest is this file's name.
+/// This checks what Sigstore leaves to the caller: identity, issuer, build claims, statement type
+/// and that the subject carrying the digest is this file.
 ///
 /// # Errors
 ///
@@ -219,16 +206,15 @@ pub fn verify(
     Ok(())
 }
 
-/// Whether Sigstore checked the certificate, its timestamp and the transparency log, each.
 fn every_check_ran(checks: [bool; 3]) -> bool {
     checks.into_iter().all(|ran| ran)
 }
 
-/// The trusted root as it ships inside this build, for when the current one cannot be fetched.
+/// For when the current root cannot be fetched.
 ///
 /// # Errors
 ///
-/// Fails only if the embedded root does not parse, which its own crate's tests rule out.
+/// Fails only if the embedded root does not parse.
 pub fn embedded_root() -> Result<TrustedRoot, Refusal> {
     TrustedRoot::from_json(sigstore_verify::trust_root::SIGSTORE_PRODUCTION_TRUSTED_ROOT)
         .map_err(|error| Refusal::Unreadable(error.to_string()))
@@ -238,8 +224,7 @@ pub fn embedded_root() -> Result<TrustedRoot, Refusal> {
 mod tests {
     use super::*;
 
-    /// The real answer GitHub's attestations API gave for the v0.1.3 Windows setup program,
-    /// with `?predicate_type=provenance`, kept as it came.
+    /// A real attestations API answer, kept as it came.
     const ANSWER: &str = include_str!("provenance-0.1.3.json");
     const SETUP: &str = "steamgauge-0.1.3-windows-x64-setup.exe";
     const SETUP_SHA256: &str = "04949e5832dd9f4ae0488dcbc2777712b5a9a728c7184691365a347863ec520e";

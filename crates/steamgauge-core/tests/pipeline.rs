@@ -1,9 +1,7 @@
-//! The pipeline from a capture on disk to a page, without a model or a network.
-//!
-//! Every stage after embedding reads what the stage before it wrote, and the joins between
-//! them are by column name and by hash. Those are exactly the places a change breaks
-//! something three commands away with an error that names neither, so this builds a small
-//! corpus by hand and walks the whole way through it.
+//! The pipeline from a capture on disk to a page, without a model or a network. Every stage after
+//! embedding reads what the stage before wrote, joined by column name and hash. A change breaks
+//! those joins three commands away with an error naming neither, so this builds a small corpus by
+//! hand and walks through it.
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 
@@ -23,7 +21,6 @@ use steamgauge_core::taxonomy::SHEET;
 const DIM: usize = SHEET.len();
 const MODEL: &str = "test-encoder";
 
-/// One review, and which category it should land in.
 struct Seed {
     id: &'static str,
     text: &'static str,
@@ -34,8 +31,8 @@ struct Seed {
 }
 
 fn seeds() -> Vec<Seed> {
-    // Deliberately includes a repeated text, a blank one, and a review whose votes make it
-    // the top of the pile while being about something the corpus barely discusses.
+    // Deliberately includes a repeated text, a blank one, and two reviews whose votes put them
+    // at the top of the pile.
     vec![
         Seed {
             id: "1",
@@ -88,7 +85,6 @@ fn seeds() -> Vec<Seed> {
     ]
 }
 
-/// A unit vector pointing at one category's axis, so the nearest anchor is never in doubt.
 fn vector(category: usize) -> Vec<f32> {
     let mut vector = vec![0.0_f32; DIM];
     vector[category] = 1.0;
@@ -248,7 +244,6 @@ fn text_key(text: &str) -> u64 {
     u64::from_le_bytes(digest[..8].try_into().unwrap())
 }
 
-/// The columns of a readings file, as `steamgauge read` writes them.
 fn readings_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
         Field::new("recommendationid", DataType::Utf8, false),
@@ -262,8 +257,6 @@ fn readings_schema() -> Arc<Schema> {
     ]))
 }
 
-/// A reading of nothing with `given` laid over it, every field present as `steamgauge read`
-/// writes it.
 fn reading_json(given: &serde_json::Value) -> Vec<u8> {
     let mut fields = serde_json::json!({
         "app_id": 1, "reviews": 0, "corpus_reviews": 0, "language": null, "depth": "deep",
@@ -280,11 +273,8 @@ fn reading_json(given: &serde_json::Value) -> Vec<u8> {
     serde_json::to_vec_pretty(&fields).unwrap()
 }
 
-/// The readings a model would have produced, written by hand.
-///
-/// Every review here makes one claim, which is the only shape that lets a test assert exact
-/// counts without also asserting how the splitter happens to cut prose today. The point of
-/// this file is the join between the stages, not the arithmetic inside any one of them.
+/// Every review with text is read as one claim, its first, the only shape that lets a test assert
+/// exact counts without asserting how the splitter cuts prose. This tests the joins, not the sums.
 fn write_readings(snapshot: &Path) {
     let schema = readings_schema();
 
@@ -380,7 +370,6 @@ fn write_readings(snapshot: &Path) {
     .unwrap();
 }
 
-/// A capture, its embeddings and an anchor set, all on disk and all real files.
 fn build_corpus(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let root = std::env::temp_dir().join(format!("steamgauge-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -445,8 +434,8 @@ fn a_capture_becomes_a_page_without_a_model_or_a_network() {
     );
     assert_eq!(by_id("performance").mention_reviews, 1);
 
-    // The top of the pile is two reviews, and the 900-vote crash report is one of them, so
-    // bugs are far more of the top than of the corpus.
+    // The top of the pile is the two crash reports, so bugs are far more of the top than of the
+    // corpus.
     assert_eq!(app.reading.top_helpful, 2);
     assert!(app.bias(by_id("bugs")).unwrap() > 1.0);
 
@@ -479,8 +468,6 @@ fn counts_the_corpus_no_longer_supports_are_refused_rather_than_drawn() {
     let sidecar = snapshot.join("reading.json");
     let mut stored: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
-    // Drop a subject the build has, which is what a reading against another sheet looks
-    // like: it counted categories that are not these categories.
     let subjects = stored["subjects"].as_array_mut().unwrap();
     subjects.pop();
     std::fs::write(&sidecar, serde_json::to_vec_pretty(&stored).unwrap()).unwrap();
@@ -496,7 +483,6 @@ fn counts_the_corpus_no_longer_supports_are_refused_rather_than_drawn() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A corpus of two reviews and a reading that declined two claims of the first.
 fn corpus_with_declines(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let root = std::env::temp_dir().join(format!("steamgauge-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -572,7 +558,7 @@ fn write_two_declines(snapshot: &Path) {
     );
 }
 
-/// The reading rows for the two-review corpus, spans and all, so a test can write a row that
+/// Replaces the reading rows of the two-review corpus with `rows`, so a test can write one that
 /// names bytes no claim covers and watch it go unasked.
 fn write_declines(snapshot: &Path, rows: &[(&str, usize, usize, Option<&str>)]) {
     let reading_schema = readings_schema();

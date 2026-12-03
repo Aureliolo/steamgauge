@@ -1,13 +1,8 @@
-//! A read game's figures and points, as files a spreadsheet or someone's own analysis reads.
+//! A read game's figures and points as `<name>.csv` and `<name>.json` in a new folder.
 //!
-//! Every table is written twice, `<name>.csv` and `<name>.json`, into a new folder with a
-//! `README.txt` that says what each column holds, which reader read the game, when, and how far
-//! its figures can be trusted. The figures are the game page's, counted by the page's rules: one
-//! the page will not show as a number is left empty, and a column says why.
-//!
-//! Review text is written by strangers, and a spreadsheet runs a cell that starts like a formula.
-//! So in the CSV a text starting with one of `FORMULA_STARTS` carries a `'` before it, which is
-//! the standard defence. The JSON holds every text as it was written.
+//! The figures are the game page's, counted by its rules: one the page will not show is left empty.
+//! In the CSV a text starting with one of `FORMULA_STARTS` carries a `'`, since a spreadsheet runs
+//! it as a formula. The JSON holds every text as written.
 
 use std::{
     borrow::Cow,
@@ -49,41 +44,29 @@ const PLACES: usize = 6;
 /// Below this share of its labelled points found, the game page marks a subject's rate as a floor.
 const FOUND_TOO_FEW: f64 = 0.25;
 
-/// The rows a sheet in Excel holds.
 const SPREADSHEET_ROWS: u64 = 1_048_576;
 
-/// Reviews walked between two reports of how far an export has got.
 const TELLS_EVERY: u64 = 1_000;
 
-/// What the rows of everyone's reviews are called.
 const EVERYONE: &str = "everyone";
 
-/// What an export wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exported {
     pub folder: PathBuf,
-    /// Points of the reading written out.
     pub points: u64,
     /// Points left out because their review no longer holds them where the reading found them:
     /// it was edited since it was read, or this build takes it apart differently.
     pub left_out: u64,
 }
 
-/// Writes a read game's data into a new folder at `to`.
-///
-/// The folder holds subjects, months, points and updates, each as CSV and JSON, and a README.txt
-/// saying what they hold. Says how many reviews of the capture it has walked, and of how many, as
-/// it writes the points.
-///
-/// The files are written into `<to>.partial` and the folder takes its name only once all of them
-/// are whole, so a stopped or failed export leaves nothing that looks finished.
+/// Writes into `<to>.partial` and renames it only once every file is whole, so a stopped or failed
+/// export leaves nothing that looks finished. `on_progress` gets reviews walked and their total.
 ///
 /// # Errors
 ///
-/// Refused where something is already at `to`, a `.partial` folder is left beside it, or a folder
-/// on the way to it cannot be made, which the refusal names. Fails
-/// where the game has not been read, or a file cannot be read or written. Stops, leaving
-/// nothing, once `stop` is set.
+/// Refused where something is already at `to` or a folder on the way to it cannot be made. Fails
+/// where the game has not been read or a file cannot be read or written. Stops, leaving nothing,
+/// once `stop` is set.
 pub fn game(
     out_dir: &Path,
     app_id: u32,
@@ -171,7 +154,6 @@ fn unix_now() -> i64 {
         .unwrap_or(0)
 }
 
-/// Everything about a game the files and the README are written from.
 struct Game<'a> {
     app_id: u32,
     title: String,
@@ -184,7 +166,6 @@ struct Game<'a> {
     updates: Option<Vec<Update>>,
 }
 
-/// How many points went into `points`, in how many rows, and how many were left out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Written {
     points: u64,
@@ -232,7 +213,6 @@ fn write(
 enum Cell {
     Text(String),
     Count(u64),
-    /// A share or a sureness, written to [`PLACES`].
     Decimal(f64),
     Flag(bool),
     /// A figure that does not exist, or one the game page does not show.
@@ -258,7 +238,6 @@ impl Cell {
         value.map_or(Self::Empty, Self::Flag)
     }
 
-    /// The field as it goes into the CSV.
     fn csv(&self) -> Cow<'_, str> {
         match self {
             Self::Text(text) => neutralised(text),
@@ -285,8 +264,7 @@ impl Serialize for Cell {
     }
 }
 
-/// A text as a spreadsheet can be handed it: one that would start a formula starts with a `'`
-/// instead, which every spreadsheet reads as "this is text".
+/// A text that would start a formula starts with a `'` instead, which spreadsheets read as text.
 fn neutralised(text: &str) -> Cow<'_, str> {
     if text.starts_with(FORMULA_STARTS) {
         Cow::Owned(format!("'{text}"))
@@ -309,7 +287,6 @@ fn share(part: u64, whole: u64) -> Option<f64> {
     (whole > 0).then(|| part as f64 / whole as f64)
 }
 
-/// One column of a table, and what it holds, as the README says it.
 struct Column {
     name: String,
     meaning: String,
@@ -322,7 +299,6 @@ fn column(name: impl Into<String>, meaning: impl Into<String>) -> Column {
     }
 }
 
-/// One table, written as `<name>.csv` and `<name>.json` side by side, a row at a time.
 struct Table {
     csv: csv::Writer<BufWriter<File>>,
     json: BufWriter<File>,
@@ -379,7 +355,6 @@ impl Table {
     }
 }
 
-/// A row as a JSON object, each cell under its column's name.
 struct Object<'a> {
     names: &'a [String],
     cells: &'a [Cell],
@@ -395,7 +370,6 @@ impl Serialize for Object<'_> {
     }
 }
 
-/// Whose reviews a row counts: everyone's, or one kind of reviewer's.
 struct Reviewers {
     id: &'static str,
     label: &'static str,
@@ -426,7 +400,6 @@ impl Reviewers {
         }
     }
 
-    /// Why the game page shows no figure of these reviewers, where it shows none.
     fn withheld(&self) -> Option<String> {
         (self.id != EVERYONE && self.reviews < who::ENOUGH).then(|| {
             format!(
@@ -554,7 +527,6 @@ fn subject_columns(report: &ReadReport) -> Vec<Column> {
     columns
 }
 
-/// One subject over some reviewers.
 #[derive(Debug, Clone, Copy, Default)]
 struct Counted {
     raising: u64,
@@ -627,7 +599,6 @@ fn subject_cells(
     cells
 }
 
-/// Every subject for everyone, then every subject for each kind of reviewer the reading counted.
 fn subject_rows(report: &ReadReport, agreement: Option<&ClaimAgreement>) -> Vec<Vec<Cell>> {
     let everyone = Reviewers::everyone(report);
     let mut rows: Vec<Vec<Cell>> = report
@@ -743,7 +714,6 @@ fn month_head(reviewers: &Reviewers, label: &str, reviews: u64, recommended: u64
     ]
 }
 
-/// Everyone's months, then the months of each kind of reviewer the page can show.
 fn month_rows(report: &ReadReport) -> Vec<Vec<Cell>> {
     let everyone = Reviewers::everyone(report);
     let mut rows: Vec<Vec<Cell>> = report
@@ -885,7 +855,6 @@ fn filed_under(reading: &Reading) -> Vec<Filed> {
     filed
 }
 
-/// The cells every row of one review's points ends with.
 fn review_cells(row: &crate::capture::Row, author: &str, app_id: u32) -> Vec<Cell> {
     vec![
         Cell::maybe_text((!author.is_empty()).then(|| {
@@ -904,7 +873,6 @@ fn review_cells(row: &crate::capture::Row, author: &str, app_id: u32) -> Vec<Cel
     ]
 }
 
-/// Where a point sits in its review, and what the reader said about it.
 type Answered = ((u32, u32), Reading);
 
 /// Every point of the reading, a row for each subject it is filed under, in the order the capture
@@ -982,7 +950,6 @@ fn write_points(
     Ok(written)
 }
 
-/// How far the figures can be trusted, in the words the game page uses.
 fn trust(measurement: &Measurement, held_out: Option<HeldOut>) -> String {
     match measurement {
         Measurement::Measured(found) => match (found.rate(), found.interval()) {
@@ -1054,7 +1021,6 @@ fn day_or_unknown(unix: i64) -> String {
     crate::time::iso_day(unix).unwrap_or_else(|| "an unknown day".to_owned())
 }
 
-/// What each file holds, which reader read the game and when, and how far to trust it.
 fn readme(game: &Game<'_>, written: Written) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "{} (Steam app {})", game.title, game.app_id);
@@ -1082,7 +1048,6 @@ fn readme(game: &Game<'_>, written: Written) -> String {
     out
 }
 
-/// Which reviews were read, by what and when, and what to watch for in the figures.
 fn what_was_read(game: &Game<'_>, written: Written) -> String {
     let report = game.report;
     let mut out = String::new();
@@ -1156,7 +1121,6 @@ fn what_was_read(game: &Game<'_>, written: Written) -> String {
     out
 }
 
-/// Each file, what its rows are, and what every column holds.
 fn the_files(game: &Game<'_>, written: Written) -> String {
     let report = game.report;
     let mut out = String::new();
@@ -1212,7 +1176,6 @@ fn the_files(game: &Game<'_>, written: Written) -> String {
     out
 }
 
-/// How the CSV files are laid out, and what a spreadsheet opening them should be told.
 fn reading_the_csv(written: Written) -> String {
     let mut out = String::new();
     let _ = writeln!(
@@ -1254,7 +1217,6 @@ mod tests {
     use crate::read::tests::{CRAWLED, read_corpus_of, read_these};
     use serde_json::{Value, json};
 
-    /// Midday on 1 March 2024.
     const MARCH: i64 = 1_709_294_400;
 
     struct Read {
@@ -1264,7 +1226,6 @@ mod tests {
     }
 
     impl Read {
-        /// The rows whose `column` is `value`, as JSON objects.
         fn rows_where(&self, column: &str, value: &str) -> Vec<&serde_json::Map<String, Value>> {
             self.json
                 .iter()
@@ -1512,7 +1473,6 @@ mod tests {
         assert_eq!(read(out.path(), "empty").json.len(), 0);
     }
 
-    /// A game read and exported, with what the export said as it went.
     struct Fixture {
         out: crate::tempdir::Dir,
         report: ReadReport,
@@ -1536,7 +1496,6 @@ mod tests {
         }
     }
 
-    /// The seven reviews of [`read_corpus_of`].
     fn seven() -> Fixture {
         exported(1, |out| read_corpus_of(out, 1))
     }

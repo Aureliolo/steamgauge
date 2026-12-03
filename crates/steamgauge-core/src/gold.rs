@@ -1,28 +1,8 @@
 //! The claims a person adjudicates, and the page they do it on.
 //!
-//! Everything measured so far is a model agreeing with a model. The docs say so and no
-//! citation can rest on it. What turns a silver set into a gold one is a person reading the
-//! claims themselves, and the only reason that has not happened is that there was nothing to
-//! read them on.
-//!
-//! Two draws, because they answer different questions:
-//!
-//! - **Blind.** A random sample of held-out claims with no answer shown, which is the only kind
-//!   of reading that produces an accuracy figure rather than a ratification. Every held-out claim
-//!   is a candidate: whether a second labeller happened to reach it is a fact about scheduling,
-//!   and a sample that depends on it is a sample of the schedule. Some of what it draws will be
-//!   claims both labellers already answered the same way, in their true proportion, and scoring
-//!   those apart afterwards is what checks the assumption the whole silver standard rests on:
-//!   that two labellers agreeing means both were right.
-//! - **Split.** The claims two labellers answered differently, with both answers shown, which
-//!   is what settles a boundary rather than measuring one.
-//!
-//! The page is one self-contained file that fetches nothing and sends nothing. It holds review
-//! text, so it is written outside the repository and never committed, exactly like a report.
-//!
-//! Each person's answers are kept in a directory of their own, `gold/<name>` inside a set, as
-//! each labelling model's are: two people answering the same claim is the one measure of how
-//! far a person's answer is itself the truth, and it needs both answers kept.
+//! A blind draw of held-out claims gives an accuracy figure. A split draw of claims the labellers
+//! answered differently settles a boundary. The page holds review text, so it is never committed.
+//! Each person's answers live in `gold/<name>` inside a set, so two people's are kept.
 
 use std::path::{Path, PathBuf};
 
@@ -35,16 +15,15 @@ use crate::{
     taxonomy::SHEET,
 };
 
-/// The directory inside each set that holds the people's answers, one directory per person.
 pub const GOLD: &str = "gold";
 
-/// A person's name as it names their directory: lowercase letters, digits and hyphens, as a
-/// GitHub handle is written.
+/// A person's name as it names their directory: lowercase letters, digits and hyphens, at most 39,
+/// none first.
 ///
 /// # Errors
 ///
-/// Refuses anything else. The name becomes a path, and one that climbs out of the set or
-/// differs only in case on one system and not another files answers where nobody looks.
+/// Refuses anything else, since the name becomes a path and one that climbs out of the set or
+/// differs only in case files answers where nobody looks.
 pub fn person(name: &str) -> Result<&str> {
     let fits = !name.is_empty()
         && name.len() <= 39
@@ -62,43 +41,36 @@ pub fn person(name: &str) -> Result<&str> {
     }
 }
 
-/// Where `who` keeps their answers for the set in `set`.
 #[must_use]
 pub fn answers_of(set: &Path, who: &str) -> PathBuf {
     set.join(GOLD).join(who)
 }
 
-/// One claim put in front of a person, with everything needed to judge it and nothing else.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Question {
     pub app_id: u32,
     pub review_id: String,
     pub index: u16,
-    /// The claim itself.
     pub claim: String,
-    /// The review it came from, split around the claim rather than sent whole with an offset
-    /// into it. An offset would be in bytes here and in UTF-16 units in the page that reads
-    /// it, and on the third of this corpus that is not English those are different numbers:
-    /// the highlight would cover the whole review instead of one sentence of it.
+    /// The review split around the claim, not sent whole with an offset: an offset is in bytes here
+    /// and UTF-16 units in the page, which differ on non-English text and would highlight the whole
+    /// review.
     pub before: String,
     pub after: String,
     pub language: String,
-    /// What the labellers said, shown only for a split: `None` on a blind question, because an
-    /// answer on the page is an answer in the reader's head.
+    /// What the labellers said, never on a blind question: an answer on the page is an answer in the
+    /// reader's head.
     pub shown: Option<Vec<Answered>>,
-    /// What the person themselves said the first time, on a re-judgement. Shown beside the
-    /// labellers' answers and the sheet's rule for each, so what is being asked is whether
-    /// they accept the rule, not what they think of the claim cold.
+    /// What the person said the first time, on a re-judgement. Shown beside the rule, so the
+    /// question is whether they accept the rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was: Option<Answered>,
-    /// A subject a reader gave where the person gave another, on a question asking whether it
-    /// would also do. Shown beside the person's own answer and both rules. The answer is yes
-    /// or no, and it is kept apart from the gold label, which it does not change.
+    /// A subject a reader gave where the person gave another, asking whether it would also do.
+    /// Answered yes or no and kept apart from the gold label, which it does not change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<String>,
 }
 
-/// One labeller's answer to a question, as it is shown on a split.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Answered {
     pub subject: String,
@@ -107,65 +79,46 @@ pub struct Answered {
     pub ambiguous: bool,
 }
 
-/// What a draw turned out to be.
 #[derive(Debug, Clone, Default)]
 pub struct GoldDraw {
     pub blind: usize,
     pub split: usize,
     pub games: usize,
-    /// Claims the two labellers answered the same way, which are not worth a person's time:
-    /// counted so the page can say what share of the set was never in question.
+    /// Claims the two labellers answered the same way, counted so the page can say what share was
+    /// never in question.
     pub agreed: usize,
-    /// How many of the blind sample are claims both labellers already answered the same way.
-    /// Not a separate draw: a sample over every held-out claim contains them in their true
-    /// proportion, and scoring them apart afterwards is what tests the assumption the rest of
-    /// the set rests on, that two labellers agreeing means both were right.
+    /// Of the blind sample, how many both labellers answered the same way. They are drawn in their
+    /// true proportion, and scoring them apart tests that two labellers agreeing means both were
+    /// right.
     pub settled: usize,
-    /// Disagreements where neither labeller hedged. Two readers who were both sure and still
-    /// answered differently have found either a real error or a boundary the sheet does not
-    /// draw, and there is nothing else in the set with that much in it per claim read.
+    /// Disagreements where neither labeller hedged: either a real error or a boundary the sheet
+    /// does not draw.
     pub contested_sure: usize,
-    /// Claims held back because they are a template option the reviewer left blank. Counted
-    /// rather than dropped quietly: the number is how much of the reference set was cut before
-    /// the splitter learnt to collapse a ballot, and it is the same fragments the reader is
-    /// being trained on.
+    /// Claims that are a declined template option or hold no proposition, counted rather than
+    /// dropped quietly.
     pub declined: usize,
-    /// Claims held back because this build's splitter no longer cuts the span they name. The
-    /// sets were cut by four splitters over the run, and a label from an earlier one can name
-    /// a template heading since joined to its option, or a comma list since taken apart. The
-    /// words are still in the review and the label is not wrong about them, but there is no
-    /// claim there any more to adjudicate and no reading that could be joined to the answer.
+    /// Claims whose span this build's splitter no longer cuts: an earlier splitter may have joined
+    /// or taken apart what the label names, so no claim is left to adjudicate.
     pub recut: usize,
-    /// Claims held back because the kept text does not hold the words their labeller was handed
-    /// at the bytes the label names: a review edited after its draw, or a set drawn again under
-    /// another cut.
+    /// Claims whose kept text does not hold the words the labeller was handed at the label's bytes,
+    /// as when a review was edited after its draw.
     pub other_words: usize,
-    /// Claims held back because they are written in a script the language they are tagged
-    /// with does not use. The language filter reads Steam's tag, which is the reviewer's
-    /// account setting and not the text: a review tagged English and written in Hangul was
-    /// put in front of somebody who reads English, and a question they cannot read costs the
-    /// same minute as a real one and collects noise.
+    /// Claims in a script their language tag does not use, checked only when languages are asked
+    /// for. Steam's tag is the reviewer's account setting, not the text, and a question nobody can
+    /// read collects noise.
     pub mistagged: usize,
-    /// Which languages the person was asked about, empty for all of them. A sample restricted
-    /// to what the adjudicator reads is a random sample of those languages and not of the
-    /// corpus, and the figure it produces has to say so.
+    /// Languages asked about, empty for all. The sample is then random within those languages, not
+    /// the corpus, and the figure must say so.
     pub languages: Vec<String>,
-    /// Which boundaries the disagreements were narrowed to, empty for all of them. Only the
-    /// splits are aimed. The blind sample stays a random sample of the held-out games, because
-    /// aiming it would make the accuracy figure a fact about the boundaries that were chosen.
+    /// Boundaries the disagreements were narrowed to, empty for all. The blind sample is never
+    /// aimed, or its accuracy would describe the chosen boundaries.
     pub boundaries: Vec<(String, String)>,
-    /// Disagreements left out because they fall on a boundary that was not asked for.
     pub elsewhere: usize,
 }
 
 impl GoldDraw {
-    /// Whether a label is one nobody should be asked about, counted under why.
-    ///
-    /// Nothing anybody can adjudicate is not a hard question, it is a broken one. It costs
-    /// the person the same time as a real claim and the answer it collects is worth nothing
-    /// either way. Four shapes: a template option its author left blank, a claim written in
-    /// a script its tag does not use where a language was asked for, a span this build cuts no
-    /// claim at, and a span whose kept words are not the ones the labeller was handed.
+    /// Whether a label is one nobody should be asked about, counted under why. It is a broken
+    /// question, not a hard one: it costs the person the same time and its answer is worth nothing.
     fn holds_back(
         &mut self,
         label: &ClaimLabel,
@@ -189,11 +142,8 @@ impl GoldDraw {
     }
 }
 
-/// Which games' disagreements to put in front of a person.
-///
-/// The blind sample is always held out, because that is what makes it a measurement. The splits
-/// measure nothing: they settle a boundary, and a boundary settled on one game is settled for
-/// every game, so they may be drawn from anywhere.
+/// The blind sample is always held out, since that makes it a measurement. Splits settle a boundary
+/// for every game, so they may be drawn from anywhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Splits {
     None,
@@ -201,18 +151,13 @@ pub enum Splits {
     Everywhere,
 }
 
-/// What a person is asked, past where the sets and captures are.
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a> {
-    /// How many claims to draw blind.
     pub blind: usize,
     pub splits: Splits,
     pub seed: u64,
-    /// Only claims in these languages, empty for every language.
     pub languages: &'a [String],
-    /// Which second reading the disagreements come from.
     pub reading: &'a str,
-    /// Only disagreements on these boundaries, empty for every boundary.
     pub boundaries: &'a [(String, String)],
 }
 
@@ -224,10 +169,10 @@ type Candidate = ([u8; 32], At, bool, Question);
 /// A disagreement: where it is, whether either labeller hedged, and the question.
 type Contested = (At, bool, Question);
 
-/// One game's draw, its labels and the second reading's, or nothing where the game has no
-/// drawn sample or has never been labelled.
+/// One game's draw, its labels and the second reading's.
 type Set = (Vec<DrawnReview>, Vec<ClaimLabel>, Vec<ClaimLabel>);
 
+/// None where the game has no drawn sample or has never been labelled.
 fn read_set(dir: &Path, reading: &str) -> Result<Option<Set>> {
     let (Ok(sample), Ok(first)) = (
         std::fs::read(dir.join("sample.json")),
@@ -293,12 +238,7 @@ fn indexed<'a>(
     ))
 }
 
-/// Whether a disagreement falls outside the boundaries asked for, counted as it goes past.
-///
-/// A person settles a boundary, and the boundaries are not equally expensive: four of them
-/// carry a third of every disagreement the two readings produce. Asking about those four in
-/// one sitting settles more of the sheet per question than a draw that samples all of them,
-/// and the ones left out are still there to ask about next time.
+/// Counts into `passed` each disagreement that falls outside the boundaries asked for.
 fn elsewhere(wanted: &[(String, String)], first: &str, second: &str, passed: &mut usize) -> bool {
     if wanted.is_empty() {
         return false;
@@ -310,18 +250,13 @@ fn elsewhere(wanted: &[(String, String)], first: &str, second: &str, passed: &mu
     !asked
 }
 
-/// Whether a labeller signalled doubt, by any of the three means the sheet gives them.
 fn hedged(label: &ClaimLabel) -> bool {
     label.ambiguous || label.split_wrong || label.confidence == "low"
 }
 
-/// The scripts a Steam language is written in.
-///
-/// Steam's tag is the reviewer's account setting, not the text, and the two disagree often
-/// enough that six of eight labellers reported it independently. Reading the tag is right
-/// for the reader, which sees the tag at inference too. It is wrong for a person, who is
-/// asked to read the words. Japanese takes Han as well as kana, and Chinese only Han, so a
-/// Japanese review tagged Chinese passes and the reverse does not.
+/// Steam's tag is the reviewer's account setting, not the text, so a person is asked only about
+/// words in a script the tag uses. Japanese takes Han as well as kana and Chinese only Han: a
+/// Chinese review tagged Japanese passes and a Japanese review tagged Chinese does not.
 fn scripts_of(language: &str) -> &'static [Script] {
     match language {
         "russian" | "ukrainian" | "bulgarian" => &[Script::Cyrillic],
@@ -347,8 +282,7 @@ enum Script {
     Arabic,
 }
 
-/// Which script a letter belongs to, for the scripts Steam reviews arrive in. Anything else
-/// is not evidence either way.
+/// Letters of any other script are not evidence either way.
 const fn script_of(letter: char) -> Option<Script> {
     Some(match letter as u32 {
         0x0041..=0x024F => Script::Latin,
@@ -363,12 +297,8 @@ const fn script_of(letter: char) -> Option<Script> {
     })
 }
 
-/// Whether a claim's letters are mostly of a script the language it is tagged with does not
-/// use.
-///
-/// Mostly rather than all, because an English review names a Japanese boss and a Korean
-/// one quotes an English error message, and only where there are enough letters to say,
-/// since "10/10" is written in every language on Steam.
+/// Mostly rather than all, because an English review names a Japanese boss, and only with enough
+/// letters to say, since a short word like "gg" is written in every language on Steam.
 #[must_use]
 pub fn written_in_another_script(language: &str, text: &str) -> bool {
     const ENOUGH_LETTERS: usize = 4;
@@ -385,18 +315,13 @@ pub fn written_in_another_script(language: &str, text: &str) -> bool {
     theirs + others >= ENOUGH_LETTERS && others > theirs
 }
 
-/// Whether this build still cuts a claim exactly where the label says one is.
-///
-/// A gold answer is keyed to a span, so a label naming one the splitter has since joined to
-/// its neighbour or taken apart describes a claim no reader will ever be handed. Asking about
-/// it spends the same minute as a real question and the answer can be joined to nothing.
+/// A gold answer is keyed to a span, so a label naming one the splitter has since joined or taken
+/// apart describes a claim no reader will be handed.
 #[must_use]
 pub fn still_cut(cut: &crate::claimset::CutSpans, label: &ClaimLabel) -> bool {
     crate::claimset::cut_at(cut, label).is_some()
 }
 
-/// The claim a label names and the review around it, as this build cuts and shows it, or
-/// nothing where this build cuts no claim there.
 fn as_written<'a>(
     cut: &'a crate::claimset::CutSpans,
     shown: &mut std::collections::HashMap<&'a str, Rejoined>,
@@ -406,7 +331,6 @@ fn as_written<'a>(
     shown_at(cut, shown, &label.review_id, span)
 }
 
-/// The claim cut at `span` of a review, with what stands before and after it.
 fn shown_at<'a>(
     cut: &'a crate::claimset::CutSpans,
     shown: &mut std::collections::HashMap<&'a str, Rejoined>,
@@ -425,16 +349,10 @@ fn shown_at<'a>(
     ))
 }
 
-/// Draws the claims a person should read.
+/// The blind sample comes from held-out games only, because a gold figure has to be about games
+/// that chose nothing.
 ///
-/// Held-out games because a gold figure has to be about games that chose nothing: a person
-/// adjudicating the games the model trained on would produce a number that flatters every part
-/// of the chain at once.
-///
-/// Each review is cut again from the text kept for it. The sets were cut by several
-/// splitters, so a stored span may be one this build joins to its neighbour or takes apart,
-/// and only the review itself can tell which. It is also what shows the review with its own
-/// line breaks rather than as the labeller's pieces.
+/// Each review is cut again from its kept text, since stored spans may come from an older splitter.
 ///
 /// # Errors
 ///
@@ -448,11 +366,9 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
         reading,
         boundaries,
     } = *asked;
-    // Ranked, whether the two labellers had both answered it, and the question itself.
     let mut blind: Vec<Candidate> = Vec::new();
-    // Ranked as they are collected: a claim both readers answered without hedging, and still
-    // answered differently, is the sharpest question in the set, and a person's time is worth
-    // most there. Sorting on it puts those first rather than leaving them in file order.
+    // A claim both readers answered without hedging and still differed on is the sharpest
+    // question, so `assemble` puts those first rather than in file order.
     let mut split: Vec<Contested> = Vec::new();
     let mut found = GoldDraw::default();
 
@@ -478,9 +394,8 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
 
         for label in &first {
             // A person cannot adjudicate a language they do not read, and a question they cannot
-            // answer is worse than one that was never asked: it sits in the count, it cannot be
-            // skipped honestly, and whatever they put is noise wearing the one label in this
-            // project that is allowed to be called truth.
+            // answer is worse than none: it sits in the count and cannot be skipped honestly, so
+            // the answer is noise.
             if !languages.is_empty() && !languages.iter().any(|one| one == &label.language) {
                 continue;
             }
@@ -506,9 +421,9 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
                 offered: None,
             };
 
-            // The same key for both pools, so a control claim lands wherever its review lands
-            // rather than in a block of its own. A person who can tell which questions are the
-            // control is answering a different question on them.
+            // Keyed by the review alone, whether or not the readers agreed, so a control claim lands
+            // wherever its review lands rather than in a block of its own. A person who can tell
+            // which questions are the control is answering a different question on them.
             let rank =
                 crate::bounded::rank(seed, "gold-blind", &format!("{app_id}#{}", label.review_id));
 
@@ -539,11 +454,9 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
                 ));
             }
 
-            // Every held-out claim is a candidate, whether or not a second labeller reached it and
-            // whether or not the two agreed. Drawing only from claims nobody read twice made the
-            // sample a fact about where the second pass had got to. Drawing only from the ones
-            // they agreed on is worse in a quieter way: those are the easy claims, and an
-            // accuracy figure over them alone is the flattering half of the corpus.
+            // Every held-out claim is a candidate, whether or not a second labeller reached it or
+            // the two agreed. Only claims nobody read twice would sample the schedule, and only
+            // agreed ones the easy half of the corpus.
             if !held_out {
                 continue;
             }
@@ -563,7 +476,6 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
     Ok((questions, found))
 }
 
-/// Each label's answer, by the claim this build cuts it at.
 fn by_claim<'a>(
     cut: &crate::claimset::CutSpans,
     labels: &'a [ClaimLabel],
@@ -582,29 +494,16 @@ fn by_claim<'a>(
         .collect()
 }
 
-/// Draws every gold answer that differs from the first labeller's, to be judged again with
-/// the sheet's rule in view.
+/// Draws every gold answer that differs from the first labeller's, to be judged with the sheet's
+/// rule in view.
 ///
-/// A blind answer measures how often the labels agree with a person reading cold, and that is
-/// the only thing it should measure. What it cannot say is why they differ: a rule the sheet
-/// lacks, a rule it has that nobody applied, or a claim two readings fit. Shown their own
-/// answer, the labellers' and the boundary each category draws, a person either accepts the
-/// rule, in which case the first answer was a miss and the label stands, or rejects it, in
-/// which case the rule is what has to change. Only the second kind is worth a relabel.
-///
-/// Answered on the same page and keyed by the same claim, so a re-judgement replaces the
-/// first answer at the next ingest and the gold set carries one answer per claim. The page
-/// marks an answer given with the rule in view as `rejudged`, which is how it tells one from
-/// the first answer sitting in the same file under the same claim, and how the ingest counts
-/// them.
-///
-/// Shown as [`draw`] shows a claim, from the review's kept text, and only where this build
-/// still cuts it: an answer about a span the splitter has since moved is about no claim at all.
+/// Keyed by the same claim, so it replaces the first answer at ingest, and the page marks it
+/// `rejudged` to tell the two apart. Shown as [`draw`] shows a claim, where this build still cuts
+/// it.
 ///
 /// # Errors
 ///
-/// Fails if a reference set cannot be read, or a game with answers to judge keeps no review
-/// text.
+/// Fails if a reference set cannot be read, or a game with answers to judge keeps no review text.
 pub fn rejudge(reference: &Path, reading: &str, who: &str) -> Result<(Vec<Question>, GoldDraw)> {
     let mut questions = Vec::new();
     let mut found = GoldDraw::default();
@@ -680,14 +579,9 @@ pub fn rejudge(reference: &Path, reading: &str, who: &str) -> Result<(Vec<Questi
     Ok((questions, found))
 }
 
-/// A person's judgement of whether a subject other than their own would also do for a claim.
-///
-/// Human writing is not one subject a sentence: "then you meet Jar Jar and follow him to the
-/// Gungan base" is the story as much as the level. A reader scored only against the person's
-/// single answer is counted wrong every time it names the other fair one, which understates it
-/// against the one judge whose view is the truth. So the person is asked, once for each subject
-/// a reader has actually proposed, and the answer is kept beside the gold label rather than in
-/// it: the label is what they would say, this is what they would accept.
+/// Human writing often fairly carries two subjects, so a reader naming the other one is not wrong.
+/// Kept beside the gold label, not in it: the label is what they would say, this is what they would
+/// accept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Acceptable {
     pub review_id: String,
@@ -697,10 +591,8 @@ pub struct Acceptable {
     pub by: String,
 }
 
-/// The file the judgements are kept in, beside the person's answers.
 pub const ACCEPTABLE: &str = "acceptable.json";
 
-/// The judgements `who` has made for the set in `set`, or none.
 #[must_use]
 pub fn acceptable_in(set: &Path, who: &str) -> Vec<Acceptable> {
     std::fs::read(answers_of(set, who).join(ACCEPTABLE))
@@ -709,8 +601,8 @@ pub fn acceptable_in(set: &Path, who: &str) -> Vec<Acceptable> {
         .unwrap_or_default()
 }
 
-/// Keeps `judged` with the set's judgements, a later one replacing an earlier one about the
-/// same claim and subject. Returns how many are kept in all.
+/// Keeps `judged` with the set's judgements, a later one replacing an earlier one about the same
+/// claim and subject. Returns how many are kept in all.
 ///
 /// # Errors
 ///
@@ -732,11 +624,8 @@ pub fn keep_acceptable(set: &Path, who: &str, judged: &[Acceptable]) -> Result<u
     Ok(kept.len())
 }
 
-/// Every gold claim the library's reader answered with a subject other than the person's, and
-/// that the person has not yet judged, as a question asking whether that subject would also do.
-///
-/// The reader's answer is the one the library was read with, so what is asked about is what the
-/// tool actually says. A claim the reader declined, or answered as the person did, is not asked.
+/// The reader's answer is the one the library was read with, so what is asked is what the tool
+/// says. A claim the reader declined, answered as the person did, or already judged is not asked.
 ///
 /// # Errors
 ///
@@ -830,11 +719,9 @@ pub fn offered(reference: &Path, library: &Path, who: &str) -> Result<(Vec<Quest
     Ok((questions, found))
 }
 
-/// Takes the blind sample first, then leaves the disagreements whatever it did not claim.
-///
-/// Order matters and it is the whole point. Letting the disagreements go first leaves the blind
-/// sample drawn only from claims the two labellers agreed on, which are the easy ones, and an
-/// accuracy figure over those alone is the flattering half of the corpus.
+/// Takes the blind sample first, then leaves the disagreements what it did not claim. Disagreements
+/// first would leave the blind sample only agreed claims, the easy ones, and flatter the accuracy
+/// figure.
 fn assemble(
     mut blind: Vec<Candidate>,
     mut split: Vec<Contested>,
@@ -855,28 +742,21 @@ fn assemble(
         split.into_iter().partition(|(_, hedged, _)| !hedged);
     found.contested_sure = sharp.len();
 
-    // Sharpest first, then the blind sample, then the rest. Two readers who were both sure and
-    // still disagreed are the shortest list worth anyone's time, and there are only ever a few
-    // dozen of them. Asking them after a thousand blind claims is asking them of somebody who
-    // has stopped. Putting them first costs the blind sample nothing, because a prefix of a
-    // randomly ordered sample is still a random sample, so whatever of it gets answered stands
-    // on its own.
+    // Sharpest first, then the blind sample, then the rest. They are a few dozen, and asked after a
+    // thousand blind claims they reach somebody who has stopped. A prefix of a random sample is
+    // still random, so this costs the blind sample nothing.
     let mut questions: Vec<Question> = sharp.into_iter().map(|(_, _, q)| q).collect();
     questions.extend(blind.into_iter().map(|(_, _, _, q)| q));
     questions.extend(doubted.into_iter().map(|(_, _, q)| q));
     questions
 }
 
-/// A review as this build cuts it, put back together, and where each claim lands in the result.
-///
-/// Each claim reads as the reader is handed it, with markup taken out, and the claims stand
-/// apart as the reviewer set them: on a line of their own where a line break came between
-/// them, a paragraph apart where a blank line did, a space apart otherwise. Run together, a
-/// heading, a list or a ballot reads as one long sentence, and the person cannot see why the
-/// claim in front of them ends where it does.
+/// Claims stand apart as the reviewer set them: a line apart for a line break, a paragraph for a
+/// blank line, a space otherwise. Run together, a heading, list or ballot reads as one long
+/// sentence.
 struct Rejoined {
     text: String,
-    /// Where the claim sits in the review, its byte offset into `text`, and its length there.
+    /// Each claim's span, its byte offset into `text` and its length there.
     claims: Vec<(crate::claims::Span, usize, usize)>,
 }
 
@@ -928,10 +808,7 @@ fn answered(label: &ClaimLabel) -> Answered {
 const STYLE: &str = include_str!("gold.css");
 const SCRIPT: &str = include_str!("gold.js");
 
-/// Renders the page `who` adjudicates on: one file, fetching nothing, sending nothing.
-///
-/// Every
-/// answer it exports carries their name, so a file handed back is filed under the person it
+/// Every answer it exports carries `who`'s name, so a returned file is filed under the person it
 /// was made for whoever runs the ingest.
 #[must_use]
 pub fn render(questions: &[Question], found: &GoldDraw, who: &str) -> String {
@@ -975,7 +852,6 @@ pub fn render(questions: &[Question], found: &GoldDraw, who: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The usual draw: every language, the `second` reading, every boundary.
     fn asking(blind: usize, splits: Splits) -> Asked<'static> {
         Asked {
             blind,
@@ -987,10 +863,8 @@ mod tests {
         }
     }
 
-    /// A review this build cuts into three claims.
     const THREE: &str = "The game runs badly on my laptop. The art style looks great to me. It is worth the full price.";
 
-    /// These reviews kept beside the game's sets in `game`, as a draw keeps them.
     fn kept(game: &Path, reviews: &[(&str, &str)]) {
         crate::claimset::keep_reviews(
             game,
@@ -1005,7 +879,6 @@ mod tests {
         .unwrap();
     }
 
-    /// Claim 0 of a handout, `text` drawn at the bytes `start` to `end`.
     fn handed(text: &str, start: u32, end: u32) -> DrawnClaim {
         DrawnClaim {
             index: 0,
@@ -1015,13 +888,11 @@ mod tests {
         }
     }
 
-    /// Where this build cuts claim `index` of `text`.
     fn span_of(text: &str, index: usize) -> (usize, usize) {
         let (at, _) = &crate::claims::claims_of(text)[index];
         (at.start, at.end)
     }
 
-    /// A review as a draw records it, cut by this build.
     fn drawn_from(id: &str, app_id: u32, subset: &str, text: &str) -> serde_json::Value {
         let claims: Vec<serde_json::Value> = crate::claims::claims_of(text)
             .into_iter()
@@ -1034,7 +905,6 @@ mod tests {
             "subset": subset, "claims": claims})
     }
 
-    /// The first labeller's label of claim `index` of review `r1`, which reads `text`.
     fn label_of(app_id: u32, text: &str, index: u16, subject: &str) -> serde_json::Value {
         let (start, end) = span_of(text, usize::from(index));
         serde_json::json!({
@@ -1046,10 +916,8 @@ mod tests {
         })
     }
 
-    /// A reference set on disk, with the text of the review it was drawn from: one held-out
-    /// game and one training game, each with three claims. The second labeller reads two of
-    /// them, agreeing on one and differing on the other, and never sees the third, which is
-    /// therefore the only one left to read blind.
+    /// A held-out and a training game, three claims each. The second labeller reads two of them,
+    /// agreeing on one, so the third is read once only.
     fn a_reference_set(root: &Path) {
         for app_id in [214_490_u32, 296_970_u32] {
             let dir = root.join(app_id.to_string());
@@ -1185,11 +1053,9 @@ mod tests {
 
     #[test]
     fn the_blind_sample_does_not_depend_on_where_the_second_labelling_got_to() {
-        // Drawing blind only from claims nobody had read twice made the accuracy figure a
-        // figure about whichever games the second pass had not reached. In the real set that
-        // was four of the ten held-out games, 486 of 1,000 claims from one of them, and
-        // finishing those four would have emptied the sample entirely. Coverage of the second
-        // reading is a fact about scheduling. It must not decide what a person is asked.
+        // Drawing blind only from claims nobody read twice made the accuracy figure about whichever
+        // games the second pass had not reached. Second-reading coverage is scheduling and must not
+        // decide what a person is asked.
         let root = std::env::temp_dir().join(format!("steamgauge-blind-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -1231,9 +1097,8 @@ mod tests {
 
     #[test]
     fn the_sharpest_disagreements_come_before_the_blind_sample() {
-        // A person stops when they stop. The few dozen claims two confident readers answered
-        // differently are the shortest high-value list in the set, and putting them behind a
-        // thousand blind claims is putting them in front of somebody who has already left.
+        // A person stops when they stop, so the few dozen claims two confident readers split on go
+        // first, ahead of a thousand blind ones.
         let root = std::env::temp_dir().join(format!("steamgauge-order-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -1257,17 +1122,15 @@ mod tests {
 
     #[test]
     fn the_blind_sample_is_not_only_the_claims_the_labellers_agreed_on() {
-        // Claims two labellers agreed on are the easy ones. If the disagreements are taken for
-        // the split pool before the blind sample is drawn, the sample is left with nothing but
-        // agreed claims and the accuracy figure is the flattering half of the corpus. Once
-        // every held-out game had been read twice that is exactly what happened: 1,000 of 1,000
-        // blind claims were agreed ones.
+        // Claims two labellers agreed on are the easy ones. Taking the disagreements for the split
+        // pool before the blind draw would leave the sample only agreed claims and flatter the
+        // accuracy figure.
         let root = std::env::temp_dir().join(format!("steamgauge-bias-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         a_reference_set(&root);
 
-        // One claim short of the three the held-out game has, so the draw has to choose.
+        // The blind sample takes all three of the held-out game's claims, its disagreement included.
         let (questions, counts) = draw(&root, &asking(3, Splits::Everywhere)).unwrap();
         let blind: Vec<&Question> = questions
             .iter()
@@ -1293,10 +1156,9 @@ mod tests {
 
     #[test]
     fn a_disagreement_neither_labeller_hedged_is_asked_before_one_they_doubted() {
-        // A person adjudicates until they stop, not until the list ends, so the order is the
-        // whole of what their hour buys. Two readers who were both sure and still disagreed
-        // have found a real error or an undrawn boundary. One where either hedged is usually
-        // just a hard claim, and burying the first behind the second wastes the draw.
+        // A person adjudicates until they stop, so order is what their hour buys. Two sure readers
+        // who disagreed found a real error or an undrawn boundary. A hedged one is usually a hard
+        // claim, and burying the first behind it wastes the draw.
         let root = std::env::temp_dir().join(format!("steamgauge-sharp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("214490").join("second")).unwrap();
@@ -1340,9 +1202,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Steam's tag is the reviewer's account setting, and a review tagged English and written
-    /// in Hangul was put in front of somebody who reads English. The question they cannot
-    /// read is held back. The one that names a foreign word is not.
+    /// A review tagged English and written in Hangul is held back, since the person cannot read
+    /// it. One that only names a foreign word is not.
     #[test]
     fn a_claim_written_in_a_script_its_tag_does_not_use_is_not_asked() {
         assert!(written_in_another_script(
@@ -1381,17 +1242,9 @@ mod tests {
         );
     }
 
-    /// A label from an earlier splitter can name a span this build cuts elsewhere: a template
-    /// heading since joined to the option under it, a comma list since taken apart. The words
-    /// are still in the review, so nothing about the label is wrong, but there is no claim
-    /// there to adjudicate and no reading that could ever be joined to the answer. Those rise
-    /// to the front of the queue on their own, because two labellers reading a fragment land
-    /// differently as often as they land together.
-    ///
-    /// The label's span is brought to its words before it is looked for, the way the measure
-    /// joins it: a label cut under rules that left the bullet on still names the claim under
-    /// the bullet, and holding it back here while the measure scores it would make the two
-    /// disagree about which labels this build still cuts.
+    /// A label from an earlier splitter can name a span this build cuts elsewhere, so no claim is
+    /// there to adjudicate. The span is brought to its words before it is looked for, as the
+    /// measure joins it, so the two agree about which labels this build still cuts.
     #[test]
     fn a_span_this_build_no_longer_cuts_is_not_put_in_front_of_anybody() {
         let text = "- Too hard for me.\n- Great music.";
@@ -1472,11 +1325,9 @@ mod tests {
         assert!(!elsewhere(&[], "story", "price", &mut passed));
     }
 
-    /// Since a heading introduces every box ticked under it, two claims of one review can
-    /// begin with the same words, and a template with the same option ticked twice makes two
-    /// claims that are the same words throughout. Finding a claim by searching the rejoined
-    /// text for it would highlight the first one both times, and the person would answer the
-    /// same sentence twice without either question looking wrong.
+    /// Two claims of one review can begin with the same words, or be the same throughout. Searching
+    /// the rejoined text would highlight the first both times and the person would answer one
+    /// sentence twice.
     #[test]
     fn a_claim_is_found_by_where_it_sits_and_not_by_what_it_says() {
         let text = "Audience\n\u{2611} Adults\n\nAudience\n\u{2611} Adults";
@@ -1512,10 +1363,8 @@ mod tests {
 
     #[test]
     fn an_option_the_reviewer_left_blank_is_never_put_in_front_of_a_person() {
-        // Most of the reference set was cut before the splitter collapsed a ballot template,
-        // so these fragments are still in it, and they cluster in the disagreement pool
-        // because two labellers reading an unchosen option rarely land the same way. They are
-        // not hard questions. They are unanswerable ones wearing the costume of the hardest.
+        // A declined option's words mean the opposite of what they say, so it is unanswerable,
+        // not hard.
         let root = std::env::temp_dir().join(format!("steamgauge-ballot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("214490").join("second")).unwrap();
@@ -1917,7 +1766,6 @@ mod tests {
         );
     }
 
-    /// The label of claim `claim` of `THREE`, filed under `index` in another handout's numbering.
     fn numbered(claim: u16, index: u16, subject: &str) -> serde_json::Value {
         let mut label = label_of(214_490, THREE, claim, subject);
         label["index"] = index.into();
@@ -2040,8 +1888,6 @@ mod tests {
         );
     }
 
-    /// A person's answer to the second sentence of `THREE` and a second reading of it, each
-    /// stored from the space in front of its words where `wide` says so.
     fn rejudged_with(wide_answer: bool, wide_second: bool) -> (GoldDraw, Vec<String>) {
         let root = crate::tempdir::Dir::new();
         let set = root.path().join("214490");
@@ -2179,8 +2025,6 @@ mod tests {
         );
     }
 
-    /// A game read by the reader: two reviews, the first cut into a claim about the Deck and one
-    /// about the story, the second into one about the Deck, all three put under a subject.
     fn read_library(snapshot: &Path) {
         let reviews = [
             serde_json::json!({"recommendationid": "1", "review": "Runs badly on Steam Deck. Great story.",

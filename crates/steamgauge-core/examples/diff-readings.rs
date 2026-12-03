@@ -1,14 +1,7 @@
 //! Where two readings of the same corpus disagree, claim by claim.
 //!
-//! Two things about a reader can change without changing what it is: the batch a claim is read
-//! in, and the graph it is read through. Neither should move an answer, and in half precision
-//! both can, because a batch is padded to its longest claim and a fused kernel rounds where a
-//! separate one did not. A rate is too coarse to see it: two readings can decline the same
-//! share of the corpus and disagree about which claims.
-//!
-//! Joins on the claim rather than the row, so it is honest about two files of different
-//! lengths: a claim in one and not the other is reported as such rather than shifting every
-//! comparison after it by one.
+//! In half precision batch padding and fused kernels can move an answer a rate is too coarse to
+//! show. Joins on the claim, not the row, so a claim in only one file is reported as such.
 //!
 //!     cargo run --release -p steamgauge-core --example diff-readings -- a.parquet b.parquet
 
@@ -16,7 +9,6 @@ use std::collections::HashMap;
 
 use steamgauge_core::figure_text::thousands;
 
-/// What one reading said of one claim.
 type Said = (Option<String>, f32, String);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -25,11 +25,9 @@ import { active, jobItem, jobs, onWork, queue, settle, stop, taskName } from './
 
 let overview = null;
 let busy = false;
-/* The reader the welcome offers, and the models a job is fetching now, by the names jobs use. */
 let readerKey = null;
 let fetching = new Set();
 
-/* Waiting jobs named before the rest are counted instead. */
 const WAITING_SHOWN = 6;
 const FINISHED_SHOWN = 2;
 
@@ -56,8 +54,6 @@ const ICONS = {
 function setUpCockpit({ openGame, openSubject }) {
   page('cockpit', el('cockpit'), load);
 
-  /* Everything running, the next few waiting, and the last few finished: a library-wide update
-     queues a job for every game, and listing seventy of them would bury the one running. */
   onWork((all) => {
     /* Fetching a model is part of the welcome, not a sign the library is under way. */
     busy = all.some((job) => job.task.kind !== 'fetch_model');
@@ -123,9 +119,8 @@ function setUpCockpit({ openGame, openSubject }) {
   }
 }
 
-/* Everything running and the last few finished as cards, and what waits as one line of names: a
-   library-wide update queues a job for every game, and drawing seventy of them would bury the
-   one running and push everything else down the page. */
+/* Everything running, the next few waiting, and the last few finished: a library-wide update
+   queues a job for every game, and listing seventy of them would bury the one running. */
 function drawWork(all) {
   const running = all.filter((job) => job.state === 'running');
   const waiting = all.filter((job) => job.state === 'queued');
@@ -155,7 +150,6 @@ function drawWork(all) {
   );
 }
 
-/* A waiting job in a few words, with the way to take it off the list. */
 function waitingChip(job) {
   const chip = make('li', 'chip queued', job.name ? make('span', 'chip-name', job.name) : null);
   chip.dataset.job = job.id;
@@ -169,7 +163,7 @@ function waitingChip(job) {
 }
 
 /* An empty library with nothing on its way is a first visit: the welcome stands in for the
-   cockpit until there is something to steer. */
+   cockpit. */
 function welcome(found) {
   const first = found.games === 0 && !busy;
   el('cockpit-empty').hidden = !first;
@@ -187,8 +181,7 @@ function laterChosen() {
   }
 }
 
-/* The reader before a first game: what this computer has, the reader it reads with and why, and
-   the download against the room left, offered now so it runs while a first game is chosen. */
+/* Offered now so the download runs while a first game is chosen. */
 async function drawReady() {
   let found;
   try {
@@ -225,7 +218,6 @@ async function drawReady() {
   el('ready-actions').hidden = false;
 }
 
-/* The reader's download, drawn in the card that offered it. */
 function drawFetch(job) {
   const holder = el('ready-job');
   if (!job) {
@@ -259,9 +251,8 @@ const inRight = (placing, at) => Math.floor(placing / 2 ** at) % 2 === 1;
    stays put while what it holds grows and shrinks by a line or two. */
 const SETTLED = 96;
 
-/* Puts each panel in whichever lane leaves the two closest to level, in the order a person
-   reads them, what is new always first on the left. Placed only when the figures are drawn or
-   the window is resized, never as work moves, so no panel shifts under the pointer. */
+/* Placed only when the figures are drawn or the window is resized, never as work moves, so no
+   panel shifts under the pointer. */
 function balance() {
   const left = el('lane-left');
   const right = el('lane-right');
@@ -349,8 +340,6 @@ function fact(term, value, under) {
   );
 }
 
-/* One thing the library would be better for, the games it concerns, and the one action that
-   deals with all of them. */
 function attention({ iconName, tone, title, games, describe, action, openGame }) {
   if (games.length === 0) {
     return null;
@@ -437,15 +426,13 @@ function drawHealth(found, openGame) {
   );
 }
 
-/* Moves shown of each kind before the rest are counted instead. */
 const MOVES_SHOWN = 8;
 
 function more(count, what) {
   return count > 0 ? make('li', 'move more', `and ${whole.format(count)} more ${what}`) : null;
 }
 
-/* The figures, then the months they cover on a line of their own under the row. The panel says
-   once what they are set against. */
+/* The panel says once what the figures are set against. */
 function figures(shift, from, to) {
   return [
     make(
@@ -553,7 +540,7 @@ function modelItem(model) {
 
 function drawMachine(found) {
   const { machine } = found;
-  /* A card's memory is sold in binary gigabytes: a 24 GB card reports 25.8 decimal ones. */
+  /* A card's memory is sold in binary gigabytes, so decimal ones read larger. */
   const memory =
     machine.card_bytes === null ? null : `${Math.round(machine.card_bytes / 2 ** 30)} GB`;
   /* A model that is not published yet is nobody's to download, so it is not counted. */

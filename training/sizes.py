@@ -35,8 +35,6 @@ MINUTES_FROM = 600
 
 
 class Size(TypedDict):
-    """One reader size's measured figures, as `reader-sizes.json` holds them."""
-
     name: str
     ships: bool
     run: str
@@ -51,16 +49,12 @@ class Size(TypedDict):
 
 
 class Measured(TypedDict):
-    """What each column of the table was measured on."""
-
     frontier: str
     card: str
     processor: str
 
 
 class Sizes(TypedDict):
-    """The contents of `reader-sizes.json`."""
-
     measured: Measured
     sizes: list[Size]
 
@@ -95,10 +89,7 @@ def _memory(mib: int | None) -> str:
 def table(sizes: Sizes) -> str:
     """Return the shipped sizes as a Markdown table, with what each column was measured on.
 
-    The notes on what was measured sit beneath the table.
-
-    A size that does not ship stays in the data file for the record but is left off the table:
-    a figure for a model nobody can download is a figure nobody can check.
+    A size that does not ship stays in the data file but is left off: nobody can check it.
     """
     measured = sizes["measured"]
     rows = [
@@ -137,18 +128,15 @@ def table(sizes: Sizes) -> str:
 
 
 def load(path: Path = SIZES) -> Sizes:
-    """Return the measured sizes from the data file."""
     return cast("Sizes", json.loads(path.read_text(encoding="utf-8")))
 
 
 def in_page(text: str, rendered: str) -> str:
-    """Return `text` with the block between the markers replaced by `rendered`."""
     start, end = text.index(OPENS), text.index(CLOSES)
     return text[: start + len(OPENS)] + "\n" + rendered + "\n" + text[end:]
 
 
 def main() -> None:
-    """Print the table, or write it into the accuracy page."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--write", action="store_true", help="write the table into docs/accuracy.md"

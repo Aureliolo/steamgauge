@@ -1,13 +1,6 @@
 //! Every term every counted game shows, and the three things a reader would object to.
 //!
-//! The rules about what a term list may hold are easy to state and easy to break somewhere
-//! else: a list must not show one word in two forms, must not show a word that only turns what
-//! follows, and a term of one or two letters is usually an abbreviation and occasionally a
-//! fragment of something. A change to the cut is checked on the page it was found on, and this
-//! asks the same question of all fifty-odd pages at once.
-//!
-//! Reads what is on disk. Nothing is counted here, so a change to the cut needs `recount`
-//! before this says anything about it.
+//! Reads what is on disk and counts nothing, so a change to the cut needs `recount` first.
 //!
 //!     cargo run --release -p steamgauge-core --example shown-terms [-- --all]
 
@@ -98,8 +91,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Whether a term is written in a script that puts spaces between words, so that its length
-/// says something: two Chinese characters are a word and two English letters are not.
+/// Whether a term is written in a script that spaces words, so its length says something: two
+/// Chinese characters are a word and two English letters are not.
 fn spaced(term: &str) -> bool {
     !term
         .chars()

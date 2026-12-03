@@ -1,31 +1,18 @@
-// The changelog half of a release's notes, split by whether an entry reaches the binary
-// somebody downloads.
-//
-// A flat list of pull request titles, which is what `gh release create --generate-notes`
-// writes, describes each change and not its reach. Most of what lands here is training runs,
-// reference data, the browser checks and CI. A reader deciding whether a release is worth
-// taking has to guess which titles changed the program they run, and a wrong guess costs both
-// ways: an upgrade for a change that touches nothing they install, and a skipped release that
-// fixed their problem. So the split is computed from the files each pull request touched, not
-// from its title or a label somebody remembers to add.
+// The changelog half of a release's notes, split by whether an entry reaches the binary people download.
+// A flat list of titles describes each change, not its reach, so the split is computed from the files
+// each pull request touched, not a title or label. The commit defaults to the tag (a dry run passes the
+// commit it built). Needs history down to the previous release, so fetch-depth 0.
 //
 //   GH_TOKEN="$(gh auth token)" GITHUB_REPOSITORY=Aureliolo/steamgauge \
 //     node tools/release/notes.mjs v0.1.0 [<commit>]
-//
-// The commit defaults to the tag. A dry run passes the commit it built, whose tag does not exist
-// yet. Needs the history down to the previous release, so a checkout with fetch-depth 0.
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 
 import { answered, askGitHub, fromEnvironment, isMain, pause } from './github.mjs';
 import { compareVersions, parseVersion } from './version.mjs';
 
-// What decides the bytes of a release archive. Everything under crates/ is compiled in or
-// shipped beside the binary, except the examples and tests, which are neither. The toolchain
-// file picks the compiler, release-build.yml and package.sh assemble the archives and the
-// installers and say what goes in, runtime-dlls.mjs picks the C++ runtime that ships beside the
-// Windows binary, third-party/ with notices.mjs writes the THIRD-PARTY-NOTICES.txt each archive
-// carries, and package-managers.sh writes the Scoop manifest the release carries.
+// What decides the bytes of a release archive. Under crates/ only examples, tests and benches are left out, as
+// neither is compiled in or shipped. The rest are the build, packaging and notice inputs.
 const SHIPPED = [
   'crates/',
   'Cargo.toml',
@@ -59,16 +46,13 @@ function shipsInDownload(files) {
   );
 }
 
-// The number GitHub appends to a squashed pull request's subject.
 function pullRequestNumber(subject) {
   const match = PULL_REQUEST_SUFFIX.exec(subject);
   return match === null ? null : Number(match.groups.number);
 }
 
-// The newest release strictly below `version`, rather than simply the newest one. At release
-// time those agree, since the tag has no release yet. Pointed at a tag already published, the
-// second compares against the release itself, finds nothing between, and says a release changed
-// nothing. A changelog that is only right at one moment cannot be checked afterwards.
+// The newest release strictly below `version`, not simply the newest: pointed at a tag already published, the
+// newest compares against itself, finds nothing between and says a release changed nothing.
 function previousRelease(tags, version) {
   return (
     tags

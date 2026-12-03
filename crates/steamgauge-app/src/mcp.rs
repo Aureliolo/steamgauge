@@ -1,11 +1,6 @@
-//! A program that speaks the Model Context Protocol steering `SteamGauge`.
-//!
-//! The open app owns the library, the work board and the window, so it is the server: it listens
-//! on a local socket only this user can reach, and every tool there is something the window can
-//! do. `steamgauge mcp` is what a client starts. It answers the client itself, offering the app's
-//! tools whether the app is open or not, and hands each call to the open app. It never opens the
-//! app: a closed app stays closed, and a call made while it is says so, so the assistant asks the
-//! person to open it.
+//! The app is the MCP server, on a local socket only this user can reach. `steamgauge mcp` is
+//! what a client starts: it offers the tools whether the app is open or not, and hands each call
+//! to the open app. It never opens the app, so a call while it is closed says so.
 
 use std::{
     io,
@@ -27,30 +22,24 @@ use tokio::sync::Mutex;
 
 use crate::update::IDENTIFIER;
 
-/// What a call answers while the app is closed.
 pub(crate) const CLOSED: &str = "SteamGauge is not open, and it works only while its window is. Ask the \
 person to open SteamGauge, then call this again.";
 
-/// What a call answers when the app closed before it replied.
 pub(crate) const CLOSED_DURING: &str = "SteamGauge closed before it answered, so whether this was done \
 is unknown. Ask the person to open SteamGauge, and look before calling this again.";
 
-/// The app's local data folder, the one Tauri names from the same identifier.
 pub(crate) fn local_data() -> Result<PathBuf> {
     Ok(dirs::data_local_dir()
         .context("this system names no folder for the app's local data")?
         .join(IDENTIFIER))
 }
 
-/// Where the open app writes the name of its socket. The folder is the user's own, so the name
-/// is as private as the folder: a program another user runs can neither read it to reach the
-/// app nor take it first to stand in for the app.
+/// The folder is the user's own, so no program another user runs can read the socket name or
+/// take it first to stand in for the app.
 pub(crate) fn rendezvous(local: &Path) -> PathBuf {
     local.join("mcp-socket")
 }
 
-/// The name a socket is reached by, from what the rendezvous holds: a pipe's name on Windows, a
-/// file's path elsewhere.
 pub(crate) fn socket_name(written: &str) -> io::Result<Name<'static>> {
     #[cfg(windows)]
     {
@@ -69,7 +58,6 @@ async fn connect(local: &Path) -> io::Result<Stream> {
     Stream::connect(socket_name(written.trim())?).await
 }
 
-/// The client's server. It stands in front of whichever app is open.
 pub(crate) struct Bridge {
     local: PathBuf,
     app: Mutex<Option<RunningService<RoleClient, ()>>>,
@@ -83,8 +71,6 @@ impl Bridge {
         }
     }
 
-    /// A connection to the open app: the one held while it lasts, or a new one, since the app
-    /// may have closed and opened again since the last call.
     async fn app(&self) -> Option<rmcp::service::Peer<RoleClient>> {
         let mut held = self.app.lock().await;
         if held
@@ -109,9 +95,8 @@ impl Bridge {
         };
         // Never sent twice: a call the app may have started is reported, not repeated.
         match app.call_tool_once(request).await {
-            // The app answers over a session begun with `initialize`, whose results carry no
-            // `resultType`; a client of the discover protocol requires it, and rmcp takes it off
-            // again for a client of the earlier handshake.
+            // The app's results carry no `resultType`, which a discover-protocol client requires.
+            // rmcp removes it again for a client of the earlier handshake.
             Ok(CallToolResponse::Complete(mut answer)) => {
                 answer.result_type.get_or_insert(ResultType::COMPLETE);
                 Ok(answer.into())
@@ -171,7 +156,6 @@ impl ServerHandler for Bridge {
     }
 }
 
-/// `steamgauge mcp`: the client's server on standard input and output, until the client closes.
 pub(crate) async fn bridge() -> Result<()> {
     let running = Bridge::new(local_data()?)
         .serve(rmcp::transport::stdio())
@@ -204,8 +188,7 @@ mod tests {
         );
     }
 
-    /// An app that answers nothing but who it is, on a socket in `local` that takes every
-    /// connection made to it. The count is how many it has taken.
+    /// Counts the connections taken.
     fn open_for_every_connection(local: &Path) -> Arc<AtomicUsize> {
         use interprocess::local_socket::{ListenerOptions, traits::tokio::Listener as _};
 

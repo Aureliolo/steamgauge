@@ -1,8 +1,7 @@
-//! Fetching a release's file, its build provenance, and the root Sigstore's signatures are
-//! checked against.
+//! Fetches a release's file, its build provenance and the root Sigstore checks signatures against.
 //!
-//! Nothing fetched here is trusted for where it came from: the file is trusted
-//! once [`super::verify()`] says so, and the provenance and the root carry their own signatures.
+//! Nothing fetched is trusted for where it came from: the file is trusted once [`super::verify()`]
+//! says so, and the provenance and root carry their own signatures.
 
 use std::{io::Write, path::Path, time::Duration};
 
@@ -11,14 +10,13 @@ use sigstore_verify::trust_root::{TrustedRoot, TufBootstrap, TufConfig};
 
 use super::verify::{Refusal, embedded_root};
 
-/// Where a release's files and its attestations are asked for: GitHub everywhere but a test.
+/// GitHub everywhere but in a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origins {
     /// Release files, as `<downloads>/v<version>/<name>`.
     pub downloads: String,
     /// The attestations API, as `<attestations>/sha256:<digest>`.
     pub attestations: String,
-    /// Sigstore's TUF repository, which serves the current trusted root.
     pub tuf: String,
 }
 
@@ -39,7 +37,6 @@ impl Origins {
     }
 }
 
-/// The release asset holding the provenance alone, beside the files it covers.
 #[must_use]
 pub fn provenance_name(version: &semver::Version) -> String {
     format!("steamgauge-{version}.provenance.sigstore.json")
@@ -56,8 +53,7 @@ const MOST_PROVENANCE: u64 = 4 << 20;
 /// Long enough for a slow line to make progress, short enough that a dead one is given up.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// A client for everything this module asks, following redirects only to HTTPS: GitHub serves
-/// release files from another host it redirects to.
+/// Follows redirects only to HTTPS: GitHub serves release files from another host.
 ///
 /// # Errors
 ///
@@ -77,7 +73,6 @@ pub fn client() -> reqwest::Result<reqwest::Client> {
         .build()
 }
 
-/// What is done with a redirect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Hop {
     Follow,
@@ -98,7 +93,6 @@ fn hop(previous: usize, scheme: &str) -> Hop {
     }
 }
 
-/// What a download wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetched {
     pub bytes: u64,
@@ -106,7 +100,6 @@ pub struct Fetched {
     pub sha256: String,
 }
 
-/// Why a download did not finish.
 #[derive(Debug, thiserror::Error)]
 pub enum Failed {
     /// The causes are in the message rather than behind `source`, so that a report walking the
@@ -127,13 +120,11 @@ impl From<reqwest::Error> for Failed {
     }
 }
 
-/// Downloads `url` into `into`, hashing every byte as it is written, and tells `progress` how
-/// many bytes have arrived of how many the server announced.
+/// Hashes every byte as it is written, and reports bytes arrived of bytes announced.
 ///
 /// # Errors
 ///
-/// Fails on a status other than success, on transport and write failures, and once more than
-/// `most` bytes have arrived.
+/// Fails on a non-success status, on transport and write failures, and past `most` bytes.
 pub async fn download(
     http: &reqwest::Client,
     url: &str,
@@ -168,8 +159,6 @@ pub async fn download(
     })
 }
 
-/// The SHA-256 of everything `from` holds, in lower-case hex.
-///
 /// # Errors
 ///
 /// Fails where `from` cannot be read.
@@ -195,11 +184,8 @@ fn hex(bytes: &[u8]) -> String {
         })
 }
 
-/// Every bundle the attestations API's answer carries in full.
-///
-/// One it gives only as a link to
-/// a compressed blob is passed over: the release asset is where a bundle is read from, and the
-/// API is only asked where that is missing.
+/// An attestation given only as a link to a compressed blob is passed over: the release asset is
+/// where a bundle is read from, and the API is only asked where that is missing.
 ///
 /// # Errors
 ///
@@ -223,8 +209,6 @@ pub fn bundles_in_answer(answer: &[u8]) -> serde_json::Result<Vec<String>> {
         .collect()
 }
 
-/// A small answer whole, or nothing where the request fails, is refused, or runs past
-/// [`MOST_PROVENANCE`].
 async fn small(request: reqwest::RequestBuilder) -> Option<Vec<u8>> {
     let mut response = request.send().await.ok()?;
     if !response.status().is_success() {
@@ -240,12 +224,8 @@ async fn small(request: reqwest::RequestBuilder) -> Option<Vec<u8>> {
     Some(body)
 }
 
-/// The provenance bundles that may cover the file with digest `sha256` from release `version`.
-///
-/// That is the one the release publishes beside its files, and only where that cannot be had, the
-/// ones GitHub's attestations API keeps for the digest, which allows sixty unauthenticated
-/// questions an hour per address.
-///
+/// The release's own bundle first, then only if that is missing the ones GitHub's attestations
+/// API keeps, which allows sixty unauthenticated requests an hour per address.
 /// # Errors
 ///
 /// Returns [`Refusal::NoProvenance`] when neither gives a bundle.
@@ -276,13 +256,8 @@ pub async fn provenance(
         .ok_or(Refusal::NoProvenance)
 }
 
-/// The trusted root for checking a signature.
-///
-/// It is Sigstore's current one through TUF, which starts
-/// from the TUF root embedded in this build and keeps what it verified in `cache`. Failing that,
-/// the copy in `cache` verified again offline, and failing that the trusted root embedded in this
-/// build.
-///
+/// Sigstore's current root through TUF, else the cached copy verified offline, else the embedded
+/// one.
 /// # Errors
 ///
 /// Fails only if the embedded root does not parse.

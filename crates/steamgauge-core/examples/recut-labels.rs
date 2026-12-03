@@ -1,19 +1,10 @@
 //! What the splitter changes cost the labels already made.
 //!
-//! A label names the bytes it covers, and the sets were cut by several splitters over the run.
-//! Where this build no longer cuts a claim at a label's span, the adjudication page already
-//! refuses to ask about it. Training does not: the export joins a label to the text stored in
-//! the draw, which is what the splitter said then, so the model is taught spans it will never
-//! be handed at read time. The labels are read in the text kept for them, the text their bytes
-//! count in.
+//! The export joins a label to the text stored in the draw, so where this build no longer cuts at
+//! a label's span the model is taught spans it will never be handed. Counts coarser and finer cuts.
+//! A coarser cut leaves a true label inside a larger claim, a finer one teaches two under one.
 //!
-//! Whether that matters depends on which way the drift went, and the two ways are not
-//! symmetric. Where this build now cuts coarser, the old label is a true label of a sentence
-//! that still exists inside a larger claim, and training on it teaches something true. Where
-//! it cuts finer, one label covers what are now two claims, so a row carrying two subjects is
-//! being taught under one. This counts both.
-//!
-//!     cargo run --release --example recut-labels
+//!     cargo run --release -p steamgauge-core --example recut-labels
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;

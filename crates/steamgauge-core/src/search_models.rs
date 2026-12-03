@@ -1,15 +1,8 @@
-//! The two models search by meaning runs: an encoder that puts a game's claims and a search in
-//! one space, and a reranker that reads the search and each claim near it together.
+//! The two models search by meaning runs.
 //!
-//! Chosen on 1,029 results judged by whether they were what was asked for, over fourteen
-//! searches on three games: Qwen3-Embedding-0.6B with Qwen3-Reranker-0.6B found
-//! it in 77% of their first ten, gte-multilingual-base alone in 64%, and gte put up 24 opposites
-//! of what was asked where the pair put up 5. Both are this project's own exports
-//! (`training/export_search.py`), graphs that take tokens and give back only what is used: a
-//! vector, and a score between 0 and 1.
-//!
-//! Like the reader, both are pinned by hash and fetched from where they are published. Until they
-//! are, a copy in the model cache that matches its pin is used and nothing is fetched.
+//! An encoder puts a game's claims and a search in one space, and a reranker reads the search and
+//! each claim near it together. Both are this project's own exports (`training/export_search.py`),
+//! pinned by hash and fetched from where published. A cached copy matching its pin needs no fetch.
 
 use std::path::{Path, PathBuf};
 
@@ -35,7 +28,6 @@ static PROMPTS: std::sync::LazyLock<Prompts> = std::sync::LazyLock::new(|| {
         .expect("search-prompts.json is part of this build and parses")
 });
 
-/// One exported model: where it is published and cached, and its two files.
 #[derive(Debug, Clone, Copy)]
 pub struct Model {
     /// The cache directory, and what this machine's pace with the model is recorded under.
@@ -95,42 +87,30 @@ pub const RERANKER: Model = Model {
     },
 };
 
-/// The encoder's vectors are this wide.
 pub const DIMENSIONS: usize = 1024;
 
-/// How many of the encoder's nearest claims the reranker reads, on the device it runs on.
-///
-/// The hundred the judged comparison gave it on a card, where they take a few seconds at most.
-/// On a processor a hundred took 28 s a search, and reading the nearest 30 instead found what was
-/// asked for in 76.6% of the first ten against 77.2%, inside what fourteen searches can tell
-/// apart, in 8 s.
+/// Claims the reranker reads per search, on the device it runs on. A card reads a hundred.
+/// On a processor a hundred took 28 s, and the nearest 30 found as much in 8 s.
 #[must_use]
 pub fn candidates(device: &str) -> usize {
     if device == "cpu" { 30 } else { 100 }
 }
 
-/// A claim the reranker scores below this is not shown.
-///
-/// On the 1,029 judged pairs, scored by the
-/// exported graph: it keeps 93% of what was asked for and 81% of what was related, and
-/// leaves out half of what was not and 62% of what said the opposite. What it keeps is ordered by
-/// the same score, so the rest of those sit at the bottom.
+/// A claim the reranker scores below this is not shown. On the judged pairs it keeps 93% of what
+/// was asked for and leaves out half of what was not.
 pub const SHOWN_FROM: f32 = 0.1;
 
 /// A claim, or a search in its instruction, is cut to this.
 const ENCODE_TOKENS: usize = 512;
 /// A search and a claim in the reranker's prompt, which is about sixty tokens on its own.
 const RERANK_TOKENS: usize = 320;
-/// Claims the encoder is handed a run, which is what a preparation batches them by.
 pub const CLAIMS_A_RUN: usize = 64;
-/// On a card a batch is padded to at least this many tokens, and past it to the next power of
-/// two. `DirectML` prepares itself afresh for every shape of input it has not met, at hundreds
-/// of milliseconds a time, and a batch padded only to its longest text met a new one nearly
-/// every time: a handful of shapes prepares a game more than twice as fast as one per batch.
+/// On a card a batch is padded to at least this many tokens, then to the next power of two.
+/// `DirectML` prepares itself afresh for every new input shape, at hundreds of milliseconds a
+/// time, so a handful of shapes prepares a game more than twice as fast.
 const SHORTEST_ON_A_CARD: usize = 64;
 
 impl Model {
-    /// The folder this model's files are kept in.
     #[must_use]
     pub fn dir(self, cache_dir: &Path) -> PathBuf {
         cache_dir.join(self.name)
@@ -142,22 +122,20 @@ impl Model {
         model::pins(&[self.tokenizer, self.graph])
     }
 
-    /// What a first search would fetch of this model. Only the files not here count.
+    /// Only the files not here count.
     #[must_use]
     pub fn bytes_left(self, cache_dir: &Path) -> u64 {
         model::bytes_left(&[self.tokenizer, self.graph], &self.dir(cache_dir))
     }
 
-    /// Whether a fetch has hashed both files to their pins, so a preparation has nothing to
-    /// fetch. A copy can be here before any fetch has hashed it.
+    /// Whether a fetch has hashed both files to their pins. A copy can be here before any fetch has
+    /// hashed it.
     #[must_use]
     pub fn fetched(self, cache_dir: &Path) -> bool {
         let dir = self.dir(cache_dir);
         self.tokenizer.hashed_in(&dir) && self.graph.hashed_in(&dir)
     }
 
-    /// Makes sure both files are here and match their pins, and fetches what is missing.
-    ///
     /// # Errors
     ///
     /// Fails if a file is missing or unpinned and the model has not been published, if a
@@ -217,19 +195,15 @@ struct Loaded {
     session: Session,
     tokenizer: Tokenizer,
     device: &'static str,
-    /// Whether runs are padded to a few shapes, which only a card gains from.
     on_card: bool,
     pad: i64,
     limit: usize,
 }
 
 impl Loaded {
-    /// The graph's one output for each text, as rows of `width` numbers, `rows` texts a run.
-    ///
-    /// On a card every run is handed `rows` rows, the last filled out with copies of its first
-    /// text that are read and thrown away, and a length from [`SHORTEST_ON_A_CARD`]'s few: what
-    /// that wastes is far less than what a new shape costs there. A processor meets no such
-    /// cost and is handed only what there is.
+    /// On a card every run is handed `rows` rows, the last filled with copies of its first text
+    /// that are thrown away, and a length from [`SHORTEST_ON_A_CARD`]'s few, since that costs less
+    /// than a new shape. A processor is handed only what there is.
     fn run(
         &mut self,
         texts: Vec<String>,
@@ -274,8 +248,6 @@ struct Run {
     kept: usize,
 }
 
-/// The runs that texts, tokenised and padded to their longest, are handed to a graph in, `rows`
-/// texts a run: see [`Loaded::run`].
 fn runs(
     texts: &[(&[u32], &[u32])],
     rows: usize,
@@ -320,7 +292,6 @@ fn runs(
         .collect()
 }
 
-/// Puts claims and searches in one space.
 pub struct SearchEncoder(Loaded);
 
 impl std::fmt::Debug for SearchEncoder {
@@ -344,8 +315,6 @@ impl SearchEncoder {
         self.0.device
     }
 
-    /// Each claim's unit vector, as it is.
-    ///
     /// # Errors
     ///
     /// Fails if tokenisation or the forward pass fails.
@@ -354,8 +323,8 @@ impl SearchEncoder {
             .run(claims.to_vec(), CLAIMS_A_RUN, "vector", DIMENSIONS)
     }
 
-    /// A search's unit vector, asked in the instruction the encoder was trained to be asked in:
-    /// a search is a question and a claim an answer, and only the question is told what it is.
+    /// A search is asked in the instruction the encoder was trained on: a search is a question and
+    /// a claim an answer, and only the question is told what it is.
     ///
     /// # Errors
     ///
@@ -375,7 +344,6 @@ impl SearchEncoder {
     }
 }
 
-/// Reads a search and a claim together, and says how surely the claim says it.
 pub struct SearchReranker(Loaded);
 
 impl std::fmt::Debug for SearchReranker {
@@ -402,7 +370,7 @@ impl SearchReranker {
         self.0.device
     }
 
-    /// How surely each claim says what was searched, from 0 to 1, in the claims' order.
+    /// From 0 to 1, in the claims' order.
     ///
     /// # Errors
     ///

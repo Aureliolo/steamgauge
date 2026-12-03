@@ -1,11 +1,7 @@
-//! The MCP server over HTTP, for clients that connect no other way: the same tools as the local
-//! socket, answered on 127.0.0.1 while the app is open, and only once Settings switches it on.
-//!
-//! A port on 127.0.0.1 is open to every program on the computer, a web page among them, where
-//! the socket is open to this user alone. So every request has to carry a token kept in the
-//! user's own folder, a request a browser sent is refused by its `Origin`, and one addressed to
-//! any other host than this one is refused by its `Host`, which is how a web page that renamed
-//! itself to 127.0.0.1 would reach it.
+//! The MCP server over HTTP, answered on 127.0.0.1 only once Settings switches it on. A port
+//! there is open to every program and web page, unlike the socket, so a request must carry the
+//! token, a browser request is refused by `Origin`, and any other `Host` is refused, which stops
+//! a page that renamed itself to 127.0.0.1.
 
 use std::{
     convert::Infallible,
@@ -27,7 +23,6 @@ use tokio_util::sync::CancellationToken;
 
 use super::{mcp::Server, settings::Settings, text};
 
-/// Where the token is kept, beside the app's other local data.
 fn token_file(local: &Path) -> PathBuf {
     local.join("mcp-http-token")
 }
@@ -55,7 +50,6 @@ fn write_token(local: &Path, token: &str) -> io::Result<()> {
     std::fs::rename(fresh, file)
 }
 
-/// The token a request has to carry, drawn the first time it is asked for.
 fn token(local: &Path) -> io::Result<String> {
     if let Ok(kept) = std::fs::read_to_string(token_file(local)) {
         let kept = kept.trim();
@@ -68,7 +62,6 @@ fn token(local: &Path) -> io::Result<String> {
     Ok(token)
 }
 
-/// What the server is doing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Answering {
     Off,
@@ -81,10 +74,8 @@ pub(super) struct Http {
     state: Mutex<Option<(Answering, CancellationToken)>>,
 }
 
-/// How a client reaches the server, for Settings to show.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Reach {
-    /// The address, where the server answers.
     pub address: Option<String>,
     pub token: Option<String>,
     /// Why it is not answering though switched on.
@@ -120,8 +111,6 @@ fn address(port: u16) -> String {
     format!("http://127.0.0.1:{port}/mcp")
 }
 
-/// Starts, stops or moves the server to match Settings. Called when the app opens and whenever
-/// Settings or the token changes.
 pub(super) fn follow(app: &AppHandle) {
     let settings = Settings::load(app);
     let wanted = settings.answer_over_http.then_some(settings.http_port);
@@ -183,7 +172,6 @@ pub(super) fn follow(app: &AppHandle) {
     *state = Some((now, stop));
 }
 
-/// Draws a new token, so whoever held the old one is shut out, and answers with it from now on.
 pub(super) fn new_token(app: &AppHandle) -> Result<(), String> {
     let local = local_data(app)?;
     write_token(&local, &draw_token().map_err(text)?).map_err(text)?;
@@ -191,8 +179,6 @@ pub(super) fn new_token(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a request carries the token, compared in time that does not depend on how much of it
-/// was right.
 fn carries(headers: &header::HeaderMap, token: &str) -> bool {
     let Some(given) = headers
         .get(header::AUTHORIZATION)
@@ -204,6 +190,7 @@ fn carries(headers: &header::HeaderMap, token: &str) -> bool {
     same(given.as_bytes(), token.as_bytes())
 }
 
+/// Compared in constant time, so timing does not reveal how much of the token was right.
 fn same(given: &[u8], token: &[u8]) -> bool {
     given.len() == token.len()
         && given

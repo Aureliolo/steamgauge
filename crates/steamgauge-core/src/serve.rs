@@ -1,19 +1,7 @@
-//! A local page that writes what it is given to a file, so a night's work is never only in a
-//! browser.
+//! A local page that writes each answer to a file as it is made.
 //!
-//! The adjudication page keeps answers in `localStorage`, which survives a closed tab and does
-//! not survive a cleared cache, a private window, or a second machine. For a thousand questions
-//! of somebody's own judgement that is the wrong place for the only copy, and asking them to
-//! remember to press Export is asking them to be the backup.
-//!
-//! So the page is served from here instead of opened as a file. Every answer is posted as it is
-//! made and lands on disk before the next question is drawn. The page reads the file back when
-//! it opens, so the disk is the copy that matters and the browser is the cache. Nothing is
-//! exported and nothing is lost.
-//!
-//! It is deliberately the smallest server that can do that: it binds to the loopback address,
-//! answers three routes, and knows nothing about the page it is serving. There is no network
-//! here to speak to and no second user to serve.
+//! The only copy is never in `localStorage`, which a cleared cache or a second machine loses. It
+//! binds to the loopback address, answers three routes and knows nothing about the page it serves.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -37,8 +25,6 @@ impl Adjudication {
         Self { page, answers }
     }
 
-    /// Serves until the process is stopped and prints the address to open.
-    ///
     /// # Errors
     ///
     /// Fails if the port cannot be bound.
@@ -97,15 +83,9 @@ impl Adjudication {
         }
     }
 
-    /// Writes the answers beside the target and renames, so a crash mid-write cannot leave a
-    /// half-written file where the whole adjudication used to be.
-    ///
-    /// Merged into what is already held rather than replacing it. The page posts everything it
-    /// knows, and it knows only what is in this browser's storage, which is keyed by the sheet
-    /// and the size of the draw. Redraw the page and that key changes, so a fresh session would
-    /// post an empty list over a finished adjudication and the one artefact here that cannot be
-    /// recomputed would be gone. An answer is addressed by its claim, so the two merge cleanly
-    /// and a re-answer of the same claim wins.
+    /// Writes beside the target and renames, so a crash mid-write leaves no half-written file.
+    /// Merges rather than replaces: a redrawn page has fresh browser storage and would post an
+    /// empty list over a finished adjudication. An answer is keyed by claim and a re-answer wins.
     fn keep(&self, body: &[u8]) -> Result<()> {
         let incoming: Vec<serde_json::Value> = serde_json::from_slice(body)?;
         let body = &serde_json::to_vec_pretty(&self.merged(incoming))?;
@@ -120,7 +100,6 @@ impl Adjudication {
         Ok(())
     }
 
-    /// What is already on disk, with the incoming answers laid over it by claim.
     fn merged(&self, incoming: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
         let key = |row: &serde_json::Value| {
             format!(
@@ -145,7 +124,6 @@ impl Adjudication {
     }
 }
 
-/// The method, the path and the body of one request, or `None` when the connection said nothing.
 fn read_request(stream: &TcpStream) -> Result<Option<(String, String, Vec<u8>)>> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut start = String::new();
@@ -195,7 +173,6 @@ fn reply(stream: &mut TcpStream, status: u16, kind: &str, body: &[u8]) -> Result
     Ok(())
 }
 
-/// Reads answers already on disk, for a caller that wants to say how many there are.
 #[must_use]
 pub fn answers_held(path: &Path) -> usize {
     std::fs::read(path)
@@ -244,10 +221,8 @@ mod tests {
 
     #[test]
     fn a_fresh_session_cannot_post_away_a_finished_adjudication() {
-        // The page posts what this browser holds, and its storage is keyed by the sheet and the
-        // size of the draw. Redrawing changes that key, so the next session opens empty. If the
-        // post replaced the file, an afternoon of answers would be gone and nothing could
-        // recompute them.
+        // The page posts only what this browser holds, and a redrawn page starts empty. Replacing
+        // the file would lose answers nothing can recompute.
         let dir = crate::tempdir::Dir::new();
         let target = dir.path().join("gold-answers.json");
         let page = Adjudication::new("<p>hello</p>".to_owned(), target.clone());
@@ -265,7 +240,6 @@ mod tests {
             .expect("a later session merges");
         assert_eq!(super::answers_held(&target), 3);
 
-        // Answering the same claim again is a correction and replaces it rather than doubling it.
         page.keep(br#"[{"app_id":1,"review_id":"r1","index":0,"subject":"graphics"}]"#)
             .expect("a re-answer merges");
         assert_eq!(super::answers_held(&target), 3);
@@ -284,8 +258,6 @@ mod tests {
         assert_eq!(super::answers_held(&dir.path().join("nothing.json")), 0);
     }
 
-    /// Sends `request` to the page as a browser would and returns all it said back, and the
-    /// error answering it ended in, if it did.
     fn ask(page: &Adjudication, request: Vec<u8>) -> (String, Option<String>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = listener.local_addr().unwrap();
@@ -360,7 +332,6 @@ mod tests {
         assert!(said.ends_with("{\"saved\":true}"), "{said}");
         assert_eq!(super::answers_held(&target), 1);
 
-        // The query string reaches no route of its own.
         let (said, _) = ask(&page, get("/answers?fresh=1"));
         assert!(said.contains("\"review_id\": \"r1\""), "{said}");
     }
@@ -405,7 +376,6 @@ mod tests {
             assert_eq!(super::answers_held(&target), 1, "merged, not replaced");
         }
 
-        // Said to be one byte over, which is refused before a byte of it is read.
         let over = format!(
             "POST /answers HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
             super::MOST_BYTES + 1

@@ -1,9 +1,6 @@
-//! One binary, two front ends: a window when it is opened like an application, the pipeline
-//! when it is given arguments. Neither is the real one. Anything a person can do in the
-//! window can be scripted, and anything a script can do can be watched happening.
-//!
-//! The library is the program; `main.rs` only calls [`run`]. [`reference`](mod@reference) is the one other
-//! thing it shows outside, the tables the documentation site renders.
+//! One binary, two front ends: a window when opened like an application, the pipeline when given
+//! arguments. The library is the program, and `main.rs` only calls [`run`].
+//! [`reference`](mod@reference) is shown outside for the documentation site's tables.
 
 mod cli;
 mod clients;
@@ -13,16 +10,12 @@ pub mod reference;
 mod ui;
 mod update;
 
-/// Enough for the argument parser to build itself without inlining.
+/// Every subcommand and argument is a nested builder call, so an unoptimised build overflows the
+/// default Windows main-thread stack before reaching any command.
 ///
-/// Every subcommand and every
-/// argument is a nested builder call, so an unoptimised build walks far deeper than Windows
-/// gives the main thread by default, and `cargo run -- --version` overflows before reaching any
-/// command at all. Reserved address space, not memory: nothing is paid unless it is touched.
-/// Whatever calls `reference::command()` needs it too.
+/// Reserved address space only. Anything calling `reference::command()` needs it too.
 pub const CLI_STACK: usize = 32 * 1024 * 1024;
 
-/// What a thread panicked with, when it said.
 #[must_use]
 pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
     payload
@@ -32,8 +25,6 @@ pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
         .unwrap_or("no message")
 }
 
-/// The program: the window, or the pipeline.
-///
 /// # Errors
 ///
 /// Fails where the window cannot open or the command given fails.

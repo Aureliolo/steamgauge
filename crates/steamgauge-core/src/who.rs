@@ -1,10 +1,8 @@
-//! Who wrote a game's reviews, and where what they say differs with who wrote them.
+//! Who wrote a game's reviews.
 //!
-//! Steam records beside every review how long its writer had played when they wrote it, whether
-//! they played mostly on a Steam Deck, whether the game was still in early access, and whether
-//! they got it free. A reading counts every subject again for each kind of reviewer those facts
-//! make, so a page can show the figures of one kind, or of two side by side, and say where a
-//! difference between them is wider than the reviews behind it can explain.
+//! Steam records playtime at writing, Steam Deck use, early access and free copies. A reading
+//! counts every subject again for each kind of reviewer those facts make, so a page can compare two
+//! kinds and say where a difference is wider than the reviews behind it can explain.
 
 use std::collections::BTreeMap;
 
@@ -17,20 +15,16 @@ use crate::{
     taxonomy::{Category, SHEET},
 };
 
-/// What Steam records about the writer of a review, as far as a reading splits by it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Reviewer {
     /// Minutes played when the review was written, where Steam said.
     pub played_minutes: Option<u32>,
-    /// Played mostly on a Steam Deck.
     pub deck: bool,
-    /// Written while the game was in early access.
     pub early_access: bool,
     /// Ticked by its writer as received for free.
     pub free: bool,
 }
 
-/// One fact reviewers are told apart by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Split {
     pub id: &'static str,
@@ -56,7 +50,6 @@ pub const SPLITS: [Split; 4] = [
     },
 ];
 
-/// Which reviews a kind of reviewer is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holds {
     /// Played at least `from` minutes and fewer than `to`, where there is a `to`.
@@ -82,22 +75,17 @@ impl Holds {
     }
 }
 
-/// One kind of reviewer: the reviews whose writers share one answer to one [`Split`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Segment {
     pub id: &'static str,
-    /// The [`Split`] this is one answer to.
     pub split: &'static str,
-    /// What a list of them calls this one.
     pub label: &'static str,
-    /// What a sentence about them starts with.
     pub who: &'static str,
     #[serde(skip)]
     holds: Holds,
 }
 
 impl Segment {
-    /// Whether a review's writer is this kind of reviewer.
     #[must_use]
     pub fn holds(&self, reviewer: &Reviewer) -> bool {
         self.holds.of(reviewer)
@@ -110,10 +98,7 @@ const HOUR: u32 = 60;
 /// writer could still take back with the game.
 pub const REFUND_WINDOW: u32 = 2 * HOUR;
 
-/// Every kind of reviewer a reading counts, a split's answers together and in order.
-///
-/// The bands of time played are the refund window and then four of roughly a fifth of reviewers
-/// each, at round numbers, read from the time played across the published dataset's reviews.
+/// A split's answers sit together and in order, the time bands from shortest to longest.
 pub const SEGMENTS: [Segment; 11] = [
     Segment {
         id: "under-2-hours",
@@ -209,7 +194,6 @@ pub const SEGMENTS: [Segment; 11] = [
     },
 ];
 
-/// The kinds of reviewer one review's writer is, as a set of positions in [`SEGMENTS`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Membership(u16);
 
@@ -231,7 +215,6 @@ impl Membership {
     }
 }
 
-/// One month of one kind of reviewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SegmentMonth {
     /// `2024-02`, which sorts as it reads.
@@ -240,24 +223,20 @@ pub struct SegmentMonth {
     pub positive: u64,
 }
 
-/// Every subject counted over one kind of reviewer. The vectors are in taxonomy order.
+/// The vectors are in taxonomy order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SegmentCount {
     pub id: String,
     pub reviews: u64,
-    /// Of them, recommending the game.
     pub positive: u64,
     /// Claims in these reviews, answered or declined, which is what a share of claims is over.
     pub claims: u64,
-    /// Reviews raising each subject.
     pub raised: Vec<u64>,
     /// Reviews praising it and not complaining about it, the reverse, and both.
     pub praised: Vec<u64>,
     pub criticised: Vec<u64>,
     pub mixed: Vec<u64>,
-    /// Of the reviews raising each subject, how many recommended the game.
     pub recommending: Vec<u64>,
-    /// Claims about each subject.
     pub claims_about: Vec<u64>,
     /// Oldest first.
     pub months: Vec<SegmentMonth>,
@@ -280,8 +259,8 @@ impl SegmentCount {
         }
     }
 
-    /// Another kind's reviews added to these, which is how "everyone else" is made. The kinds
-    /// of one split never share a review, so nothing is counted twice.
+    /// Another kind's counts added to these, which is how "everyone else" is made. The kinds of
+    /// one split never share a review, so nothing is counted twice. Months are not added.
     fn add(&mut self, other: &Self) {
         self.reviews += other.reviews;
         self.positive += other.positive;
@@ -315,7 +294,6 @@ impl SegmentCount {
     }
 }
 
-/// One review, as the counting of who wrote it needs it.
 pub(crate) struct Reviewed<'a> {
     pub recommended: bool,
     pub month: &'a str,
@@ -325,7 +303,6 @@ pub(crate) struct Reviewed<'a> {
     pub complaint: &'a [bool],
 }
 
-/// What a reading adds up for every kind of reviewer as it walks a corpus.
 #[derive(Debug, Clone)]
 pub(crate) struct Tally {
     counts: Vec<SegmentCount>,
@@ -366,7 +343,6 @@ impl Tally {
         }
     }
 
-    /// One claim about a subject, in a review whose writer is `member`.
     pub(crate) fn claim(&mut self, member: Membership, subject: usize) {
         for at in member.positions() {
             self.counts[at].claims_about[subject] += 1;
@@ -392,17 +368,13 @@ impl Tally {
     }
 }
 
-/// Reviews a kind of reviewer needs before any share of it is shown or compared: the floor the
-/// recent window of what moved is held to, below which a handful of reviews moves a share by
-/// whole points.
+/// Below this a handful of reviews moves a share by whole points.
 pub const ENOUGH: u64 = 100;
 
-/// How many standard errors a difference has to span.
+/// What moved tests some fifty shares a game at three.
 ///
-/// What moved tests some fifty shares a game
-/// at three. A game's kinds of reviewer test some four hundred, and at three one of them would
-/// clear by chance on every game. At four, fewer than one game in thirty shows one that chance
-/// made.
+/// A game's kinds of reviewer test some four hundred, so at three one would clear by chance on
+/// most games. At four, fewer than one game in thirty shows one chance made.
 pub const CLEAR: f64 = 4.0;
 
 #[expect(
@@ -417,14 +389,12 @@ fn ratio((part, whole): (u64, u64)) -> f64 {
     }
 }
 
-/// A share among some reviewers against the same share among others.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Gap {
     pub share: f64,
     pub against: f64,
     /// Standard errors of the pooled share apart, positive where `share` is the higher.
     pub z: f64,
-    /// Wider than chance and wide enough to act on.
     pub clear: bool,
 }
 
@@ -445,12 +415,10 @@ fn clear(share: f64, against: f64, z: f64) -> bool {
     z.abs() >= CLEAR && (share - against).abs() >= WORTH_SAYING
 }
 
-/// The counts of one kind of reviewer, where the reading has them.
 fn stored<'a>(report: &'a ReadReport, id: &str) -> Option<&'a SegmentCount> {
     report.who.iter().find(|count| count.id == id)
 }
 
-/// The kind of reviewer an id names.
 #[must_use]
 pub fn segment(id: &str) -> Option<&'static Segment> {
     SEGMENTS.iter().find(|segment| segment.id == id)
@@ -462,7 +430,6 @@ fn kinds_of(split: &str) -> impl Iterator<Item = &'static Segment> {
         .filter(move |segment| segment.split == split)
 }
 
-/// Every other kind of the same split, added together.
 fn everyone_else(report: &ReadReport, these: &Segment) -> SegmentCount {
     let mut others = SegmentCount::empty(EVERYONE_ELSE);
     for other in kinds_of(these.split).filter(|other| other.id != these.id) {
@@ -490,7 +457,6 @@ fn lowered_first(text: &str) -> String {
     })
 }
 
-/// A subject's name in the middle of a sentence.
 fn subject_phrase(category: &Category) -> String {
     if category.id == "verdict" {
         return "the game as a whole".to_owned();
@@ -513,15 +479,12 @@ fn mid_sentence(label: &str) -> String {
         .join(" ")
 }
 
-/// The id the reviewers outside a kind go by, where they are what it is held against.
 pub const EVERYONE_ELSE: &str = "everyone-else";
 
-/// One side of a comparison, as a whole.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Head {
     pub id: String,
     pub label: String,
-    /// What a sentence about them starts with.
     pub who: String,
     pub reviews: u64,
     pub claims: u64,
@@ -547,13 +510,10 @@ impl Head {
     }
 }
 
-/// One subject among one side's reviews.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Figures {
-    /// Reviews raising it, and their share of the side's reviews.
     pub raised: u64,
     pub rate: f64,
-    /// Where the rate could lie, given how many reviews it is over.
     pub low: f64,
     pub high: f64,
     pub praised: u64,
@@ -586,7 +546,6 @@ impl Figures {
     }
 }
 
-/// One subject, both sides of a comparison, and how far apart they are.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Beside {
     pub id: &'static str,
@@ -598,26 +557,22 @@ pub struct Beside {
     pub complaint: Gap,
 }
 
-/// One kind of reviewer beside another of the same split, or beside everyone else.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Comparison {
     pub split: &'static str,
     pub these: Head,
     pub others: Head,
     pub recommended: Gap,
-    /// Every subject, in taxonomy order.
     pub subjects: Vec<Beside>,
-    /// The months of the first side, oldest first.
     pub months: Vec<SegmentMonth>,
 }
 
-/// One kind of reviewer beside `others`, or beside everyone else of its split where none is
-/// named.
+/// Where no `others` is named, everyone else of its split.
 ///
 /// # Errors
 ///
-/// Refused where a kind is unknown or the reading holds no count of it, where the two are
-/// answers to different facts and so share reviews, and where either side holds fewer than
+/// Refused where a kind is unknown or the first has no count in the reading, where the two are one
+/// kind or answers to different facts and so share reviews, and where either side holds fewer than
 /// [`ENOUGH`] reviews.
 pub fn compare(
     report: &ReadReport,
@@ -695,7 +650,6 @@ pub fn compare(
     })
 }
 
-/// What a finding is a difference in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Said {
@@ -704,8 +658,6 @@ pub enum Said {
     Complains,
 }
 
-/// One kind of reviewer saying something more or less often than everyone else, by more than
-/// chance.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Finding {
     pub segment: &'static str,
@@ -740,12 +692,8 @@ fn tested(split: &str) -> impl Iterator<Item = &'static Segment> {
     kinds.into_iter().take(take)
 }
 
-/// Every kind of reviewer that praises, complains about or recommends something more or less
-/// often than everyone else of its split, by more than chance and by enough to act on. Clearest
-/// first.
-///
-/// A subject that says nothing about the game has nothing to praise or complain about, and is
-/// left out.
+/// Differs from everyone else of its split by more than chance and enough to act on. Clearest
+/// first. A subject that says nothing about the game is left out.
 #[must_use]
 pub fn findings(report: &ReadReport) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -805,20 +753,17 @@ pub fn findings(report: &ReadReport) -> Vec<Finding> {
     found
 }
 
-/// One kind of reviewer as a list of them shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Kind {
     pub id: &'static str,
     pub label: &'static str,
     pub reviews: u64,
-    /// Whether it holds enough reviews for any share of it to be shown.
     pub enough: bool,
     /// The share recommending the game against everyone else of its split, where both hold
     /// enough reviews.
     pub recommended: Option<Gap>,
 }
 
-/// One fact and the kinds of reviewer it makes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Kinds {
     pub id: &'static str,
@@ -826,7 +771,6 @@ pub struct Kinds {
     pub kinds: Vec<Kind>,
 }
 
-/// Every kind of reviewer the reading counted, by the fact that makes it.
 #[must_use]
 pub fn kinds(report: &ReadReport) -> Vec<Kinds> {
     SPLITS
@@ -877,7 +821,6 @@ mod tests {
         SHEET.iter().position(|category| category.id == id).unwrap()
     }
 
-    /// A reading whose kinds of reviewer were counted as given, the rest empty.
     fn reading(counts: Vec<SegmentCount>) -> ReadReport {
         let mut report = crate::read::tests::reading_with(&serde_json::json!({}));
         let mut given: std::collections::HashMap<String, SegmentCount> = counts
@@ -895,8 +838,6 @@ mod tests {
         report
     }
 
-    /// `reviews` reviews of one kind, `positive` of them recommending, and on one subject
-    /// `praising` reviews praising it alone and `complaining` complaining about it alone.
     fn kind(
         id: &str,
         reviews: u64,

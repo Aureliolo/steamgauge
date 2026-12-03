@@ -1,13 +1,8 @@
-//! Reading one claim with the trained model.
+//! Reading one claim with the trained model, which abstains below the threshold recorded beside it.
 //!
-//! The model says which subject a claim is about, whether it is praise or a complaint, and
-//! how sure it is. Below the threshold recorded beside it, it says nothing, and a claim that
-//! gets no subject is counted as unclassified rather than filed under whatever scored highest.
-//!
-//! That last part is the whole reason this module exists. What came before compared a review
-//! to twenty-four category prototypes and kept the nearest, which has no way to express "this
-//! is about nothing": a review reading "gfg" came back as graphics and art. Abstention is not
-//! a nicety here, it is the difference between a mention rate and a rate of nearest matches.
+//! A claim that gets no subject is counted as unclassified, never filed under whatever scored
+//! highest: without abstention a rate is one of nearest matches, not of mentions, and a review
+//! reading "gfg" would come back as graphics and art.
 
 use std::{path::Path, sync::Arc};
 
@@ -18,7 +13,6 @@ use tokenizers::{PaddingParams, Tokenizer};
 
 use crate::{Error, Result, figure_text::thousands};
 
-/// What a claim does about its subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Polarity {
     Praise,
@@ -45,7 +39,6 @@ impl Polarity {
         }
     }
 
-    /// The polarity a stored reading names, as [`Self::as_str`] wrote it.
     #[must_use]
     pub fn from_name(name: &str) -> Self {
         match name {
@@ -56,12 +49,8 @@ impl Polarity {
     }
 }
 
-/// Every subject a claim covers besides the one it is chiefly about, with the polarity it
-/// takes on each, by position in [`crate::taxonomy::SHEET`].
-///
-/// Kept as three masks so a reading stays a small copyable value: a subject is covered, and
-/// then praised, criticised or neither. The sheet has fewer rows than the masks have bits, which
-/// `the_masks_hold_every_row_of_the_sheet` checks.
+/// Kept as three masks so a reading stays a small copyable value. The sheet has fewer rows than the
+/// masks have bits, which `the_masks_hold_every_row_of_the_sheet` checks.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Also {
     covered: u64,
@@ -85,7 +74,6 @@ impl Also {
         self.covered == 0
     }
 
-    /// Each subject covered, in sheet order, with what the claim does about it.
     pub fn iter(&self) -> impl Iterator<Item = (usize, Polarity)> + '_ {
         (0..64)
             .filter(|at| (self.covered >> at) & 1 == 1)
@@ -102,7 +90,7 @@ impl Also {
             })
     }
 
-    /// As a stored reading writes it: "audio:praise,controls:complaint", or None for nothing.
+    /// As a stored reading writes it: "audio:praise,controls:complaint".
     #[must_use]
     pub fn to_text(&self) -> Option<String> {
         (!self.is_empty()).then(|| {
@@ -117,8 +105,7 @@ impl Also {
         })
     }
 
-    /// What [`Self::to_text`] wrote. A subject this build's sheet lacks is dropped rather than
-    /// guessed at, the way a stored primary subject the sheet lacks is.
+    /// A subject this build's sheet lacks is dropped, as a stored primary subject it lacks is.
     #[must_use]
     pub fn from_text(text: &str) -> Self {
         let mut also = Self::default();
@@ -131,20 +118,18 @@ impl Also {
     }
 }
 
-/// What the model said about one claim.
-///
-/// The default is "no subject, no confidence", which is what an unfilled slot honestly means
-/// and what a claim the model never reached should count as.
+/// The default is "no subject, no confidence", which is what a claim the model never reached counts
+/// as.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Reading {
-    /// Position in [`crate::taxonomy::SHEET`], or `None` when nothing cleared the
-    /// threshold. `None` is an answer and is counted as one.
+    /// Position in [`crate::taxonomy::SHEET`], or `None` when nothing cleared the threshold. `None`
+    /// is an answer and is counted as one.
     pub subject: Option<usize>,
     /// How sure the model was of its best guess, whether or not it cleared the threshold.
     pub confidence: f32,
     pub polarity: Polarity,
-    /// Every other subject the claim covers that cleared its own line, on a reader trained to
-    /// say so. Empty on one that names a single subject per claim.
+    /// Other subjects the claim covers that cleared their own line. Empty on a reader that names a
+    /// single subject per claim.
     pub also: Also,
 }
 
@@ -159,98 +144,61 @@ pub struct Provenance {
     /// Which categories the model was trained against, so it cannot be read as
     /// answering a question it was never asked.
     pub subjects: Vec<String>,
-    /// Below this the model says nothing. Chosen on validation claims, never on the held-out
-    /// ones, because a threshold tuned against the test set makes the test set an opinion.
+    /// Below this the model says nothing. Chosen on validation claims, never the held-out ones.
     pub threshold: f32,
-    /// One line per subject, in `subjects` order, where the export drew them.
-    ///
-    /// A single threshold keeps the promise on average and breaks it subject by subject,
-    /// because the reader is not equally reliable across twenty-six of them. Measured
-    /// out-of-fold over twenty-eight games, one line answers `compatibility` predictions at
-    /// 0.64 and `vr` at 0.17 while the overall figure sits on 0.75, and a report quoting a
-    /// `compatibility` count is quoting that 0.64. A line per subject holds the floor for each
-    /// subject's own predictions instead.
-    ///
-    /// `None` where a subject has no threshold that keeps the promise: that subject is
-    /// declined outright, which is the honest answer and not the same as a low one. `None` as a
-    /// whole on a reader exported without lines, and then `threshold` governs.
+    /// One line per subject, in `subjects` order, because a single threshold keeps the promise only
+    /// on average. `None` for a subject declines it outright, and `None` as a whole means the
+    /// reader was exported without lines, so `threshold` governs.
     pub thresholds: Option<Vec<Option<f32>>>,
-    /// One line per language, and a claim answers only when it clears this as well as its
-    /// subject's.
-    ///
-    /// The subject lines do not carry the language gap with them, which was the assumption
-    /// until it was measured: 71% of the labelled set is English, so a line drawn for
-    /// `gameplay` is drawn overwhelmingly from English `gameplay` claims, and a Korean
-    /// prediction clearing it is then wrong a third of the time. Out of fold the per-subject
-    /// rule leaves Korean 8.3 points under the promise it prints.
-    ///
-    /// A language absent from the map declines every claim: below a hundred labelled claims
-    /// nothing here can be promised, and the alternative already measured is Indonesian
-    /// answering three quarters of its eight claims at a third right. `None` as a whole on a
-    /// reader exported without lines, and then the subject lines govern alone.
+    /// One line per language, which a claim must clear as well as its subject's, since subject
+    /// lines are drawn mostly from English claims. A language absent from the map declines every
+    /// claim. `None` as a whole means no language lines, and the subject lines govern alone.
     pub language_thresholds: Option<std::collections::HashMap<String, Option<f32>>>,
-    /// On a reader with an aspect head, how sure it must be that a claim covers each subject,
-    /// in `subjects` order, before it names that subject beside the one the claim is chiefly
-    /// about. `None` for a subject no line keeps the promise for, which is then never named
-    /// beside another. Absent on a reader that names one subject per claim.
+    /// On a reader with an aspect head, how sure it must be that a claim covers each subject, in
+    /// `subjects` order. `None` for a subject no line keeps the promise for, which is then never
+    /// named beside another. Absent on a reader that names one subject per claim.
     #[serde(default)]
     pub aspect_thresholds: Option<Vec<Option<f32>>>,
     pub max_tokens: usize,
-    /// The most claims the graph can be handed at once. `DirectML` multiplies a batch by each
-    /// weight as one tensor of batch by rows by columns and refuses one of 2^32 elements or
-    /// more: the 4B's MLP weights are 2560 by 9728, so 173 claims fail where 172 read. `None`
-    /// on a graph with no weight large enough for any batch the tool asks for to come near it.
+    /// The most claims the graph can be handed at once. `DirectML` refuses a batch tensor of 2^32
+    /// elements or more: the 4B's MLP weights are 2560 by 9728, so 173 claims fail where 172 read.
+    /// `None` on a graph with no weight large enough to come near it.
     pub max_batch: Option<usize>,
-    /// Whether the model was trained on the claim with its review around it. A model trained
-    /// one way and read the other is answering a question in a form it has never seen, and
-    /// nothing about the output would look wrong, so the graph carries the answer.
+    /// Whether the model was trained on the claim with its review around it. Read the other way it
+    /// still answers and nothing looks wrong, so the graph carries the answer.
     pub context: bool,
-    /// Whether the claim is marked where it sits inside the window, as well as being given as
-    /// the first sequence. Travels with the graph for the same reason `context` does: a model
-    /// trained to look for the marks and read without them is answering a question in a form
-    /// it has never seen, and every answer still looks plausible.
+    /// Whether the claim is marked where it sits inside the window, as well as given as the first
+    /// sequence. Carried for the same reason as `context`.
     pub mark: bool,
-    /// Whether the pair is written the way `multilingual-e5-*` was pre-trained on it, as
-    /// "query: " and "passage: ". Travels with the graph for the same reason the other two do.
+    /// Whether the pair is written as "query: " and "passage: ", as `multilingual-e5-*` was
+    /// pre-trained on it. Carried for the same reason.
     pub prefix: bool,
-    /// Whether the window of a claim from a game played only in a headset opens by saying so.
-    /// Travels with the graph for the same reason the others do.
+    /// Whether the window of a headset-only game opens by saying so. Carried for the same reason.
     pub headset_marker: bool,
     pub trained_from: String,
     pub data_fingerprint: String,
-    /// A hash of the rule this reader abstains by: the one threshold, every subject's line and
-    /// every language's.
-    ///
-    /// The weights and the rule are separate identities and only one of them had a name. Lines
-    /// are drawn from the folds and can be redrawn without retraining, so two readers can share
-    /// a `run_id`, a set of weights and a label set and still answer differently. A reading that
-    /// carried only the run id could not be reconciled with one made under the other rule, and
-    /// the two would sit in the same library looking like the same measurement.
+    /// A hash of the rule this reader abstains by: the one threshold and every subject's and
+    /// language's line. Lines can be redrawn without retraining, so two readers can share a
+    /// `run_id` and weights and still answer differently.
     pub lines_fingerprint: String,
     /// The training run this reader came out of. Every candidate of one generation shares a
-    /// backbone and a label set, so this is the only thing that tells two of them apart.
+    /// backbone and a label set, so this alone tells two apart.
     pub run_id: String,
-    /// What the reader is called, for a page to say who read the corpus. A run id names
-    /// weights for the index. A name is what somebody downloads and cites.
+    /// What somebody downloads and cites, where a run id names weights for the index.
     pub name: String,
-    /// The share of claims this model declined on games it never saw. A corpus declined at
-    /// far above this is a corpus about something the taxonomy lacks, and the only way a
-    /// reader of one game's report can know that is if the reader carries the comparison.
-    /// `None` on a reader no held-out games measured.
+    /// The share of claims this model declined on games it never saw. A corpus declined far above
+    /// this is about something the taxonomy lacks. `None` on a reader no held-out games measured.
     pub usual_declined: Option<f32>,
-    /// What this model did on the games it never saw. Carried with the graph so that a report
-    /// of a game nobody has labelled can still say what its rates are worth: without it the
-    /// only honest thing such a report could say is nothing at all.
+    /// What this model did on games it never saw, carried so a report of an unlabelled game can say
+    /// what its rates are worth.
     pub held_out: Option<HeldOut>,
 }
 
-/// The file a reader's lines and run are recorded in, small enough to hash whenever a window
-/// asks.
+/// Small enough to hash whenever a window asks.
 const RECORD: &str = "reader.json";
 
 impl Provenance {
-    /// Reads `reader.json` alone, for the passes that need what the model promised and not
-    /// the model: a recount of stored readings has every answer already.
+    /// Reads `reader.json` alone, for passes that need what the model promised and not the model.
     ///
     /// # Errors
     ///
@@ -265,11 +213,8 @@ impl Provenance {
         )?)
     }
 
-    /// The line this subject has to clear, by the model's own class index.
-    ///
-    /// Infinity where a subject has a line of `None`, so a subject nothing can make reliable
-    /// declines every claim rather than answering them at whatever threshold happens to be
-    /// lying around.
+    /// Infinity where a subject has a line of `None`, so it declines every claim rather than
+    /// answering at a stray threshold.
     #[must_use]
     pub fn line_for(&self, class: usize) -> f32 {
         match self.thresholds.as_ref().and_then(|lines| lines.get(class)) {
@@ -279,12 +224,9 @@ impl Provenance {
         }
     }
 
-    /// The line this language has to clear, on top of its subject's.
-    ///
-    /// Zero where the reader carries no language lines at all, so a reader exported without
-    /// lines answers at its one threshold alone. Infinity where the reader carries them and this
-    /// language is not among them, because a language with too little evidence to draw a line
-    /// has too little to make a promise with either.
+    /// Zero where the reader carries no language lines. Infinity where it carries them and this
+    /// language is not among them: too little evidence to draw a line is too little to promise
+    /// with.
     #[must_use]
     pub fn line_for_language(&self, language: &str) -> f32 {
         match self.language_thresholds.as_ref() {
@@ -296,16 +238,14 @@ impl Provenance {
         }
     }
 
-    /// The bar a claim in this language, read as this subject, actually has to clear.
     #[must_use]
     pub fn bar(&self, class: usize, language: &str) -> f32 {
         self.line_for(class).max(self.line_for_language(language))
     }
 
-    /// The bar the aspect head has to clear to name this subject beside another, in this
-    /// language: its own line and the language's, since a language the subject lines cannot
-    /// promise anything for is one the aspect lines cannot either. Infinity where either has
-    /// none, or where the reader has no aspect lines at all.
+    /// Its own line and the language's, since a language the subject lines cannot promise for is
+    /// one the aspect lines cannot either. Infinity where the subject has no aspect line or the
+    /// language is declined.
     #[must_use]
     pub fn aspect_bar(&self, class: usize, language: &str) -> f32 {
         match self
@@ -319,7 +259,6 @@ impl Provenance {
     }
 }
 
-/// A model's own measurement, on games that chose nothing about it.
 #[derive(Debug, Clone, Copy, Deserialize, serde::Serialize)]
 pub struct HeldOut {
     pub games: u32,
@@ -331,12 +270,8 @@ pub struct HeldOut {
     pub macro_f1: f64,
 }
 
-/// One size of the reader.
-///
-/// Every size reads the same claims into the same subjects under the same sheet. A larger one
-/// answers more of them and agrees with the labels more often, and needs more of the card to
-/// do it. On a card, which one to run is a question about the card, and [`fits`] answers it. On
-/// a processor it is a question of how long somebody will wait, which only they can answer.
+/// Every size reads the same claims under the same sheet. On a card, [`fits`] picks one. On a
+/// processor how long somebody will wait is theirs to say.
 #[derive(Debug, Clone, Copy)]
 pub struct Size {
     /// How it is asked for, as in `--reader small`.
@@ -346,24 +281,19 @@ pub struct Size {
     /// The card memory it takes to read, in bytes: the peak over the largest held-out game,
     /// above what the card held before the read began.
     pub needs: u64,
-    /// Seconds one processor took over the same 1,416 claims of app 1888930 as every other
-    /// size's figure, with nothing else running. Nobody else's processor takes these seconds.
-    /// Only the ratio between two sizes is used, to say what a size not yet run on a machine
-    /// would take there beside one that has been.
+    /// Seconds one processor took over the same 1,416 claims for every size. Only the ratio between
+    /// sizes is used, to estimate a size not yet run on a machine from one that has been.
     pub processor_seconds: f64,
-    /// Its agreement with the benchmark labels on the 80% of claims it is surest of, as
-    /// `reference/reader-sizes.json` records it.
+    /// Agreement with the benchmark labels on the 80% of claims it is surest of, per
+    /// `reference/reader-sizes.json`.
     pub agreement: f64,
     pub published: Published,
 }
 
 impl Size {
-    /// Where this size lives when nobody has said.
-    ///
-    /// Beside the encoder in the platform cache, for the same reason: an application opened
-    /// from a menu has no working directory, and a model found only relative to a checkout is
-    /// a model only a developer can use. A directory in the working tree wins when there is
-    /// one, which is how a freshly trained model is tried before it is published.
+    /// Beside the encoder in the platform cache, since an application opened from a menu has no
+    /// working directory. A directory in the working tree wins, so a freshly trained model can be
+    /// tried before it is published.
     #[must_use]
     pub fn home(&self) -> std::path::PathBuf {
         let local = std::path::PathBuf::from("models").join(self.dir);
@@ -373,22 +303,19 @@ impl Size {
         crate::model::default_cache_dir().join(self.dir)
     }
 
-    /// Whether `dir` holds this size to read with. In the size's own folder in the app's model
-    /// folder that is the published reader with nothing left to fetch. A graph anywhere else,
-    /// or where nothing is published, is somebody's own and is never fetched over.
+    /// In the size's own folder in the app's model folder that is the published reader with nothing
+    /// left to fetch. A graph anywhere else is somebody's own and never fetched over.
     #[must_use]
     pub fn here(&self, dir: &Path) -> bool {
         self.state_in(dir, &crate::model::default_cache_dir()).0
     }
 
-    /// What a read with this size still has to download into `dir`. Nothing where the size is
-    /// here or nothing is published.
+    /// Nothing where the size is here or nothing is published.
     #[must_use]
     pub fn left_to_fetch(&self, dir: &Path) -> u64 {
         self.state_in(dir, &crate::model::default_cache_dir()).1
     }
 
-    /// Whether `dir` is here, and what is left to fetch into it, given the app's model folder.
     fn state_in(&self, dir: &Path, cache: &Path) -> (bool, u64) {
         let graph = dir.join("model.onnx").is_file();
         let pinned = self.published.is_pinned();
@@ -403,7 +330,6 @@ impl Size {
         (graph && left == 0, left)
     }
 
-    /// The size asked for by name.
     #[must_use]
     pub fn named(name: &str) -> Option<&'static Self> {
         SIZES.iter().find(|size| size.name == name)
@@ -416,9 +342,7 @@ const fn mib(count: u64) -> u64 {
     count * 1024 * 1024
 }
 
-/// The files every reader is: its graph, its tokenizer, and the lines it answers above, each
-/// size with its own hashes and lengths. `publish.py` writes both here from the bytes it
-/// uploaded.
+/// Written by `publish.py` from the bytes it uploaded.
 const SMALL_FILES: [crate::model::Asset; 3] = [
     crate::model::Asset {
         remote: "model.onnx",
@@ -460,14 +384,12 @@ const STANDARD_FILES: [crate::model::Asset; 3] = [
     },
 ];
 
-/// How many games the claims behind every size's `agreement` come from: the games held out of
-/// training that `reference/frontier-key.json` labels.
+/// Games held out of training that `reference/frontier-key.json` labels, behind every size's
+/// `agreement`.
 pub const AGREEMENT_GAMES: usize = 10;
 
-/// The sizes, smallest first.
-///
-/// `needs` is measured with `steamgauge read 920210`, 117,664 claims, on `DirectML` at the
-/// default batch: the card's peak during the read less what it held before.
+/// Smallest first. `needs` is measured with `steamgauge read 920210`, 117,664 claims, on `DirectML`
+/// at the default batch: the card's peak during the read less what it held before.
 pub const SIZES: &[Size] = &[
     Size {
         name: "small",
@@ -499,16 +421,11 @@ pub const SIZES: &[Size] = &[
     },
 ];
 
-/// The size to read with on this machine, from the card the platform reports.
+/// The largest size that fits, leaving room for what else uses the card: two gigabytes of its own
+/// card, or half of a card shared with the processor.
 ///
-/// The largest that fits, with room left for what else holds the card: two gigabytes of a card
-/// of its own, where the desktop and a browser live, and half of memory the card shares with
-/// the processor, where everything else on the machine lives too. The smallest where no card
-/// is reached: every size then runs on the processor, where the largest is several times the
-/// smallest's time for the same claims, and where a card is reported that the build cannot
-/// use, or none is reported at all, nothing says a larger size would run.
-/// The smallest is where a reading starts on a processor, not where it has to stay: see
-/// [`on_the_processor`].
+/// The smallest where no card is reached, which is where a reading starts on a processor, not where
+/// it has to stay: see [`on_the_processor`].
 #[must_use]
 pub fn fits(card: Option<crate::card::Card>, reaches_a_card: bool) -> &'static Size {
     let smallest = &SIZES[0];
@@ -527,32 +444,23 @@ pub fn fits(card: Option<crate::card::Card>, reaches_a_card: bool) -> &'static S
         .unwrap_or(smallest)
 }
 
-/// Whether this machine reads on its processor, which is where the size stops being the card's
-/// decision.
-///
-/// Every size runs there, the most accurate at several times the time of the fastest,
-/// and a person who will wait for it can have it.
+/// Where the size stops being the card's decision: every size runs on a processor, and a person who
+/// will wait for the largest can have it.
 #[must_use]
 pub fn on_the_processor(card: Option<crate::card::Card>, reaches_a_card: bool) -> bool {
     card.is_none_or(|_| !reaches_a_card)
 }
 
-/// A claim reader as published: which repository, at which commit, and which files at which
-/// hashes.
-///
-/// Empty hashes mean nothing has been published yet, and [`ensure`] refuses rather than
-/// fetching something unverified: a model file that does not match a pin would change every
-/// number the tool reports without anything appearing to go wrong, and "no pin" is not a
-/// weaker version of that guarantee, it is its absence.
+/// Empty hashes mean nothing is published, and [`ensure`] refuses rather than fetch something
+/// unverified: a file that does not match a pin would change every reported number silently.
 #[derive(Debug, Clone, Copy)]
 pub struct Published {
     pub repository: &'static str,
     pub revision: &'static str,
-    /// The release tag that commit carries, `v1` and on, to name it to a person. The commit is
-    /// what is fetched. A tag can be moved.
+    /// The release tag that commit carries, to name it to a person. The commit is what is fetched,
+    /// since a tag can be moved.
     pub release: &'static str,
-    /// The Hub's origin, [`crate::model::HUB`] everywhere but a test. After the three above,
-    /// which `training/publish.py` finds together to pin.
+    /// The Hub's origin: [`crate::model::HUB`] everywhere but a test.
     pub hub: &'static str,
     files: &'static [crate::model::Asset],
 }
@@ -566,7 +474,6 @@ impl Published {
         }
     }
 
-    /// Whether a repository, a commit and every file's hash and length are pinned.
     #[must_use]
     pub fn is_pinned(&self) -> bool {
         self.source().is_pinned()
@@ -576,9 +483,8 @@ impl Published {
                 .all(|file| !file.sha256.is_empty() && file.bytes > 0)
     }
 
-    /// What fetching this size into `dir` would download. Only the files not there count.
-    /// The record counts unless it hashes to its pin, since two releases can differ in nothing
-    /// else.
+    /// Only the files not there count. The record counts unless it hashes to its pin, since two
+    /// releases can differ in nothing else.
     #[must_use]
     pub fn bytes_left(&self, dir: &Path) -> u64 {
         self.files
@@ -594,15 +500,13 @@ impl Published {
             .sum()
     }
 
-    /// Every pinned file's length together: the whole download, whatever is already here.
+    /// The whole download, whatever is already here.
     #[must_use]
     pub fn total_bytes(&self) -> u64 {
         self.files.iter().map(|file| file.bytes).sum()
     }
 }
 
-/// Fetches a published size into `dir` unless the copy there already matches its pins.
-///
 /// # Errors
 ///
 /// Fails if that size has not been published, if a downloaded file does not match its pin, or
@@ -626,7 +530,6 @@ pub async fn ensure(
     Ok(())
 }
 
-/// The trained model, loaded and ready to read claims.
 pub struct ClaimReader {
     session: Session,
     encoder: Arc<Encoder>,
@@ -635,12 +538,8 @@ pub struct ClaimReader {
     device: &'static str,
 }
 
-/// Turning claims into the numbers the graph takes: the half of a reading that runs on the
-/// processor.
-///
-/// Apart from the session so that one batch can be prepared while the card works on the batch
-/// before it. Tokenising is most of what a reading spends its processor on, and a card that
-/// waits for it is a card at half duty.
+/// The half of a reading that runs on the processor, apart from the session so one batch is
+/// prepared while the card works on the previous one. Tokenising is most of the processor's work.
 pub struct Encoder {
     tokenizer: Tokenizer,
     /// The same tokenizer with nothing cut off, for reading a whole review's offsets.
@@ -648,18 +547,17 @@ pub struct Encoder {
     provenance: Arc<Provenance>,
 }
 
-/// A batch tokenised and laid out, ready for the card.
 pub struct Prepared {
     rows: usize,
     cols: usize,
     ids: Vec<i64>,
     mask: Vec<i64>,
-    /// Each row's language, carried because the bar a claim clears is drawn per language as
-    /// well as per subject and the graph's output says nothing about which language it read.
+    /// Each row's language, since the bar is drawn per language and the graph's output does not say
+    /// which it read.
     languages: Vec<String>,
 }
 
-/// Written by hand for the same reason the reader's is: the tokenizers hold megabytes each.
+/// Written by hand: the tokenizers hold megabytes each.
 impl std::fmt::Debug for Encoder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Encoder")
@@ -669,7 +567,6 @@ impl std::fmt::Debug for Encoder {
     }
 }
 
-/// The shape is the part worth seeing. The numbers are a batch of token ids.
 impl std::fmt::Debug for Prepared {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Prepared")
@@ -679,8 +576,7 @@ impl std::fmt::Debug for Prepared {
     }
 }
 
-/// Written by hand because the session and the tokenizer hold megabytes each, and a debug
-/// line that prints a model is not a debug line anyone reads.
+/// Written by hand: the session and tokenizer hold megabytes each.
 impl std::fmt::Debug for ClaimReader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ClaimReader")
@@ -692,15 +588,10 @@ impl std::fmt::Debug for ClaimReader {
 }
 
 impl ClaimReader {
-    /// Loads a reader from a directory holding `model.onnx`, `tokenizer.json` and
-    /// `reader.json`.
-    ///
     /// # Errors
     ///
-    /// Fails if a file is missing, if the graph cannot be loaded on any backend, or if the
-    /// model was trained against a different taxonomy from this build. The last of those is
-    /// refused rather than worked around: a model that learned twenty categories cannot be
-    /// asked about twenty-four, and letting it try would move every number silently.
+    /// Fails if a file is missing, the graph loads on no backend, or the taxonomy differs from this
+    /// build's, which is refused, never worked around.
     pub fn load(dir: &Path) -> Result<Self> {
         let provenance = Provenance::load(dir)?;
 
@@ -712,8 +603,7 @@ impl ClaimReader {
             });
         }
 
-        // The model's classes are in whatever order the training data produced. Mapping them
-        // onto taxonomy order here means nothing downstream has to know that they differ.
+        // Taxonomy order, so nothing downstream has to know the model's class order differs.
         let order = provenance
             .subjects
             .iter()
@@ -732,17 +622,9 @@ impl ClaimReader {
         let (session, device) = crate::model::session_at(&dir.join("model.onnx"))?;
         let mut tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
             .map_err(|e| Error::Tokenizer(e.to_string()))?;
-        // Finding where a claim sits in its review means tokenising the whole review, and a
-        // tokenizer set to truncate hands back the first `max_tokens` of it. Every offset past
-        // that goes missing, the claim is not found among them, and the window falls back to
-        // the opening of the review: exactly the head truncation the centring exists to avoid,
-        // on exactly the long reviews where it matters. So the offsets come from a tokenizer
-        // that cuts nothing, and the pair is encoded by one that cuts to the budget.
-        // A tokenizer saved by a trainer carries that trainer's padding and truncation inside
-        // the file, so a fresh one is already set to pad to the budget and cut at it. Reading
-        // a review's offsets through that gives 128 entries whatever the review says, the tail
-        // of them padding at (0, 0), and the claim is then looked for among offsets that do
-        // not describe the text. Everything downstream still returns a string.
+        // Offsets come from a tokenizer that cuts nothing and the pair from one that cuts to the
+        // budget. A trainer-saved tokenizer pads and truncates, so its offsets would be one entry
+        // per budget token whatever the review says, and the claim would not be found among them.
         let mut whole = tokenizer.clone();
         whole.with_padding(None);
         whole
@@ -754,12 +636,9 @@ impl ClaimReader {
             .with_truncation(Some(crate::model::cut_at(provenance.max_tokens)))
             .map_err(|e| Error::Tokenizer(e.to_string()))?;
 
-        // Proved once, here, rather than trusted. A tokenizer that pads or truncates hands back
-        // offsets that do not describe the text, the window is then cut from somewhere the
-        // claim is not, and every answer still looks like an answer. This has cost the project
-        // a whole measurement once already, in two languages.
-        // Short, because padding only shows itself on text shorter than the budget, and long
-        // enough to be several tokens whatever the vocabulary.
+        // Proved once rather than trusted: a tokenizer that pads or truncates hands back offsets that
+        // do not describe the text, and every answer still looks like one. The probe is short since
+        // padding shows only on text under the budget, yet several tokens long.
         let probe = "the quick brown fox jumps over the lazy dog";
         let covered = whole
             .encode(probe, false)
@@ -807,8 +686,6 @@ impl ClaimReader {
         Arc::clone(&self.encoder)
     }
 
-    /// Reads a batch of claims.
-    ///
     /// # Errors
     ///
     /// Fails if tokenisation or the forward pass fails.
@@ -820,8 +697,6 @@ impl ClaimReader {
         self.run(prepared)
     }
 
-    /// Runs a batch somebody else tokenised.
-    ///
     /// # Errors
     ///
     /// Fails if the forward pass does.
@@ -846,7 +721,6 @@ impl ClaimReader {
         Ok(readings)
     }
 
-    /// One pass of the graph over `rows` claims laid out `cols` tokens wide.
     fn run_rows(
         &mut self,
         rows: usize,
@@ -902,7 +776,6 @@ impl ClaimReader {
             .collect())
     }
 
-    /// The windows this reader would build, for comparing against the trainer's.
     #[must_use]
     pub fn windows_for(&self, asked: &[Asked<'_>]) -> Vec<String> {
         self.encoder.windows_for(asked)
@@ -910,8 +783,6 @@ impl ClaimReader {
 }
 
 impl Encoder {
-    /// Tokenises a batch and lays it out as the graph takes it.
-    ///
     /// # Errors
     ///
     /// Fails if tokenisation does.
@@ -945,7 +816,6 @@ impl Encoder {
         })
     }
 
-    /// The windows this encoder would build, for comparing against the trainer's.
     #[must_use]
     pub fn windows_for(&self, asked: &[Asked<'_>]) -> Vec<String> {
         self.windows(asked)
@@ -959,12 +829,8 @@ impl Encoder {
         as_passage(self.provenance.prefix, window)
     }
 
-    /// Every claim's window. Each review is tokenised once however many claims it holds.
-    ///
-    /// Finding where a claim sits means knowing where the review's tokens fall, and that is
-    /// the same answer for every claim of one review. Asking per claim tokenised a review of
-    /// ten claims ten times, and over a corpus that was most of what the reader spent its
-    /// processor on while the card waited.
+    /// Each review is tokenised once however many claims it holds, since the offsets are the same
+    /// for every claim of a review.
     fn windows(&self, asked: &[Asked<'_>]) -> Vec<String> {
         let owners = same_review(asked);
         let mut offsets: Vec<Vec<(usize, usize)>> = vec![Vec::new(); asked.len()];
@@ -983,12 +849,8 @@ impl Encoder {
             .collect()
     }
 
-    /// The part of the review the token budget can afford, centred on the claim.
-    ///
-    /// Truncating a pair from the end spends the whole budget on the opening of the review,
-    /// so a claim at the foot of a long one would be read beside paragraphs it is nowhere
-    /// near. The budget is the same either way. Where it is spent is not, and it is worth
-    /// the most immediately around the claim.
+    /// Truncating a pair from the end spends the whole budget on the opening of the review, so a
+    /// claim at the foot of a long one would be read beside paragraphs it is nowhere near.
     fn window(&self, asked: &Asked<'_>, offsets: &[(usize, usize)]) -> String {
         let cut = window_around(
             asked,
@@ -1004,12 +866,9 @@ impl Encoder {
     }
 }
 
-/// The part of a claim's review that `budget` tokens can afford, centred on the claim, given
-/// where the review's tokens fall, and with the claim marked inside it where `mark` says so.
-///
-/// A review with no offsets is kept whole. Apart from the tokenizer so that it can be handed offsets of any shape. The review is a
-/// stranger's text, and a panic here ends the reading of a whole library, so nothing a
-/// tokenizer or a review can hand it may make it index out of bounds or off a character.
+/// A review with no offsets is kept whole. The review is a stranger's text and a panic ends the
+/// reading of a whole library, so no offsets or text may make it index out of bounds or off a
+/// character.
 #[must_use]
 pub fn window_around(
     asked: &Asked<'_>,
@@ -1035,10 +894,8 @@ pub fn window_around(
     format!("{before}{MARK} {claim} {MARK}{after}")
 }
 
-/// For each claim, where the first claim of the same review sits in the batch.
-///
-/// Two live string slices are one review exactly when they start at the same byte and run the
-/// same length, and every claim of a review is handed the same slice of the same text.
+/// Two live string slices are one review exactly when they start at the same byte and have the same
+/// length, and every claim of a review gets the same slice of the same text.
 fn same_review(asked: &[Asked<'_>]) -> Vec<usize> {
     let mut first: std::collections::HashMap<(usize, usize), usize> =
         std::collections::HashMap::new();
@@ -1053,11 +910,9 @@ fn same_review(asked: &[Asked<'_>]) -> Vec<usize> {
         .collect()
 }
 
-/// The claim as the first sequence, in the form the model was trained on.
-///
-/// `multilingual-e5-*` was pre-trained on pairs written as "query: " and "passage: ", and a
-/// model fine-tuned that way is answering a differently shaped question without them. Matches
-/// `Claims.pair` in `training/train.py`, which is the only other place a pair is written.
+/// `multilingual-e5-*` was pre-trained on "query: " and "passage: ", and a model fine-tuned that
+/// way answers a differently shaped question without them. Matches `Claims.pair` in
+/// `training/train.py`.
 fn as_query(prefix: bool, text: &str) -> String {
     let text = plain(text);
     if prefix {
@@ -1076,12 +931,9 @@ fn as_passage(prefix: bool, window: &str) -> String {
     }
 }
 
-/// Letters written as small capitals, and the letters they are.
-///
-/// The tokenizer folds bold and fullwidth letters into plain ones and leaves small capitals
-/// alone, so "ᴏᴄᴄᴀꜱɪᴏɴᴀʟ ʙᴜɢꜱ" reached the reader as twenty symbols it had never learned and came
-/// back as not about the game. Read from the same file `training/train.py` folds with, so what
-/// the reader is trained on and what it is asked are one text.
+/// The tokenizer folds bold and fullwidth letters but leaves small capitals alone, so they reached
+/// the reader as symbols it had never learned. Read from the same file `training/train.py` folds
+/// with.
 static SMALL_CAPITALS: std::sync::LazyLock<std::collections::HashMap<char, char>> =
     std::sync::LazyLock::new(|| {
         serde_json::from_str::<std::collections::HashMap<String, String>>(include_str!(
@@ -1093,8 +945,8 @@ static SMALL_CAPITALS: std::sync::LazyLock<std::collections::HashMap<char, char>
         .collect()
     });
 
-/// `text` with every small capital read as the letter it is. Offsets into the review are taken
-/// before this, from the text as written, so nothing that points into a review moves.
+/// Offsets into the review are taken before this, from the text as written, so nothing that points
+/// into a review moves.
 fn plain(text: &str) -> std::borrow::Cow<'_, str> {
     if !text
         .chars()
@@ -1107,21 +959,14 @@ fn plain(text: &str) -> std::borrow::Cow<'_, str> {
         .collect()
 }
 
-/// What marks the claim inside its window, matching `training/train.py`.
-///
 /// Two characters no reviewer writes and the tokenizer already knows: a token added to the
-/// vocabulary starts from noise, and this one has to mean something after four thousand
-/// training claims rather than four hundred thousand.
+/// vocabulary starts from noise. Matches `training/train.py`.
 pub const MARK: &str = "**";
 
 /// What opens the review's window when the game is played only in a headset, matching
-/// `training/train.py`: the one fact about the game the labeller is told, told to the model in
-/// the same words it would read anywhere else. A game played on a screen gets nothing, so its
-/// claims read exactly as they did before any reader was told anything.
+/// `training/train.py`. A game played on a screen gets nothing.
 const HEADSET: &str = "Played in a VR headset.";
 
-/// The bytes of a review to keep, given where its tokens fall and where the claim sits, or
-/// nothing where the review has no tokens to keep.
 #[must_use]
 pub fn centred(
     offsets: &[(usize, usize)],
@@ -1147,32 +992,25 @@ pub fn centred(
     ))
 }
 
-/// A claim and the review around it, as the labeller saw the pair.
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a> {
     pub claim: &'a str,
-    /// The review's language, as the capture reports it. The abstention line is drawn per
-    /// language as well as per subject, so a claim asked without one is a claim the reader
-    /// cannot hold its promise on.
+    /// The review's language as the capture reports it. The abstention line is drawn per language,
+    /// so a claim asked without one cannot hold its promise.
     pub language: &'a str,
-    /// The claims of the review joined back together: what the labeller read, and so what
-    /// the model was trained against. The capture's own text carries the markup and list
-    /// bullets the splitter removed, and asking the model about that instead would put the
-    /// question in a form it has never seen. Ignored by a model that reads claims alone.
+    /// The claims of the review joined back together: what the labeller read and the model was
+    /// trained on, since the capture's own text carries markup the splitter removed. Ignored by a
+    /// model that reads claims alone.
     pub review: &'a str,
-    /// Where `claim` starts in `review`.
     pub at: usize,
     /// The game is played only in a headset, as the store says. Read only by a reader trained
     /// to be told it.
     pub headset_only: bool,
 }
 
-/// Every subject one claim covers beside `best`, the one it is chiefly about, from the aspect
-/// head's answers for it: `[subjects, answers]`, where answer 0 is absent and 1 + i polarity i.
-///
-/// A subject is named above its own line and its language's. A subject the sheet never lets
-/// stand beside another is never named beside one, however sure the head is: that is a rule of
-/// the sheet rather than a guess, and a line fitted on the folds only ever approximates it.
+/// From the aspect head's answers `[subjects, answers]`, where answer 0 is absent and 1 + i
+/// polarity i. A subject the sheet never lets stand beside another is never named beside one,
+/// however sure the head is: a line fitted on the folds only approximates that rule.
 fn also_named(
     answers: &ndarray::ArrayView2<'_, f32>,
     best: usize,
@@ -1201,7 +1039,6 @@ fn also_named(
     also
 }
 
-/// One class's probability, from logits, stable the way [`softmax_best`] is.
 fn softmax_at(logits: &[f32], class: usize) -> f32 {
     let highest = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let total: f32 = logits.iter().map(|value| (value - highest).exp()).sum();
@@ -1210,10 +1047,8 @@ fn softmax_at(logits: &[f32], class: usize) -> f32 {
         .map_or(0.0, |value| (value - highest).exp() / total)
 }
 
-/// The best class and its probability, from logits.
-///
-/// The maximum is subtracted before exponentiating for the usual reason: a logit of 90 is
-/// entirely possible and `exp(90)` is not.
+/// The maximum is subtracted before exponentiating: a logit of 90 is entirely possible and
+/// `exp(90)` is not.
 fn softmax_best(logits: &[f32]) -> (usize, f32) {
     let mut best = 0;
     let mut highest = f32::NEG_INFINITY;
@@ -1232,7 +1067,6 @@ fn softmax_best(logits: &[f32]) -> (usize, f32) {
     (best, (1.0 / total).max(0.0))
 }
 
-/// The runs of rows a batch of `rows` goes through the graph in, at most `most` at a time.
 fn pieces(rows: usize, most: Option<usize>) -> Vec<std::ops::Range<usize>> {
     let most = most.unwrap_or(rows).max(1);
     (0..rows)
@@ -1376,9 +1210,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reader_is_checked_against_the_categories_it_names_rather_than_a_word_for_them() {
-        // What a model answered is the list of categories it was trained on, and that list is
-        // in the file. Anything else is a word standing in for it that somebody has to keep in
-        // step by hand, and the one time that mattered nobody did.
+        // The list of categories a model answered is in the file. Anything else is a word somebody
+        // has to keep in step by hand.
         let ids: Vec<String> = crate::taxonomy::SHEET
             .iter()
             .map(|category| category.id.to_owned())
@@ -1402,7 +1235,6 @@ pub(crate) mod tests {
 
     pub(crate) use steamgauge_stand_ins::tiny_model::reader_record;
 
-    /// [`reader_record`] read as a reader's provenance.
     pub(crate) fn provenance_from(given: &serde_json::Value) -> serde_json::Result<Provenance> {
         serde_json::from_value(reader_record(given))
     }
@@ -1425,9 +1257,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_subject_no_threshold_can_make_reliable_answers_nothing() {
-        // Not a high line but no line: the export writes `null` where no threshold over the
-        // validation games keeps the promise for that subject, and a claim of that subject has
-        // to be declined rather than answered at whatever number was lying nearest.
+        // Not a high line but no line: the export writes `null` where no threshold keeps the
+        // promise for that subject, and its claims must be declined.
         let found = provenance(Some(vec![Some(0.55), Some(0.94), None]));
         assert!((found.line_for(0) - 0.55).abs() < f32::EPSILON);
         assert!((found.line_for(1) - 0.94).abs() < f32::EPSILON);
@@ -1467,9 +1298,8 @@ pub(crate) mod tests {
             &[Some(0.55), Some(0.94), None],
             serde_json::json!({"english": 0.51, "koreana": 0.88}),
         );
-        // The subject is the binding half in English and the language is in Korean, which is
-        // the whole point: one line drawn mostly from English claims does not hold for a
-        // language that is 1% of the set.
+        // The subject binds in English and the language in Korean: one line drawn mostly from
+        // English claims does not hold for a language that is 1% of the set.
         assert!((found.bar(0, "english") - 0.55).abs() < f32::EPSILON);
         assert!((found.bar(0, "koreana") - 0.88).abs() < f32::EPSILON);
         assert!(
@@ -1498,11 +1328,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reader_whose_languages_all_declined_says_nothing_rather_than_everything() {
-        // The two empty cases mean opposite things and the difference is the whole promise. No
-        // map at all is a reader exported before the axis existed and it reads as it always
-        // did. An empty map is a reader that drew the axis and found no language it could keep
-        // a promise in, and answering those claims anyway is the failure the axis was added for.
-        // It costs every answer, which is the loudest a mistake here can be, and that is wanted.
+        // No map at all is a reader exported before the axis existed, and it reads as it always did.
+        // An empty map is a reader that found no language it could keep a promise in. Answering
+        // anyway is the failure the axis exists to stop, so it costs every answer, as wanted.
         let silent = speaking(&[Some(0.55)], serde_json::json!({}));
         assert!(silent.bar(0, "english").is_infinite());
 
@@ -1512,14 +1340,9 @@ pub(crate) mod tests {
 
     #[test]
     fn offsets_that_do_not_describe_the_review_give_a_window_of_nothing() {
-        // Not behaviour to rely on: a warning about where the offsets have to come from. A
-        // tokenizer file saved by a trainer carries that trainer's padding and truncation, so
-        // a review read through it comes back as exactly `max_tokens` entries whatever it says,
-        // the tail of them padding at (0, 0). The claim is then looked for among offsets that
-        // describe nothing, and this hands back an empty window or the whole review: both are
-        // still strings, neither is what the model was trained on, and every answer still looks
-        // plausible. The reader keeps a second tokenizer with padding and truncation off for
-        // exactly this reason.
+        // A trainer-saved tokenizer pads and truncates, so a review read through it gives exactly
+        // `max_tokens` entries, the tail padding at (0, 0). The claim is then looked for among
+        // offsets that describe nothing, and the window still comes back a string.
         let real: Vec<(usize, usize)> = (0..10).map(|token| (token * 5, token * 5 + 4)).collect();
         let padded: Vec<(usize, usize)> = real
             .iter()
@@ -1554,9 +1377,8 @@ pub(crate) mod tests {
         assert_eq!(centred(&touching, 10, 5, 6), Some((10, 15)));
     }
 
-    /// Offsets are whatever a tokenizer hands back for a stranger's text, and the reading of a
-    /// whole library stops at the first panic. None of these describe the review they are
-    /// given with, and each has to come back as a string rather than an index out of bounds.
+    /// Offsets are whatever a tokenizer hands back for a stranger's text, and the first panic stops
+    /// the reading of a whole library. Each case has to come back as a string.
     #[test]
     fn offsets_of_any_shape_give_a_window_rather_than_a_panic() {
         let review = "Ça tourne mal. 画面が綺麗です。";
@@ -1892,8 +1714,8 @@ pub(crate) mod tests {
     #[test]
     fn the_sizes_run_smallest_first_and_the_standard_one_is_where_it_always_was() {
         assert!(SIZES.windows(2).all(|pair| pair[0].needs < pair[1].needs));
-        // Every reader installed before there were sizes is in this directory, and a
-        // standard reader that moved would be one every existing install fetches again.
+        // Earlier installs hold the standard reader in this directory, so a move would make
+        // each of them fetch it again.
         assert_eq!(Size::named("standard").unwrap().dir, "game-review-reader");
         assert!(Size::named("enormous").is_none());
     }
@@ -1909,8 +1731,7 @@ pub(crate) mod tests {
         offsets
     }
 
-    /// The trainer writes the pair one way and the reader has to write it the same way. This
-    /// has already cost the project a night once, through a tokenizer rather than a prefix.
+    /// The trainer writes the pair one way and the reader has to write it the same way.
     #[test]
     fn a_pair_is_written_the_way_the_model_was_trained_on_it() {
         assert_eq!(as_query(false, "it crashes"), "it crashes");
@@ -2058,7 +1879,6 @@ pub(crate) mod tests {
 
     const CONTENTS: [&[u8]; 3] = [b"the graph", b"the tokenizer", b"the record"];
 
-    /// Serves each file of [`CONTENTS`] at the path it is published under.
     fn hub_with_contents() -> stand_in::Server {
         stand_in::Server::new(|asked| {
             let name = asked.path().rsplit('/').next().unwrap_or_default();
@@ -2076,7 +1896,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn nothing_is_fetched_until_something_is_published() {
         // The empty pin must refuse rather than reach for the network. A refusal that names
-        // the directory is what the CLI turns into "train one, or pass --model".
+        // the directory is what the CLI turns into advice to train one or pass --model.
         let hub = hub_with_contents();
         let unpublished = published_on(&hub, CONTENTS, false);
         let dir = crate::tempdir::Dir::new();
@@ -2281,7 +2101,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// What a reading says, in a form two readings can be compared in.
     fn said(reading: &Reading) -> (Option<usize>, Polarity, u32) {
         (
             reading.subject,

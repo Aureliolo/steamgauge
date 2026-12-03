@@ -1,8 +1,6 @@
-//! What a game's themes come out as at one closeness, so the line at which two claims say the
-//! same thing can be read off real text rather than guessed.
-//!
-//! Prepares the game for search by meaning first where it is not, which fetches the search
-//! encoder the first time, then prints each subject's themes on each side with their counts.
+//! Prints a game's themes at one closeness, so the line at which two claims say the same thing
+//! can be read off real text. Prepares the game for search by meaning first if needed, which
+//! fetches the search encoder the first time.
 //!
 //!     cargo run --release -p steamgauge-core --features directml --example themes-check -- \
 //!         <library> <app id> [alike [merged [shared]]]
@@ -29,7 +27,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         merged: given(1, used.merged)?,
         shared: given(2, used.shared)?,
     };
-    // What an earlier release wrote is brought first, so a game it prepared is not prepared again.
     steamgauge_core::current_format::bring_library(std::path::Path::new(root))?;
     let snapshot =
         steamgauge_core::embed::latest_snapshot(std::path::Path::new(root), app_id.parse()?)?;

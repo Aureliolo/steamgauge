@@ -1,10 +1,8 @@
-//! A server on 127.0.0.1 standing in for Steam, GitHub or the Hugging Face Hub in a test.
+//! A server on 127.0.0.1 standing in for Steam, GitHub or the Hugging Face Hub, so no test reaches
+//! the network.
 //!
-//! The code that talks to them is tested on what it asks and what it does with the answer, and
-//! no test reaches the network.
-//!
-//! Plain HTTP/1.1, one request per connection, every answer closing its connection: the least
-//! a client has to agree with to be served, which every client here does.
+//! Plain HTTP/1.1, one request per connection, every answer closing it: the least a client has to
+//! agree with to be served.
 
 use std::{
     fmt::Write as _,
@@ -16,25 +14,22 @@ use std::{
     },
 };
 
-/// One request as the stand-in received it.
 #[derive(Debug, Clone)]
 pub struct Asked {
-    /// The request method.
     pub method: String,
     /// The path and the query string, as the request line gave them.
     pub target: String,
-    /// Every header, in the order sent.
+    /// In the order sent.
     pub headers: Vec<(String, String)>,
 }
 
 impl Asked {
-    /// The target without its query string.
+    /// Without its query string.
     #[must_use]
     pub fn path(&self) -> &str {
         self.target.split('?').next().unwrap_or_default()
     }
 
-    /// A query parameter, as it was sent.
     #[must_use]
     pub fn param(&self, name: &str) -> Option<&str> {
         self.target
@@ -60,7 +55,7 @@ impl Asked {
             .unwrap_or_default()
     }
 
-    /// A header's value, whatever the case of its name.
+    /// Whatever the case of its name.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
@@ -70,7 +65,6 @@ impl Asked {
     }
 }
 
-/// What the stand-in answers one request with.
 #[derive(Debug, Clone)]
 pub struct Answer {
     status: u16,
@@ -81,7 +75,6 @@ pub struct Answer {
 }
 
 impl Answer {
-    /// An answer of this status with no body.
     #[must_use]
     pub const fn status(status: u16) -> Self {
         Self {
@@ -93,7 +86,6 @@ impl Answer {
         }
     }
 
-    /// A download that stops arriving part way.
     #[must_use]
     pub fn stalled(self) -> Self {
         Self {
@@ -111,7 +103,6 @@ impl Answer {
         }
     }
 
-    /// A 200 answer carrying `body`.
     #[must_use]
     pub fn body(body: impl Into<Vec<u8>>) -> Self {
         Self {
@@ -120,13 +111,11 @@ impl Answer {
         }
     }
 
-    /// A 200 answer carrying `value` as JSON.
     #[must_use]
     pub fn json(value: &serde_json::Value) -> Self {
         Self::body(value.to_string()).header("Content-Type", "application/json")
     }
 
-    /// The answer with one more header.
     #[must_use]
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
@@ -145,8 +134,7 @@ pub struct Server {
 }
 
 impl Server {
-    /// Answers every request with whatever `handler` makes of it, each connection on a thread of
-    /// its own so that requests made at once are answered at once.
+    /// Each connection is served on its own thread, so requests made at once are answered at once.
     ///
     /// # Panics
     ///
@@ -186,8 +174,6 @@ impl Server {
         format!("http://{}", self.address)
     }
 
-    /// Every request received so far, in the order each arrived.
-    ///
     /// # Panics
     ///
     /// Panics when a handler panicked while holding the record of requests.

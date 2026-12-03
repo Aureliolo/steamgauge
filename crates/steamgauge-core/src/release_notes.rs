@@ -1,11 +1,8 @@
-//! What each release of `SteamGauge` changed in what people download, read from its notes.
+//! What each release changed in what people download, read from the section of its notes that
+//! `tools/release/notes.mjs` writes.
 //!
-//! The release workflow writes each release's notes with a section listing the pull requests
-//! whose files reach the download (`tools/release/notes.mjs`), each by a title that says what is
-//! true after it. That section is what a person deciding whether to update needs. The rest
-//! changes nothing they run. GitHub's releases API gives many releases' notes in one answer,
-//! without a token, at sixty questions an hour per address, so it is asked only when a page
-//! shows the list.
+//! GitHub's releases API gives many notes in one answer but allows sixty unauthenticated questions
+//! an hour per address, so it is asked only when a page shows the list.
 
 use std::time::Duration;
 
@@ -13,7 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, newer_version::version};
 
-/// The releases API for this repository, newest first.
 pub const RELEASES_API: &str = "https://api.github.com/repos/Aureliolo/steamgauge/releases";
 
 /// The heading `tools/release/notes.mjs` gives the changes that reach the download.
@@ -22,8 +18,7 @@ const SECTION: &str = "### In what you download";
 /// The most releases one page holds. A shorter page is the last.
 const PER_PAGE: usize = 100;
 
-/// Pages asked at most. Far more releases than an update ever spans, and a bound on the sixty an
-/// hour the address is allowed.
+/// Pages asked at most, to stay within the sixty an hour per address.
 const PAGES: usize = 5;
 
 /// The largest page read. A page of a hundred releases is a few hundred kilobytes. This only
@@ -32,7 +27,6 @@ const MOST: usize = 8 << 20;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
-/// One release and what it changed in what people download, oldest change first.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Changed {
     pub version: String,
@@ -50,8 +44,7 @@ struct Listed {
     prerelease: bool,
 }
 
-/// Every published release newer than `from` and no newer than `to`, newest first, asked of
-/// `api`, which is [`RELEASES_API`].
+/// Releases newer than `from` and no newer than `to`, newest first.
 ///
 /// # Errors
 ///
@@ -288,7 +281,6 @@ mod tests {
         assert!(refusal.contains("GitHub answered 500"), "{refusal}");
     }
 
-    /// A list of no releases, `[` and `]` around enough spaces to come to `length` bytes.
     fn padded(length: usize) -> Vec<u8> {
         let mut body = vec![b' '; length];
         body[0] = b'[';

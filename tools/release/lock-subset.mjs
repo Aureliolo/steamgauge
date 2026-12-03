@@ -1,11 +1,6 @@
-// Cargo.lock cut down to the crates one release archive was built from, for syft to read.
-//
-// The lock file holds every crate any platform, feature or test could want: the Windows
-// bindings on Linux, the CoreML ones on Windows, and every dev-dependency everywhere. An SBOM
-// read from all of it would claim each archive carries crates it never compiled. What a build
-// actually used is what `cargo tree` resolves for its target and features, so the entries kept
-// are exactly those, and a crate that resolution names but the lock does not hold is an error
-// rather than a quiet omission.
+// Cargo.lock cut down to the crates one release archive was built from, for syft to read. The lock holds every
+// crate any platform or dev-dependency could want, so an SBOM read from all of it would claim crates the archive never
+// compiled. The kept entries are what `cargo tree` resolves, and a crate it names that the lock lacks is an error.
 //
 //   cargo tree --locked -e normal,build --target <triple> [--features f] --prefix none --format '{p}' \
 //     | awk '{ print $1, substr($2, 2) }' | sort -u > crates.txt

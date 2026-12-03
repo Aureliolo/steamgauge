@@ -1,20 +1,9 @@
-// Drives the desktop app's window in headless Chrome against a stand-in core, and fails if it
-// does not do what it promises.
-//
-// The window is plain HTML and modules that talk to the core through `window.__TAURI__`. Served
-// here with `stub.js` standing in for that bridge, every page can be opened and every control
-// pressed without a library, a model or a webview: the cockpit and what changed since the last
-// look, the work board, the library's sorting, grouping and selection, the comparison, the
-// settings, About and its check for updates, a game's page, and the notice that a newer version is out with every state of its
-// update.
+// Drives the desktop window in headless Chrome against a stand-in core: `stub.js` replaces the
+// `window.__TAURI__` bridge, so every page and control runs without a library, model or webview.
+// Every page and state is walked light and dark and at the narrowest width, each held to WCAG 2.2 A and AA
+// by axe-core (`npm ci` in tools/ first). `--shots` saves a picture of each. Chrome is found through CHROME_PATH.
 //
 //   node tools/app-check/check.mjs [--shots <folder>]
-//
-// Every page and state is then walked light and dark and at the narrowest window, and each stop
-// is held to WCAG 2.2 A and AA by axe-core (`npm ci` in tools/ first). `--shots` saves a picture
-// of every stop for a person to look at.
-//
-// Chrome is found through CHROME_PATH, or in the usual places on each platform.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
@@ -33,13 +22,11 @@ const TYPES = {
 
 const shotsAt = process.argv.indexOf('--shots');
 const shots = shotsAt === -1 ? null : resolve(process.argv[shotsAt + 1]);
-// `--pages` keeps each stop's page as rendered, so the words the window shows, most of them
-// written by its scripts, can be checked as prose.
+// `--pages` keeps each stop's rendered page so the words the window shows can be checked as prose.
 const pagesAt = process.argv.indexOf('--pages');
 const pages = pagesAt === -1 ? null : resolve(process.argv[pagesAt + 1]);
 
-// The window's own files, with the stand-in loaded ahead of its script. Nothing outside the
-// window's folder is served.
+// Serves only the window's folder, with the stand-in loaded ahead of its script.
 const server = createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
   try {
@@ -73,8 +60,7 @@ const server = createServer(async (request, response) => {
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const page = `http://127.0.0.1:${server.address().port}/index.html`;
 
-// Runs inside the page. Returns a list of failures, so one run reports everything wrong rather
-// than the first thing wrong.
+// Runs in the page and returns every failure, not just the first.
 const PROBE = `(async function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -1260,8 +1246,7 @@ try {
     shownBefore.forEach(function (put) { put(); });
     return wrong;
   })()`);
-  // The library's table scrolls inside its own frame, so the page never shows it running off.
-  // Every width from the narrowest to a common laptop's is asked whether the table fits.
+  // At every width a window can have, the library's table fits its own frame with no sideways scrolling.
   const sideways = [];
   for (const width of [760, 900, 1080, 1180, 1220, 1280, 1366]) {
     // biome-ignore lint/performance/noAwaitInLoops: one window is resized per width, and each size has to be measured before the next replaces it.
@@ -1289,7 +1274,6 @@ try {
     }
   }
 
-  // A wide screen is used across its whole width, and the cockpit shows everything at once.
   await send('Emulation.setDeviceMetricsOverride', {
     deviceScaleFactor: 1,
     height: 1080,
@@ -1348,8 +1332,6 @@ try {
     return wrong;
   })()`);
 
-  // At the usual width too, and when what moved runs long, what needs doing still follows
-  // straight after what is new.
   await send('Emulation.setDeviceMetricsOverride', {
     deviceScaleFactor: 1,
     height: 860,
@@ -1372,7 +1354,6 @@ try {
     return attention.top - news.bottom > gap + 1 ? ['what needs doing stands apart from what is new, down at the foot of what moved'] : [];
   })()`);
 
-  // On a computer holding every model, current, the models take no room beyond their count.
   const settled = await evaluate(`(async function () {
     window.__stub.settleModels();
     await new Promise(function (done) { setTimeout(done, 400); });
@@ -1384,7 +1365,6 @@ try {
     return wrong;
   })()`);
 
-  // The first visit: an empty library, where the cockpit is a welcome that finds the first game.
   await load(`${page}?first`);
   const first = await evaluate(`(async function () {
     var wrong = [];
@@ -1450,9 +1430,6 @@ try {
       .concat(queued ? ['the reader put off for later is downloaded anyway'] : []);
   })()`);
 
-  // A walk through every page and state, light and dark, wide and at the narrowest window, each
-  // one checked for what a screen reader, a keyboard or weaker eyes would find wrong with it,
-  // and pictured when --shots asks.
   const unreachable = [];
   {
     if (shots) {
@@ -1461,7 +1438,6 @@ try {
     if (pages) {
       await mkdir(pages, { recursive: true });
     }
-    // Alpha's data being written, or written, as the board would hold it.
     const exporting = (state) =>
       "var at=Math.floor(Date.now()/1000);window.__stub.board([{id:96,task:{kind:'export_data',app_id:1," +
       "to:'C:\\\\Users\\\\someone\\\\Documents\\\\Alpha - SteamGauge data'},name:'Alpha',state:'" +
@@ -1547,14 +1523,12 @@ try {
         await evaluate(`document.querySelector('[data-go="${name}"]').click()`);
         await shoot(`${name}-${scheme}`);
       }
-      // The storage page after a removal across every game that left two of them.
       await evaluate(
         'document.querySelector(\'[data-go="storage"]\').click();window.__stub.spare(1);window.__stub.spare(2);' +
           "Array.prototype.find.call(document.querySelectorAll('#parts .part-row'),function(row){" +
           "return /Earlier downloads/.test(row.textContent);}).querySelector('button').click()",
       );
       await shoot(`storage-games-left-${scheme}`);
-      // A comparison with games in it, as choosing two in the library opens it.
       await evaluate('document.querySelector(\'[data-go="library"]\').click()');
       await sleep(300);
       // The table is drawn again after each tick, so each row is found afresh.
@@ -1565,7 +1539,6 @@ try {
       }
       await evaluate("document.getElementById('selected-compare').click()");
       await shoot(`compare-chosen-${scheme}`);
-      // A group of two read games and one not read yet, with one subject opened on its games.
       await evaluate(
         "window.__TAURI__.core.invoke('save_groups',{groups:{groups:[{name:'Rivals',app_ids:[1,2,3]}]}})" +
           ".then(function(){window.__stub.send('show',{page:'group',group:'Rivals'})})",
@@ -1573,7 +1546,6 @@ try {
       await sleep(400);
       await evaluate("document.querySelector('#group-rows tr th button').click()");
       await shoot(`group-${scheme}`);
-      // The cockpit's first card when nothing changed since the last look, and on a first look.
       await evaluate(
         "document.querySelector('[data-go=\"cockpit\"]').click();window.__stub.lately('calm')",
       );
@@ -1581,7 +1553,6 @@ try {
       await evaluate("window.__stub.lately('first')");
       await shoot(`cockpit-since-first-${scheme}`);
       await evaluate("window.__stub.lately('moved')");
-      // The cockpit while work runs: a download with its pace, a read, one waiting and one done.
       await evaluate(
         'var at=Math.floor(Date.now()/1000);var job=function(id,kind,app,name,state,step,unit,done,total,rate,left,note){' +
           'return {id:id,task:{kind:kind,app_id:app},name:name,state:state,step:step,unit:unit,done:done,total:total,' +
@@ -1601,7 +1572,6 @@ try {
         "Array.prototype.filter.call(document.querySelectorAll('#library-rows tr'), function (r) { return /Alpha/.test(r.textContent); })[0].querySelector('.game-link').click()",
       );
       await shoot(`game-${scheme}`);
-      // A game's data being written, and then saved, under the button that asked for it.
       await evaluate(exporting('running'));
       await shoot(`game-export-${scheme}`);
       await evaluate(exporting('done'));
@@ -1631,7 +1601,6 @@ try {
         "var box=document.getElementById('appid');box.value='4';document.getElementById('lookup-form').requestSubmit()",
       );
       await shoot(`finder-${scheme}`);
-      // The first thing after choosing a game: its page, with the download under way.
       await evaluate(
         "document.getElementById('start').click();var at=Math.floor(Date.now()/1000);" +
           "window.__stub.board([{id:95,task:{kind:'download',app_id:4},name:'Delta',state:'running',step:'Downloading'," +
@@ -1652,7 +1621,6 @@ try {
       );
       await shoot(`game-recount-${scheme}`);
 
-      // The rail's notice through every state of Update now, close up.
       await load(page);
       const notice = async (name, progress) => {
         await evaluate(`window.__stub.update(${JSON.stringify(progress)})`);
@@ -1703,7 +1671,6 @@ try {
         why: 'update it with Scoop: `scoop update steamgauge`',
       });
     }
-    // The narrowest window the app allows, where a layout is first to give.
     await send('Emulation.setDeviceMetricsOverride', {
       deviceScaleFactor: 1,
       height: 560,

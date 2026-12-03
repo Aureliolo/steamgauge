@@ -1,14 +1,8 @@
 //! What the store says about a game that the reader and the labeller are both told.
 //!
-//! One fact, and on purpose only one. Everything a labeller is shown the reader is shown too,
-//! or a label measures what the labeller was told rather than what the text says, and the one
-//! thing the text cannot say, that a game is played only in a headset, is what two of the
-//! sheet's rules turn on. "If you have a VR headset, get this" divides no readers of a game
-//! nobody plays any other way, and a claim of motion sickness that names no screen means one
-//! thing in a headset and another on a monitor.
-//!
-//! Kept beside the game's capture and beside its reference sets, as `game.json`, so a read and
-//! a draw can each find it without the network. `steamgauge store-facts` writes both.
+//! Only one fact, on purpose: a label must measure what the text says, not what the labeller was
+//! told. A headset-only game changes how "get this" and motion-sickness claims read.
+//! Kept as `game.json` beside a capture and its reference sets, so no read needs the network.
 
 use std::path::Path;
 
@@ -16,25 +10,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 
-/// The file the facts are kept in, in a capture's game directory and in a reference set's.
 pub const FILE: &str = "game.json";
 
-/// What the store says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facts {
-    /// Steam lists the game as VR Only: nobody plays it without a headset.
     pub headset_only: bool,
 }
 
 impl Facts {
-    /// The facts kept in `dir`, if any are.
     #[must_use]
     pub fn load(dir: &Path) -> Option<Self> {
         serde_json::from_slice(&std::fs::read(dir.join(FILE)).ok()?).ok()
     }
 
-    /// Keeps the facts in `dir`.
-    ///
     /// # Errors
     ///
     /// Fails if the file cannot be written.
@@ -51,7 +39,6 @@ impl Facts {
     }
 }
 
-/// A game's facts, from beside its capture or beside its reference sets.
 #[must_use]
 pub fn of_game(captures: &Path, reference_game: &Path, app_id: u32) -> Option<Facts> {
     Facts::load(&captures.join(format!("appid={app_id}"))).or_else(|| Facts::load(reference_game))
@@ -61,10 +48,8 @@ pub fn of_game(captures: &Path, reference_game: &Path, app_id: u32) -> Option<Fa
 /// store answers in the language of whoever asks.
 pub const VR_ONLY: u64 = 54;
 
-/// Whether an `appdetails` answer with the categories filter lists the game as VR Only.
-///
-/// `None` where the answer holds no data for the app: a delisted or region-locked game is not
-/// a game the store says is played on a screen.
+/// Whether an `appdetails` answer lists the game as VR Only. `None` where it holds no data for the
+/// app: a delisted or region-locked game is not known to be played on a screen.
 #[must_use]
 pub fn headset_only_in(body: &serde_json::Value, app_id: u32) -> Option<bool> {
     let data = body.get(app_id.to_string())?.get("data")?;

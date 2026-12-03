@@ -1,8 +1,6 @@
-// The release version. It is written once, under [workspace.package] in the root Cargo.toml,
-// every crate inherits it, and Cargo.lock carries a copy for each crate in the workspace. A tag
-// is checked against that one number, so
-// the places it lives are checked against each other first: a crate that pinned its own version, or a lock file left behind by a bump, would
-// otherwise ship a binary whose `--version` names a different release from its tag.
+// The release version, written once under [workspace.package] in the root Cargo.toml, inherited by every crate and
+// copied into Cargo.lock for each. The places are checked against each other first: a crate pinning its own version or
+// a lock file left behind by a bump would ship a binary whose `--version` names a different release from its tag.
 //
 //   node tools/release/version.mjs check                       prints the version once all agree
 //   node tools/release/version.mjs bump <patch|minor|major|X.Y.Z>
@@ -126,7 +124,6 @@ function nextVersion(current, how) {
   return next;
 }
 
-// The lines of the [table] named, as a start and end index into `lines`.
 function section(lines, table) {
   const start = lines.findIndex((line) => line.trim() === `[${table}]`);
   if (start === -1) {
@@ -180,7 +177,6 @@ function workspaceMembers(manifest) {
   return members;
 }
 
-// A member crate's name, and whether its version is the workspace's rather than its own.
 function memberPackage(manifest) {
   const lines = manifest.split('\n');
   const table = section(lines, 'package');
@@ -195,7 +191,6 @@ function memberPackage(manifest) {
   return { inherits, name };
 }
 
-// Cargo.lock's [[package]] entries, each as its own text, the file's header first.
 function lockBlocks(lock) {
   return lock.split(LOCK_PACKAGE_BOUNDARY);
 }
@@ -237,7 +232,6 @@ function read(root, path) {
   return readFileSync(join(root, path), 'utf8');
 }
 
-// The workspace version, and every way the places it lives disagree with it.
 function inspect(root) {
   const manifest = read(root, 'Cargo.toml');
   const version = workspaceVersion(manifest);
@@ -270,8 +264,6 @@ function inspect(root) {
   return { names, problems, version };
 }
 
-// Raises the version in the manifest and the lock file, and names them, for the commit that
-// carries the change.
 function bump(root, how) {
   const { version, names, problems } = inspect(root);
   if (problems.length > 0) {

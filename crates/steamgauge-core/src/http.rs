@@ -1,19 +1,16 @@
 //! The one way this crate makes an HTTP client.
 //!
-//! TLS is rustls with ring as its cryptography. rustls's default, aws-lc, compiles its C with the
-//! compiler's warnings off, which leaves the shipped Windows program without the checks
-//! `BinSkim` requires, but ring's C is compiled with them. reqwest is built without a provider of
-//! its own, so ring is installed as the process's provider before any client is made.
+//! rustls's default provider, aws-lc, compiles its C with warnings off, which fails the checks
+//! `BinSkim` requires of the Windows program. ring's C is compiled with them, so ring is
+//! installed as the process's provider before any client is made.
 
 use std::sync::Once;
 use std::time::Duration;
 
-/// The pauses before each further try of a request that got no answer at all. A connection to a
-/// host that answers everyone else is now and then refused, dropped or left without a reply, and
-/// the person whose download it was would otherwise lose the whole operation to it.
+/// A host that answers everyone else now and then refuses, drops or ignores a connection, and
+/// the download would otherwise be lost to it.
 const AGAIN_AFTER: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
 
-/// A client builder with ring installed as the process's TLS provider.
 pub(crate) fn builder() -> reqwest::ClientBuilder {
     static RING: Once = Once::new();
     RING.call_once(|| {
@@ -23,18 +20,16 @@ pub(crate) fn builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
 }
 
-/// Sends the request `request` makes, and makes and sends it again after each of
-/// [`AGAIN_AFTER`]'s pauses for as long as no answer comes back. Any answer, whatever its status,
-/// is returned as it came. Only for a request that is safe to repeat, as every GET is.
+/// Any answer, whatever its status, is returned as it came. Only for a request that is safe to
+/// repeat, as every GET is.
 pub(crate) async fn send(
     request: impl Fn() -> reqwest::RequestBuilder,
 ) -> reqwest::Result<reqwest::Response> {
     let mut pauses = AGAIN_AFTER.iter();
     loop {
         match request().send().await {
-            // reqwest's request kind is every failure between sending and an answer's head: a
-            // connection refused, timed out or dropped, a TLS handshake that failed. A request
-            // that could not be made, or a redirect refused, is another kind and final.
+            // The request kind covers every failure before an answer's head, TLS included. A
+            // request that could not be made, or a refused redirect, is another kind and final.
             Err(failed) if failed.is_request() => match pauses.next() {
                 Some(pause) => tokio::time::sleep(*pause).await,
                 None => return Err(failed),
@@ -44,9 +39,8 @@ pub(crate) async fn send(
     }
 }
 
-/// What `failed` says, followed by each cause under it. reqwest's own message stops at "error
-/// sending request for url (...)", leaving out whether the connection timed out, was refused or
-/// failed its TLS handshake, which is the part a person can act on.
+/// reqwest's own message stops at "error sending request for url (...)", leaving out the cause
+/// a person can act on, so each cause under it is appended.
 pub(crate) fn explained(failed: &reqwest::Error) -> String {
     let mut text = failed.to_string();
     let mut cause = std::error::Error::source(failed);
@@ -73,8 +67,6 @@ mod tests {
         assert!(rustls::crypto::CryptoProvider::get_default().is_some());
     }
 
-    /// A stand-in that hangs up on the first `hang_ups` requests and answers the rest with
-    /// `answer`.
     fn hanging_up(hang_ups: usize, answer: stand_in::Answer) -> stand_in::Server {
         let asked = Arc::new(AtomicUsize::new(0));
         stand_in::Server::new(move |_| {
@@ -136,8 +128,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_failure_is_explained_down_to_its_cause() {
-        // Nothing can listen on port 0. A port the system handed out and took back is handed to
-        // the next test that asks, and then something answers on it.
+        // Nothing can listen on port 0. A port handed out and taken back goes to the next test.
         let http = super::builder().build().unwrap();
         let failed = http
             .get("http://127.0.0.1:0/file")

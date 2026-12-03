@@ -1,7 +1,8 @@
 //! Turning captured review text into vectors, locally.
 //!
-//! Vectors are stored once per *distinct* review text, not once per review, so repeated
-//! reviews cost nothing to embed twice. Rows join back to the capture on `sha256(review)`.
+//! Vectors are stored once per *distinct* text (a review, or a claim of one), not once per
+//! occurrence, so repeats cost nothing to embed twice. Rows join back to the capture on
+//! `sha256(text)`.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -54,20 +55,17 @@ impl std::fmt::Debug for Embedder {
 }
 
 impl Embedder {
-    /// Which backend the model actually ended up on.
     #[must_use]
     pub const fn device(&self) -> &'static str {
         self.device_name
     }
 
-    /// Which build of the graph is loaded. Part of a corpus's provenance.
     #[must_use]
     pub const fn precision(&self) -> model::Precision {
         self.precision
     }
 
-    /// Which encoder is loaded. Part of a corpus's provenance, and what decides how wide
-    /// every vector it produces is.
+    /// Part of a corpus's provenance, and it decides how wide every vector is.
     #[must_use]
     pub const fn encoder(&self) -> Encoder {
         self.encoder
@@ -117,13 +115,9 @@ impl Embedder {
         })
     }
 
-    /// Embeds a batch, pooled the way this encoder was trained and L2-normalised.
-    ///
-    /// A review's vector must not depend on which reviews were embedded alongside it, or a
-    /// corpus means something slightly different depending on how it was cut into batches.
-    /// Both float builds satisfy that. A quantised build did not, which is why one is not
-    /// offered. Batch size is recorded alongside the vectors regardless, so two corpora can
-    /// always be compared knowingly.
+    /// A review's vector must not depend on its batch neighbours, or a corpus would mean something
+    /// different for each way of cutting it. Both float builds satisfy that. Batch size is recorded
+    /// anyway, so two corpora can be compared knowingly.
     ///
     /// # Errors
     ///
@@ -132,9 +126,9 @@ impl Embedder {
         self.embed_as(texts, self.encoder.prefix())
     }
 
-    /// [`Embedder::embed`] with the instruction put in front of each text said outright:
-    /// retrieval asks e5 about a question as `query:` and about what might answer it as
-    /// `passage:`, where comparing two texts of one kind uses one prefix for both.
+    /// [`Embedder::embed`] with an explicit instruction prefix: e5 retrieval asks about a question
+    /// as `query:` and about what might answer it as `passage:`, while two texts of one kind share
+    /// one prefix.
     ///
     /// # Errors
     ///
@@ -191,14 +185,9 @@ impl Embedder {
     }
 }
 
-/// Reduces each row to one vector the way its encoder was trained to, then L2-normalises.
-///
-/// Under mean pooling, padding tokens must not contribute, or a short review batched with a
-/// long one would get a vector that depends on its batch neighbours rather than on what it
-/// says. Under CLS pooling only the leading token is read, which padding never reaches.
-///
-/// The mean is never divided out: a sum points the same way as the mean of its terms, and
-/// normalising leaves nothing of the length either had.
+/// Reduces each row to one vector the way its encoder was trained to, then L2-normalises. Under
+/// mean pooling padding must not contribute, or a vector would depend on its batch neighbours. The
+/// mean is never divided out: normalising leaves nothing of the length.
 fn pool(
     hidden: &ndarray::ArrayView3<'_, f32>,
     mask: &[i64],
@@ -251,7 +240,6 @@ pub struct EmbedReport {
 }
 
 impl EmbedReport {
-    /// Share of review texts that were already seen, and so cost nothing to embed.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -261,7 +249,6 @@ impl EmbedReport {
         (self.reviews > 0).then(|| 1.0 - (self.unique_texts as f64 / self.reviews as f64))
     }
 
-    /// Distinct texts embedded per second.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -276,8 +263,6 @@ impl EmbedReport {
     }
 }
 
-/// Embeds the most recent capture for an app.
-///
 /// # Errors
 ///
 /// Fails if no capture exists, or if reading, embedding or writing fails.
@@ -297,15 +282,12 @@ pub fn embed_corpus(
     let unique_texts = counts.len() as u64;
 
     let path = snapshot.join(vectors_file(unit));
-    // Written aside and renamed at the end. An empty embeddings.parquet left by an interrupted
-    // run would read as a finished artefact and fail confusingly everywhere downstream. A
-    // partial file under its own name cannot be mistaken for one.
+    // Written aside and renamed at the end: an interrupted run must not leave an empty
+    // embeddings.parquet that reads as a finished artefact.
     let partial = crate::whole_file::beside(&path);
     let schema = embedding_schema(embedder.dimensions());
-    // A row group is buffered whole before it reaches the disk, and the default holds a
-    // million rows, which for any corpus smaller than that is the entire file in memory. It
-    // is why embedding a million-review game was killed even after the text itself stopped
-    // being held.
+    // A row group is buffered whole and the default holds a million rows, which for a smaller
+    // corpus is the entire file in memory.
     let props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::default()))
         .set_max_row_group_row_count(Some(vectors_per_row_group(embedder.dimensions())))
@@ -366,9 +348,7 @@ pub fn embed_corpus(
         return Err(failed);
     }
 
-    // Batch size belongs with the vectors, not in a shell history. The int8 model is not
-    // batch-invariant, so two corpora embedded at different batch sizes are not strictly
-    // comparable, and a reader has no other way to find out.
+    // Recorded so two corpora embedded at different batch sizes can be compared knowingly.
     crate::whole_file::write(
         &snapshot.join(vectors_sidecar(unit)),
         &serde_json::to_vec_pretty(&serde_json::json!({
@@ -414,36 +394,22 @@ const fn vectors_sidecar(unit: crate::taxonomy::Unit) -> &'static str {
     }
 }
 
-/// Memory a Parquet row group is allowed to occupy before it is flushed.
-///
-/// A budget in bytes rather than a count of rows, because the rows are vectors and how wide
-/// a vector is depends on the encoder. A fixed row count silently doubled this the day the
-/// default encoder went from 384 dimensions to 768, which is exactly the kind of change that
-/// should cost nothing and instead cost a million-review corpus halfway through embedding.
+/// Memory a Parquet row group may occupy before it is flushed. A budget in bytes rather than rows,
+/// because vector width depends on the encoder, so a fixed row count would change the memory used
+/// whenever the default encoder does.
 const ROW_GROUP_BUDGET: usize = 64 << 20;
 
-/// Vectors per row group under that budget, never fewer than a batch's worth.
 fn vectors_per_row_group(dimensions: usize) -> usize {
     let bytes = dimensions.max(1) * size_of::<f32>();
     (ROW_GROUP_BUDGET / bytes).max(DEFAULT_BATCH_SIZE)
 }
 
-/// Distinct texts buffered before they are sorted by length and embedded.
-///
-/// Every sequence in a batch is padded to the longest member, so batching a ten-character
-/// review with a three-thousand-character one processes both as though they were three
-/// thousand characters. Sorting the whole corpus by length removes that waste and costs a
-/// corpus-sized allocation. Sorting a window of this size removes nearly all of it, because
-/// a window drawn in corpus order has the corpus's own spread of lengths and cutting it into
-/// batches still puts similar lengths together.
+/// Distinct texts buffered before they are sorted by length and embedded. A batch pads to its
+/// longest member, so sorting a window removes nearly all that waste without sorting the corpus.
 const LENGTH_WINDOW: usize = 16_384;
 
-/// Embeds one window, similar lengths together, and empties it.
-///
-/// Sorting by length keeps padding down, which is worth doing for speed. It is deliberately
-/// not taken further than that: batching reviews of *identical* token length, so that no
-/// batch pads at all, was measured at 1.6 times the cost and moved the vectors no closer to
-/// what the model produces one review at a time. Padding is not what makes them differ.
+/// Sorting by length keeps padding down for speed. Batching identical token lengths so nothing pads
+/// was measured at 1.6 times the cost and moved the vectors no closer to one-at-a-time output.
 fn drain_window(
     embedder: &mut Embedder,
     app_id: u32,
@@ -520,7 +486,6 @@ fn batch_to_record(
     Ok(RecordBatch::try_new(Arc::clone(schema), columns)?)
 }
 
-/// Visits every text to be embedded, one at a time: whole reviews, or the points they make.
 fn for_each_text(
     snapshot: &Path,
     unit: crate::taxonomy::Unit,
@@ -537,7 +502,6 @@ fn for_each_text(
     })
 }
 
-/// Visits the text of every review in a snapshot, one at a time.
 fn for_each_review_text(snapshot: &Path, mut visit: impl FnMut(&str) -> Result<()>) -> Result<()> {
     crate::capture::for_each_body(snapshot, |_, _, text| {
         // A review with no text says nothing about any category, and its vector is whatever
@@ -550,12 +514,8 @@ fn for_each_review_text(snapshot: &Path, mut visit: impl FnMut(&str) -> Result<(
     })
 }
 
-/// How many reviews share each distinct text, keyed by the hash rather than by the text.
-///
-/// Holding the text costs an allocation the size of the corpus. A million reviews averaging
-/// a few hundred characters is well over a gigabyte, and embedding Cyberpunk 2077 was killed
-/// by the operating system for exactly that. A hash is thirty-two bytes whatever the review
-/// says, and the text is read back from the capture when it is actually needed.
+/// How many reviews share each distinct text, keyed by hash. Holding the text would cost an
+/// allocation the size of the corpus, over a gigabyte for a million reviews.
 fn text_counts(
     snapshot: &Path,
     unit: crate::taxonomy::Unit,
@@ -577,12 +537,8 @@ fn text_counts(
     Ok((counts, reviews))
 }
 
-/// Streams every stored vector, one at a time.
-///
-/// A corpus of a million reviews holds roughly 1.8 GB of vectors, so anything that reads
-/// them all into a map costs more memory than the rest of the tool put together. Everything
-/// that needs the vectors either reduces them to something small or joins them against
-/// something small, and both are streaming operations.
+/// Streams every stored vector one at a time: a million distinct texts hold 1.5 to 3 GB of vectors,
+/// too much to read into a map.
 ///
 /// # Errors
 ///
@@ -624,15 +580,10 @@ pub(crate) fn for_each_vector(
     Ok(())
 }
 
-/// The mean of every distinct review vector in a corpus.
+/// The mean of every distinct review vector.
 ///
-/// This is all that calibration ever needed from a corpus. The mean of an anchor's
-/// similarity to every review is the anchor's similarity to the mean review, because a dot
-/// product is linear in its second argument, so a million vectors reduce to one vector
-/// computed once instead of being walked again for every anchor, fold and parameter tried.
-///
-/// Distinct texts rather than reviews, so that a copypasta posted five hundred times counts
-/// as one thing the corpus says rather than five hundred.
+/// A dot product is linear, so an anchor's mean similarity to every distinct text equals its
+/// similarity to this mean. A copypasta posted five hundred times counts once.
 ///
 /// # Errors
 ///
@@ -674,11 +625,8 @@ pub fn corpus_centroid(out_dir: &Path, app_id: u32) -> Result<Vec<f32>> {
         .collect())
 }
 
-/// The stored vectors for a named set of reviews, and nothing else.
-///
-/// Reference labels name reviews by id while vectors are keyed by the hash of the text, so
-/// this walks the capture for the wanted ids first and then streams the vectors, keeping
-/// only the few hundred that were asked for.
+/// The stored vectors for a named set of reviews. Labels name reviews by id and vectors are keyed
+/// by text hash, so this finds the ids in the capture first, then streams the vectors.
 ///
 /// # Errors
 ///
@@ -712,8 +660,6 @@ pub fn vectors_for<S: std::hash::BuildHasher + Sync>(
     Ok(found)
 }
 
-/// The encoder a corpus was embedded with, as recorded beside its vectors.
-///
 /// # Errors
 ///
 /// Fails if the capture has no embeddings, or none that say what built them.
@@ -733,11 +679,8 @@ pub fn corpus_encoder(out_dir: &Path, app_id: u32) -> Result<String> {
         .ok_or(Error::MalformedPayload { field: "model" })
 }
 
-/// The newest snapshot directory for an app.
-///
-/// Public so a command can look for the corpus before it loads a model. Finding out that a
-/// game was never crawled after several hundred megabytes of encoder have come off disk costs
-/// the wait and says nothing this could not have said at once.
+/// The newest snapshot directory for an app. Public so a command can look for the corpus before
+/// it loads a model.
 ///
 /// # Errors
 ///
@@ -761,10 +704,8 @@ pub fn latest_snapshot(out_dir: &Path, app_id: u32) -> Result<PathBuf> {
         else {
             continue;
         };
-        // An interrupted crawl leaves a snapshot directory holding nothing, and its stamp is
-        // newer than the completed crawl it was meant to replace. Taking it on age alone
-        // would hide a finished corpus behind an empty one, so a snapshot has to contain at
-        // least one shard before it can shadow anything.
+        // An interrupted crawl leaves an empty snapshot directory stamped newer than the finished
+        // crawl it was meant to replace, so a snapshot needs a shard before it can shadow anything.
         if holds_a_shard(&path) {
             captures.push((stamp, path));
         }
@@ -782,7 +723,6 @@ pub fn latest_snapshot(out_dir: &Path, app_id: u32) -> Result<PathBuf> {
     })
 }
 
-/// Whether some snapshot of this app records a crawl that completed with no reviews at all.
 fn crawled_and_found_nothing(app_dir: &Path) -> bool {
     std::fs::read_dir(app_dir).is_ok_and(|entries| {
         entries.filter_map(std::result::Result::ok).any(|entry| {
@@ -797,11 +737,8 @@ fn crawled_and_found_nothing(app_dir: &Path) -> bool {
     })
 }
 
-/// Whether a snapshot holds a shard with anything in it.
-///
-/// The file has to be non-empty, not merely present. A crawl creates each shard's file
-/// before it fetches the first page, so an interrupted one leaves a directory of zero-byte
-/// shards, and a check on the name alone would take that for a corpus.
+/// Whether the snapshot holds a non-empty shard file: a crawl creates each one before fetching its
+/// first page, so an interrupted crawl leaves zero-byte shards.
 pub(crate) fn holds_a_shard(snapshot: &Path) -> bool {
     std::fs::read_dir(snapshot).is_ok_and(|entries| {
         entries.filter_map(std::result::Result::ok).any(|entry| {
@@ -821,7 +758,6 @@ pub(crate) fn sha256_bytes(text: &str) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// The digest as it is written to disk and joined on.
 pub(crate) fn sha256_hex(text: &str) -> String {
     let mut out = String::with_capacity(64);
     for byte in sha256_bytes(text) {
@@ -1050,7 +986,6 @@ mod tests {
 
     const APP: u32 = 7;
 
-    /// A crawled capture of `reviews`, as (id, text) pairs.
     fn capture(out: &Path, reviews: &[(&str, &str)]) -> PathBuf {
         let snapshot = out.join(format!("appid={APP}")).join("snapshot=1");
         std::fs::create_dir_all(&snapshot).unwrap();
@@ -1067,7 +1002,6 @@ mod tests {
         snapshot
     }
 
-    /// How many reviews each stored vector stands for, by its text's hash.
     fn reviews_per_vector(path: &Path) -> HashMap<String, u32> {
         use arrow::array::{StringArray, UInt32Array};
         let mut counts = HashMap::new();
@@ -1192,7 +1126,6 @@ mod tests {
         assert!(!snapshot.join("embeddings.json").exists());
     }
 
-    /// The names in `snapshot` that end in `.partial`.
     fn left_beside(snapshot: &Path) -> Vec<String> {
         std::fs::read_dir(snapshot)
             .unwrap()
@@ -1327,9 +1260,9 @@ mod tests {
         assert!(matches!(err, Error::NoCapture { .. }));
     }
 
-    /// Valve serves no reviews for some games, and a crawl of one finishes cleanly with
-    /// nothing in it. That is a different fact from never having crawled, and telling the
-    /// person to crawl sends them to fetch the same nothing again.
+    /// Valve serves no reviews for some games, so a crawl of one finishes cleanly with nothing in
+    /// it. That is not the same as never having crawled, and telling the person to crawl fetches
+    /// nothing.
     #[test]
     fn a_crawl_that_found_nothing_is_not_reported_as_a_crawl_that_never_ran() {
         let root = std::env::temp_dir().join(format!("steamgauge-empty-{}", std::process::id()));
@@ -1360,10 +1293,9 @@ mod tests {
 
     #[test]
     fn an_interrupted_crawl_does_not_hide_the_finished_one_behind_it() {
-        // Restarting a crawl creates its snapshot directory before it fetches anything, so
-        // an interrupted restart leaves an empty directory stamped later than the corpus it
-        // was replacing. Age alone would pick the empty one and every later command would
-        // report a corpus that is not there.
+        // Restarting a crawl creates its snapshot directory before it fetches anything, so an
+        // interrupted restart leaves an empty directory newer than the corpus. Age alone would pick
+        // it.
         let scratch = crate::tempdir::Dir::new();
         let root = scratch.path();
         let app = root.join("appid=1");

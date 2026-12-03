@@ -1,19 +1,7 @@
-//! Adding the app to the MCP clients a person runs.
-//!
-//! A client starts a server it is told about in its own configuration, and every client keeps
-//! that in a file of its own: the same entry, a command and its arguments, under a different key
-//! and in a different shape. So the clients are rows of a table rather than an integration each,
-//! and each row's file, key and shape is the one that client's own documentation gives, or its
-//! source where the documentation names the file and not its layout. A client whose user-wide
-//! configuration is documented nowhere is not in the table.
-//!
-//! Adding changes the app's own entry and nothing else: every other server, every comment and the
-//! file's layout stay as they were, a file that does not parse is refused rather than replaced,
-//! and the file is written beside itself and renamed into place, so a crash leaves the old one.
-//! Before anything is written, the old and the new text are both read as plain values by a strict
-//! parser, and the new has to be the old with the app's entry and nothing more. Anything else is
-//! refused. A client that rewrites its own file while it runs is added through its own command
-//! instead, and the file is read back to confirm it.
+//! Adds the app to the MCP clients a person runs. Each client keeps the same entry, a command and
+//! arguments, in its own file under its own key and shape, so clients are table rows as that
+//! client's documentation or source gives them. Adding changes only the app's entry: the file is
+//! parsed strictly before and after, must differ by that entry alone, and is renamed into place.
 
 use std::{
     path::{Path, PathBuf},
@@ -23,18 +11,14 @@ use std::{
 use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 
-/// The name the app is entered under in every client's configuration.
 pub(crate) const SERVER: &str = "steamgauge";
 
-/// What a person pastes to any assistant, this table's or not, to have it add the app to itself
-/// by the guide the documentation site publishes.
 pub const PASTE: &str = concat!(
     "Add SteamGauge to yourself by following ",
     env!("CARGO_PKG_HOMEPAGE"),
     "agent.md,\nthen tell me which file you changed."
 );
 
-/// Which system the folders are a person's on, where clients keep their files in different places.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum System {
     Windows,
@@ -43,7 +27,6 @@ pub(crate) enum System {
 }
 
 impl System {
-    /// The system this program runs on.
     #[must_use]
     pub(crate) const fn this() -> Self {
         if cfg!(windows) {
@@ -59,23 +42,18 @@ impl System {
 /// The folders a client's configuration is found from, so a test can stand in for the person's.
 #[derive(Debug, Clone)]
 pub(crate) struct Folders {
-    /// The person's home folder.
     pub home: PathBuf,
     /// Where programs keep configuration: `%APPDATA%` on Windows, `~/Library/Application Support`
     /// on macOS, `~/.config` (or `$XDG_CONFIG_HOME`) on Linux.
     pub config: PathBuf,
     /// Where programs keep data of this computer alone: `%LOCALAPPDATA%` on Windows.
     pub local: PathBuf,
-    /// The environment variable a client reads its folder from instead, where it is set.
     pub variable: fn(&str) -> Option<PathBuf>,
-    /// Where a program the person runs by name is, for a client added through its own command.
     pub program: fn(&str) -> Option<PathBuf>,
     pub system: System,
 }
 
 impl Folders {
-    /// This person's folders.
-    ///
     /// # Errors
     ///
     /// Fails where the system names no home or configuration folder.
@@ -94,7 +72,6 @@ impl Folders {
         })
     }
 
-    /// `name`'s folder where it is set, `fallback` otherwise.
     fn or(&self, name: &str, fallback: PathBuf) -> PathBuf {
         (self.variable)(name).unwrap_or(fallback)
     }
@@ -110,13 +87,11 @@ impl Folders {
         self.home.join(".config")
     }
 
-    /// VS Code's folder for the person's own settings.
     fn vs_code(&self) -> PathBuf {
         self.config.join("Code").join("User")
     }
 }
 
-/// The file endings a program may carry, from a `PATHEXT` list of them.
 fn endings_in(pathext: &str) -> Vec<String> {
     pathext
         .split(';')
@@ -148,9 +123,8 @@ fn on_the_search_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Every client the app can add itself to, each as its own documentation gives its user-wide
-/// configuration. `docs/assistants.md` gives the rest, the ones that keep their servers where no
-/// documentation says, the command or the steps instead.
+/// Every client the app can add itself to, as its documentation gives its user-wide
+/// configuration. `docs/assistants.md` covers those that keep servers where no documentation says.
 pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "claude-code",
@@ -577,7 +551,6 @@ fn kilo_folder(folders: &Folders) -> PathBuf {
     folders.or("KILO_CONFIG_DIR", folders.xdg_config().join("kilo"))
 }
 
-/// Roo Code's folder in VS Code's storage for extensions.
 fn roo_folder(folders: &Folders) -> PathBuf {
     folders
         .vs_code()
@@ -600,7 +573,6 @@ fn vibe_folder(folders: &Folders) -> PathBuf {
     folders.or("VIBE_HOME", folders.home.join(".vibe"))
 }
 
-/// VT Code's folder, which differs on every system.
 fn vtcode_folder(folders: &Folders) -> PathBuf {
     let own = match folders.system {
         System::Windows => folders.config.join("vinhnx").join("vtcode").join("config"),
@@ -644,7 +616,6 @@ fn autohand_folder(folders: &Folders) -> PathBuf {
     folders.or("AUTOHAND_HOME", folders.home.join(".autohand"))
 }
 
-/// The language a client's configuration is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Language {
     /// JSON, comments and trailing commas allowed, and JSON5's unquoted keys.
@@ -654,7 +625,6 @@ pub(crate) enum Language {
 }
 
 impl Language {
-    /// What a code block of it is marked as.
     #[must_use]
     pub(crate) const fn name(self) -> &'static str {
         match self {
@@ -665,36 +635,27 @@ impl Language {
     }
 }
 
-/// How a client keeps its servers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Holds {
-    /// An object keyed by each server's name.
     Map,
-    /// A list of servers, each carrying its `name`.
     List,
 }
 
-/// How a client writes one stdio server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// `command` and `args`.
     Plain,
-    /// The same with `type: stdio`.
     Typed,
     /// `type: local`, `command` holding the program and its arguments, and `enabled: true`.
     Local,
     /// `type: local`, `command`, `args`, and `tools: ["*"]`, every tool the server offers.
     Copilot,
-    /// `transport: stdio`, `command` and `args`.
     Transport,
-    /// `enabled: true`, `command` and `args`.
     Enabled,
     /// Goose's extension: `name`, `type: stdio`, `cmd`, `args`, `enabled: true` and a `timeout`.
     Goose,
 }
 
 impl Shape {
-    /// The field holding the program.
     const fn program_field(self) -> &'static str {
         match self {
             Self::Goose => "cmd",
@@ -703,7 +664,6 @@ impl Shape {
     }
 }
 
-/// Where in a client's file its servers are kept, and in what form.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Format {
     pub language: Language,
@@ -750,7 +710,6 @@ impl Format {
 /// How the app's entry is put in a client's file.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum By {
-    /// The app edits the file itself.
     Editing,
     /// The client rewrites its own file while it runs, so its own command adds the entry: the
     /// program, then `add` followed by the launch, or `remove`.
@@ -764,23 +723,17 @@ pub(crate) enum By {
 /// One MCP client.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Client {
-    /// What the client is called on the command line: `steamgauge connect cursor`.
     pub id: &'static str,
-    /// What the window calls it.
     pub name: &'static str,
-    /// Its user-wide configuration file.
     pub file: fn(&Folders) -> PathBuf,
     pub format: Format,
     pub by: By,
     /// Folders any one of which shows the client is on this computer, when its configuration
     /// file is not there yet.
     pub installed: fn(&Folders) -> Vec<PathBuf>,
-    /// What the person still has to do once the file is written, if anything.
     pub then: Option<&'static str>,
 }
 
-/// The client a person names on the command line.
-///
 /// # Errors
 ///
 /// Fails, listing every client, where none is called `id`.
@@ -797,7 +750,6 @@ pub(crate) fn by_id(id: &str) -> Result<&'static Client> {
         })
 }
 
-/// Where a client stands with this copy of the app.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "state")]
 pub(crate) enum State {
@@ -810,7 +762,7 @@ pub(crate) enum State {
     /// The client has an entry for the app that starts another command, such as a copy that has
     /// since moved.
     Elsewhere { command: String },
-    /// The client's configuration does not parse, so nothing here will write to it.
+    /// The configuration does not parse, so nothing here will write to it.
     Unreadable { reason: String },
 }
 
@@ -823,8 +775,6 @@ pub(crate) struct Launch {
 }
 
 impl Launch {
-    /// The command for this copy of the app.
-    ///
     /// # Errors
     ///
     /// Fails if the system cannot say where this program is.
@@ -836,7 +786,6 @@ impl Launch {
         })
     }
 
-    /// The command as a person types it into a client that takes one line.
     #[must_use]
     pub(crate) fn line(&self) -> String {
         std::iter::once(format!("\"{}\"", self.program))
@@ -870,7 +819,6 @@ fn steady_path(program: &Path) -> PathBuf {
     }
 }
 
-/// Where `client` stands with `launch`.
 #[must_use]
 pub(crate) fn state(client: &Client, folders: &Folders, launch: &Launch) -> State {
     let file = (client.file)(folders);
@@ -893,23 +841,16 @@ pub(crate) fn state(client: &Client, folders: &Folders, launch: &Launch) -> Stat
     }
 }
 
-/// What adding the app to a client's file did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Added {
-    /// The entry was written where there was none.
     Written(PathBuf),
-    /// An entry that started something else was replaced.
     Replaced { file: PathBuf, was: String },
-    /// The entry was already this copy's, and nothing was written.
     Already(PathBuf),
 }
 
-/// What taking the app out of a client's file did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Removed {
-    /// The entry was taken out.
     Taken(PathBuf),
-    /// There was no entry to take out, and nothing was written.
     NoEntry(PathBuf),
 }
 
@@ -921,8 +862,6 @@ fn read_or_empty(file: &Path) -> Result<String> {
     }
 }
 
-/// Adds the app to `client`, or points an existing entry at `launch`.
-///
 /// # Errors
 ///
 /// Fails if the file does not parse, cannot be read or written, or would change in any other way,
@@ -977,7 +916,6 @@ pub(crate) fn add(client: &Client, folders: &Folders, launch: &Launch) -> Result
     })
 }
 
-/// Runs a client's own command and fails with what it printed where it fails.
 fn run(program: &Path, args: impl Iterator<Item = String>) -> Result<()> {
     let output = std::process::Command::new(program)
         .args(args)
@@ -996,8 +934,6 @@ fn run(program: &Path, args: impl Iterator<Item = String>) -> Result<()> {
     Ok(())
 }
 
-/// `text`, a client's configuration, with the app's entry in it.
-///
 /// # Errors
 ///
 /// Fails if `text` does not parse, or the entry cannot be written without changing anything else.
@@ -1014,8 +950,6 @@ pub(crate) fn with_entry(client: &Client, text: &str, launch: &Launch) -> Result
     Ok(written)
 }
 
-/// Takes the app's entry out of `client` and leaves everything else as it was.
-///
 /// # Errors
 ///
 /// Fails if the file does not parse, cannot be read or written, or would change in any other way,
@@ -1069,7 +1003,6 @@ fn refused(file: &Path, reason: &str) -> anyhow::Error {
     )
 }
 
-/// The new text read back must be what the old one held, changed by the entry alone.
 fn check(format: Format, written: &str, expected: &Value) -> Result<()> {
     let got = value_of(format.language, written).map_err(|reason| anyhow::anyhow!(reason))?;
     if got != *expected {
@@ -1081,7 +1014,6 @@ fn check(format: Format, written: &str, expected: &Value) -> Result<()> {
     Ok(())
 }
 
-/// One field of the app's entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Field {
     Text(String),
@@ -1090,7 +1022,6 @@ enum Field {
     Number(i64),
 }
 
-/// The app's entry, field by field in the order it is written.
 type Entry = Vec<(&'static str, Field)>;
 
 fn entry(format: Format, launch: &Launch) -> Entry {
@@ -1165,7 +1096,6 @@ fn entry_value(entry: &Entry) -> Value {
     )
 }
 
-/// What a client's file holds, as a strict parser reads it. An empty file holds an empty object.
 fn value_of(language: Language, text: &str) -> std::result::Result<Value, String> {
     let value = match language {
         Language::Json => jsonc_parser::parse_to_serde_value::<Option<Value>>(
@@ -1188,7 +1118,6 @@ fn value_of(language: Language, text: &str) -> std::result::Result<Value, String
     })
 }
 
-/// The object at `path` below `root`, made where it is missing.
 fn made<'a>(root: &'a mut Value, path: &[&str]) -> Option<&'a mut serde_json::Map<String, Value>> {
     let mut at = root.as_object_mut()?;
     for key in path {
@@ -1200,7 +1129,6 @@ fn made<'a>(root: &'a mut Value, path: &[&str]) -> Option<&'a mut serde_json::Ma
     Some(at)
 }
 
-/// Where in a list the app's entry is.
 fn named(list: &[Value]) -> Option<usize> {
     list.iter()
         .position(|server| server.get("name").and_then(Value::as_str) == Some(SERVER))
@@ -1266,7 +1194,6 @@ fn expected_without(format: Format, mut root: Value) -> Value {
     root
 }
 
-/// The command the app's entry starts, if the file has one.
 fn entry_command(format: Format, text: &str) -> std::result::Result<Option<String>, String> {
     if text.trim().is_empty() {
         return Ok(None);
@@ -1321,7 +1248,6 @@ fn json_root(text: &str) -> Result<jsonc_parser::cst::CstRootNode> {
         .map_err(|error| anyhow::anyhow!("{error}"))
 }
 
-/// The JSON object at `path`, made where it is missing.
 fn json_object(
     root: &jsonc_parser::cst::CstRootNode,
     path: &[&str],
@@ -1335,7 +1261,6 @@ fn json_object(
     Ok(at)
 }
 
-/// Where in a JSON list the app's entry is.
 fn json_named(list: &jsonc_parser::cst::CstArray) -> Option<(usize, jsonc_parser::cst::CstNode)> {
     list.elements().into_iter().enumerate().find(|(_, node)| {
         node.as_object()
@@ -1448,7 +1373,6 @@ fn toml_entry(entry: &Entry) -> toml_edit::Table {
     table
 }
 
-/// The TOML table at `path`, made as an implicit one where it is missing.
 fn toml_table<'a>(
     document: &'a mut toml_edit::DocumentMut,
     path: &[&str],
@@ -1577,7 +1501,6 @@ fn yaml_with(text: &str, format: Format, entry: &Entry) -> Result<String> {
     let document = file.ensure_document();
     let mut at = document.as_mapping().context("its root is not a mapping")?;
     let mut rest = format.container;
-    // Down through what is there. The first key that is missing takes the rest as one value.
     while let [key, after @ ..] = rest {
         if after.is_empty() {
             break;

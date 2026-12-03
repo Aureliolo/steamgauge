@@ -1,9 +1,5 @@
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    // ONNX Runtime's CoreML provider asks `@available` which macOS it runs on, and clang compiles
-    // that to a call into its own runtime library. rustc links Apple targets without the
-    // compiler's default libraries, so the library is named here or every binary that links the
-    // provider fails on ___isPlatformVersionAtLeast.
     let macos = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos");
     if !macos || std::env::var_os("CARGO_FEATURE_COREML").is_none() {
         return;
@@ -26,6 +22,9 @@ fn main() {
         "clang's runtime library is not in {}",
         runtime.display()
     );
+    // ONNX Runtime's CoreML provider uses `@available`, which clang compiles to a call into its
+    // runtime library. rustc links Apple targets without the default compiler libraries, so it is
+    // named here or linking fails on ___isPlatformVersionAtLeast.
     println!("cargo::rustc-link-search=native={}", runtime.display());
     println!("cargo::rustc-link-lib=static=clang_rt.osx");
 }

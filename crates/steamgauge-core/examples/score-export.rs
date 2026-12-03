@@ -1,13 +1,6 @@
 //! Scores the shipped reader over the exported training claims, in Rust, on the exact input
-//! training used.
-//!
-//! There are two implementations of "ask the model about this claim": `training/train.py`
-//! builds the window in Python and this crate builds it in Rust. They have to agree, and when
-//! they do not, every figure the tool prints is about a different question from the one the
-//! model was trained on. `training/frontier.py reader` is the Python side of this check;
-//! `steamgauge measure-claims` scores the tool over a corpus it split itself, which adds the
-//! splitter to the comparison. This one removes it: same claims, same reviews, same offsets as
-//! the exported file, so a disagreement with Python is the reader and nothing else.
+//! training used. `training/train.py` builds the window in Python and this crate in Rust, and
+//! they have to agree.
 //!
 //!     cargo run --release -p steamgauge-core --example score-export -- \
 //!         training/data/claims.jsonl models/game-review-reader 214490

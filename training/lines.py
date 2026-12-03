@@ -42,9 +42,7 @@ HERE = Path(__file__).resolve().parent
 def languages_of(paths: Iterable[Path], data: str | Path) -> npt.NDArray[np.str_]:
     """Return each out-of-fold claim's language, joined on the claim the labeller was shown.
 
-    The fold files carry the review and claim index for exactly this: the logits know nothing
-    about language and the label set knows nothing about the model, and the only honest way to
-    put them side by side is the key they both hold.
+    The fold files carry the review and claim index as the key the logits and labels share.
     """
     parts = [np.load(path, allow_pickle=False) for path in sorted(paths)]
     review_ids = np.concatenate([part["review_id"] for part in parts])
@@ -58,8 +56,6 @@ def languages_of(paths: Iterable[Path], data: str | Path) -> npt.NDArray[np.str_
 
 @dataclass(frozen=True)
 class Evidence:
-    """Each out-of-fold claim's confidence, whether it was right, and the game it is from."""
-
     score: Floats
     correct: Floats
     app_ids: Ints
@@ -67,16 +63,12 @@ class Evidence:
 
 @dataclass(frozen=True)
 class Grouping:
-    """A class code per claim and the names those codes stand for."""
-
     codes: Ints
     names: list[str]
 
 
 @dataclass(frozen=True)
 class Table:
-    """What `report` needs to lay out one policy language by language."""
-
     correct: Floats
     languages: npt.NDArray[np.str_]
     order: list[str]
@@ -90,9 +82,8 @@ def per_game(
 ) -> Flags:
     """Fit a rule on every game but one, apply it to that one, and pool the answers.
 
-    `joint` is a second grouping whose line must also be cleared. Two promises made separately
-    are not one promise made jointly, and a claim that clears its subject's bar while falling
-    under its language's bar is exactly the claim this is here to catch.
+    `joint` is a second grouping whose line must also be cleared: two promises made separately
+    are not one made jointly.
     """
     score, correct, app_ids = evidence.score, evidence.correct, evidence.app_ids
     answered = np.zeros(len(correct), dtype=bool)
@@ -111,7 +102,6 @@ def per_game(
 
 
 def one_line(score: Floats, correct: Floats, app_ids: Ints, floor: float) -> Flags:
-    """Return the answers under the single shared threshold, fitted leave-one-game-out."""
     answered = np.zeros(len(correct), dtype=bool)
     for game in sorted(set(app_ids.tolist())):
         held = app_ids == game
@@ -168,7 +158,6 @@ def report(
 
 
 def main() -> None:
-    """Print each policy's delivered accuracy per language and where the promise fails."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--oof", required=True, help="directory of cv-*.npz fold logits")
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))

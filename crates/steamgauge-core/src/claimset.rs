@@ -1,14 +1,8 @@
-//! Drawing claims to be labelled, and handing them out in batches.
+//! Drawing claims to be labelled, and handing them out as batches.
 //!
-//! A batch is a review with its claims numbered, never a heap of loose claims. Two reasons.
-//! A claim on its own is often unreadable ("it doesn't", "same here", "this one too"), and
-//! the labeller needs the review around it to know what it refers to. And sending the review
-//! once with its claims enumerated costs a fraction of sending the review again for every
-//! claim it contains.
-//!
-//! Selection is by hash of the review id, so it depends only on the review: a corpus that
-//! gains reviews does not renumber the ones already labelled, and the same seed draws the
-//! same sample on any machine.
+//! A batch is a review with its claims numbered, because a claim alone is often unreadable ("it
+//! doesn't"). Selection is by hash of the review id, so a growing corpus does not renumber labelled
+//! reviews and a seed draws the same sample on any machine.
 
 use std::path::Path;
 
@@ -16,43 +10,35 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Result, figure_text::thousands};
 
-/// One claim as it is handed to a labeller and recorded in the sample.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DrawnClaim {
     pub index: u16,
-    /// Byte offsets into the review as captured. The published label set carries these
-    /// rather than the text, so a labelled span can be recovered from Steam by anyone
-    /// without this project redistributing a word anybody wrote.
+    /// Byte offsets into [`DrawnReview::text`]. The published label set carries these rather than
+    /// text, so no one's words are redistributed.
     pub start: u32,
     pub end: u32,
     pub text: String,
 }
 
-/// One review, split, as it is handed out.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DrawnReview {
     pub id: String,
     pub app_id: u32,
     pub language: String,
-    /// `stratified` is training data and `random` is held back. A pilot draws only random,
-    /// because the first question is what a corpus actually contains.
+    /// `stratified` is training data and `random` is held back.
     pub subset: String,
     pub claims: Vec<DrawnClaim>,
-    /// Which claims the labeller is asked about, where that is not all of them. The rest are
-    /// still handed over, because they are the review: a claim reading "it doesn't" cannot be
-    /// labelled without the sentence before it, and a draw that asks about one claim in a
-    /// review must still show the review.
+    /// Claims the labeller is asked about, where that is not all of them. The rest are shown as
+    /// context, since a claim like "it doesn't" cannot be labelled without its review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<Vec<u16>>,
-    /// The review as it was cut: the kept copy where the game keeps one, else the capture's.
-    /// Every offset above counts in it. Kept beside the game's sets rather than in the sample (see [`REVIEWS`]), so a review
-    /// drawn into several sets is kept once. Empty for a review read back from a sample.
+    /// The review as cut: the kept copy where the game keeps one, else the capture's. Every offset
+    /// above counts in it. Empty for a review read back from a sample.
     #[serde(skip)]
     pub text: String,
 }
 
 impl DrawnReview {
-    /// Whether the labeller is asked about this claim, rather than shown it for context.
     #[must_use]
     pub fn asks(&self, index: u16) -> bool {
         self.asked
@@ -60,7 +46,6 @@ impl DrawnReview {
             .is_none_or(|asked| asked.contains(&index))
     }
 
-    /// How many claims of this review are being asked about.
     #[must_use]
     pub fn asked_count(&self) -> usize {
         self.asked.as_ref().map_or(self.claims.len(), Vec::len)
@@ -88,15 +73,8 @@ impl DrawReport {
     }
 }
 
-/// Draws reviews at random from a corpus and splits each into its claims.
-///
-/// Every claim of a drawn review is labelled, never a subset of them: a review labelled in
-/// part cannot say what share of a corpus is contentless, which is the first thing the pilot
-/// has to answer.
-///
-/// # Errors
-///
-/// A review the game keeps is cut from its kept copy.
+/// Every claim of a drawn review is labelled, never a subset: a review labelled in part cannot
+/// say what share of a corpus is contentless.
 ///
 /// # Errors
 ///
@@ -112,10 +90,8 @@ pub fn draw(
 ) -> Result<Vec<DrawnReview>> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
     let kept = kept_if_any(game)?;
-    // Two draws rather than one, so the mix is decided rather than inherited. A corpus is
-    // whatever languages its players write in, and drawing straight from it would train the
-    // model mostly on whichever one that happens to be. The reports default to English and
-    // the model has to hold up in the rest, so the split is set here and recorded.
+    // Two draws so the language mix is decided rather than inherited: the reports default to
+    // English, and a corpus drawn straight would train mostly on whichever language dominates it.
     #[expect(
         clippy::cast_precision_loss,
         reason = "a sample is hundreds of reviews, not 2^53 of them"
@@ -171,13 +147,9 @@ pub fn draw(
     Ok(drawn)
 }
 
-/// What a labeller is shown: one review, its claims numbered, and whether the game is played
-/// only in a headset.
-///
-/// No app id, no rating, no language name, no prediction. The model reads the claim, the
-/// review around it and that one fact, so a label made from more than that measures what the
-/// labeller was told rather than how well the text reads. The fact is left out where nobody
-/// has asked the store, rather than written as "no".
+/// No app id, rating, language name or prediction: a label made from more than the claim, its
+/// review and the headset fact measures what the labeller was told. The fact is left out where
+/// the store was never asked, rather than written as "no".
 #[derive(Debug, Clone, Serialize)]
 struct Handout<'a> {
     review_id: &'a str,
@@ -193,8 +165,6 @@ struct HandoutClaim<'a> {
     text: &'a str,
 }
 
-/// Writes the drawn sample and the batches to hand out.
-///
 /// # Errors
 ///
 /// Fails if the directory cannot be created or a file cannot be written.
@@ -211,15 +181,10 @@ pub fn write_set(
     )
 }
 
-/// Writes the drawn sample, and batches for the reviews nobody has answered yet.
+/// A reading that grows keeps the whole draw in its sample, so labels already made stay in
+/// question, and only the rest is handed out. The report counts what is handed out.
 ///
-/// A reading that grows keeps the whole draw in its sample, so the labels already made stay
-/// in question and the ingest keeps them, and hands out only the rest. The report counts what
-/// is handed out, because that is the labeller's work.
-///
-/// The text of every review drawn from a capture is kept beside the game's sets before
-/// anything is handed out, so the labels that come back count bytes in a text that cannot
-/// change under them.
+/// Review text is kept beside the game's sets first, so label offsets stay valid.
 ///
 /// # Errors
 ///
@@ -257,8 +222,8 @@ pub fn write_set_handing_out<S: std::hash::BuildHasher>(
 
     let batches = dir.join("batches");
     std::fs::create_dir_all(&batches)?;
-    // A smaller draw than last time leaves the tail of the previous one on disk, and those
-    // files look exactly like work to hand out.
+    // A smaller draw than last time leaves the previous tail on disk, and those files look like
+    // work to hand out.
     if let Ok(entries) = std::fs::read_dir(&batches) {
         for stale in entries.filter_map(std::result::Result::ok) {
             let path = stale.path();
@@ -309,10 +274,7 @@ pub fn write_set_handing_out<S: std::hash::BuildHasher>(
     })
 }
 
-/// The reviews of a reading whose every asked claim already has a label.
-///
-/// A review the labeller skipped a claim of is not answered: it goes out again whole, because
-/// a claim cannot be read without the review around it.
+/// A review with a skipped claim is not answered: it goes out again whole.
 ///
 /// # Errors
 ///
@@ -342,11 +304,7 @@ pub fn answered_reviews(
         .collect())
 }
 
-/// The review as the labeller reads it, rebuilt from its claims.
-///
-/// Rebuilt rather than stored a second time: what the labeller sees is exactly what was
-/// split, so a claim that reads oddly is visibly the splitter's doing rather than a
-/// discrepancy between two copies of the text.
+/// Rebuilt rather than stored twice, so a claim that reads oddly is visibly the splitter's doing.
 fn rejoined(review: &DrawnReview) -> String {
     review
         .claims
@@ -356,24 +314,19 @@ fn rejoined(review: &DrawnReview) -> String {
         .join(" ")
 }
 
-/// Which sheet a labeller was working from, and which cut of the claims they were shown.
-///
-/// Not the versions this build holds. A labeller handed a set on Monday answers Monday's
-/// sheet however long they take, and a revision that lands while they work does not reach
-/// back and change what they were asked. Stamping the build's version at ingest is how a
-/// set comes to claim it was labelled against rules its labeller never saw.
+/// Not the versions this build holds: a revision that lands while a labeller works must not
+/// reach back into what they were asked, or a set claims rules its labeller never saw.
 #[derive(Debug, Clone)]
 pub struct Sheet {
     pub taxonomy: String,
-    /// The labeller. Named rather than defaulted: the first set written by a second model is
-    /// the one where a default would be wrong, and it is also the one nobody would think to
-    /// check.
+    /// Named rather than defaulted: a default is wrong exactly for the first set a second model
+    /// writes, which nobody would think to check.
     pub produced_by: String,
 }
 
 impl Default for Sheet {
-    /// What this build would hand out now, which is right for a set drawn and labelled
-    /// without a revision in between.
+    /// What this build would hand out now, right for a set drawn and labelled without a revision
+    /// between.
     fn default() -> Self {
         Self {
             taxonomy: crate::taxonomy::sheet(),
@@ -382,17 +335,14 @@ impl Default for Sheet {
     }
 }
 
-/// Another subject a claim covers, and what the claim does about it.
-///
-/// "Great music, awful controls" is about two things and says opposite things about them, so a
-/// second subject carries its own polarity rather than borrowing the claim's.
+/// A second subject carries its own polarity: "Great music, awful controls" says opposite things
+/// about two subjects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Also {
     pub subject: String,
     pub polarity: String,
 }
 
-/// One returned label, as a labeller writes it.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReturnedClaimLabel {
     pub review_id: String,
@@ -404,17 +354,15 @@ pub struct ReturnedClaimLabel {
     pub ambiguous: bool,
     #[serde(default)]
     pub split_wrong: bool,
-    /// Absent from a file written to a sheet that did not ask, which is not the same answer
-    /// as an empty list.
+    /// Absent from a file written to a sheet that did not ask, which differs from an empty list.
     #[serde(default)]
     pub also: Option<Vec<Also>>,
 }
 
 impl ReturnedClaimLabel {
-    /// Whether every word in it is one the sheet offers, and its other subjects are subjects
-    /// this claim could have: never its own again, never one twice, never one that cannot
-    /// stand beside another (`offtopic`), and none at all under `verdict` or `offtopic`, which
-    /// are what a claim is when it names no aspect.
+    /// Whether every word is one the sheet offers and the other subjects are possible: never the
+    /// claim's own, never repeated, never beside `offtopic`, and none under `verdict` or
+    /// `offtopic`.
     fn is_on_the_sheet(&self) -> bool {
         let known = |subject: &str| {
             crate::taxonomy::SHEET
@@ -461,16 +409,14 @@ impl ReturnedClaimLabel {
 }
 
 impl ClaimLabel {
-    /// The claim this label is about: its review and the bytes it covers. Two labels are of one
-    /// claim where these are equal. The index is the claim's place in the handout its labeller
-    /// answered.
+    /// Two labels are of one claim where these are equal. The index is the claim's place in the
+    /// handout its labeller answered.
     #[must_use]
     pub const fn bytes_named(&self) -> (&str, crate::claims::Span) {
         (self.review_id.as_str(), (self.start, self.end))
     }
 }
 
-/// One label as it is stored, joined back to what was drawn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaimLabel {
     pub review_id: String,
@@ -480,17 +426,13 @@ pub struct ClaimLabel {
     pub subset: String,
     pub start: u32,
     pub end: u32,
-    /// The wording the labeller read, as a fingerprint of the whole brief. A label answers
-    /// the sheet it was written against, boundary rules and all, and `revisit` is how the ones
-    /// predating a clarification are found again. Which splitter cut the claim is not recorded:
-    /// the label names the bytes, and whether this build still cuts a claim there is answered
-    /// by asking the corpus rather than by comparing two version strings. Empty on a label from
-    /// before labels recorded their sheet, and then left out of the file.
+    /// The wording the labeller read, as a fingerprint of the brief, so `revisit` can find labels
+    /// predating a clarification. The splitter version is not recorded: whether this build still
+    /// cuts there is answered by the corpus. Empty, and left out of the file, on older labels.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub taxonomy: String,
-    /// Which labeller wrote it. A set labelled by two models is not one set: they disagree
-    /// with each other about as often as they disagree with the truth, and pooling them
-    /// without saying so turns a measurable difference into noise nobody can find again.
+    /// Which labeller wrote it. Pooling two models without saying so turns a measurable
+    /// disagreement into untraceable noise.
     #[serde(default)]
     pub produced_by: String,
     pub subject: String,
@@ -499,34 +441,26 @@ pub struct ClaimLabel {
     pub confidence: String,
     pub ambiguous: bool,
     pub split_wrong: bool,
-    /// Every other subject the claim covers, each with its own polarity; `subject` is the one
-    /// it is chiefly about. An empty list for a claim about one thing, which is most of them.
-    /// None on a label from a sheet that did not ask. Those labellers were told a claim takes
-    /// exactly one subject and flagged `split_wrong` where two fitted, but not flagging it was
-    /// no answer either: of 239 unflagged claims asked again, 33 named another subject. So
-    /// what else such a claim covers is unknown, and training and measurement leave it out
-    /// rather than read it as nothing.
+    /// Every other subject the claim covers, each with its own polarity. Empty for a one-subject
+    /// claim. None on a label from a sheet that did not ask: not flagging `split_wrong` was no
+    /// answer, so what else the claim covers is unknown, not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub also: Option<Vec<Also>>,
 }
 
-/// What was wrong with a returned set, in the labeller's own terms.
 #[derive(Debug, Clone, Default)]
 pub struct ClaimIngest {
     pub accepted: usize,
-    /// Labels already in the set for claims the returned files do not answer, kept as they
-    /// were: a set is labelled in sittings, and a later sitting files beside the earlier one.
+    /// Labels already in the set for claims the returned files do not answer: a set is labelled in
+    /// sittings.
     pub kept: usize,
-    /// Labels whose subject the revision moved. The measure of what a rule change was worth:
-    /// a rule that moves nothing was already understood, and one that moves everything was
-    /// not a clarification.
+    /// Labels whose subject the revision moved. A rule that moves nothing was already understood,
+    /// and one that moves everything was not a clarification.
     pub moved: u32,
-    /// Claims that were drawn and came back with no label. A partly labelled review cannot
-    /// say what share of a corpus names no aspect, so this is a failure rather than a gap.
+    /// Claims drawn that came back with no label. A failure, not a gap: a partly labelled review
+    /// cannot say what share names no aspect.
     pub missing: Vec<String>,
-    /// Labels naming a claim that was never drawn.
     pub unknown: Vec<String>,
-    /// Labels whose subject, polarity or confidence is not one the sheet offers.
     pub rejected: Vec<String>,
 }
 
@@ -537,17 +471,9 @@ impl ClaimIngest {
     }
 }
 
-/// Draws the share of an already-drawn set that a second labeller should read.
+/// A set labelled once says nothing of its reliability, so a share is labelled again by another.
 ///
-/// A set labelled once cannot say anything about its own reliability, so a tenth of it is
-/// labelled again by a different labeller and the two are compared. The same reviews, drawn by
-/// hash so that the choice depends on the review rather than on the order of the file: a set
-/// redrawn after more games are added asks for a second opinion on the same reviews it already
-/// has one for.
-///
-/// The purpose string differs from the one that drew the set, so this is not the front of the
-/// original draw. Taking the first tenth of an ordering the set was already built from would
-/// ask the second labeller about a systematically unrepresentative slice.
+/// Drawn by hash, so a redrawn set asks about the same reviews, in an order unlike the first's.
 ///
 /// # Errors
 ///
@@ -585,42 +511,12 @@ pub fn draw_second(dir: &Path, share: f64, seed: u64) -> Result<Vec<DrawnReview>
         .collect())
 }
 
-/// One thing a revision of the sheet puts back in question.
+/// A revision moves boundaries, and only claims near a moved one can change, so a question finds
+/// them by what they say.
 ///
-/// A taxonomy revision does not invalidate a set: the subjects that survive it mean what they
-/// meant, and re-asking about all of them costs what the set cost. What it does is move
-/// boundaries, and only claims near a moved one can change. A question finds them by what they
-/// say, because a claim about a subject the sheet has just learned to name almost always says
-/// its name: eight games' worth of "modding" sat under `content` and `updates` without a single
-/// one of them failing to use the word.
-///
-/// Words are matched by the same word cut that counts the terms a report shows, so "mod" finds
-/// "mod" and "mods" and not "modern", and a caller need not know how a word is bounded in a
-/// script that writes without spaces.
-///
-/// Narrowed further by which subjects a claim is currently filed under, where the question
-/// names any: a rule moves a boundary between two rows, and a claim on neither side of it
-/// cannot cross. "Worth" appears in claims about eleven subjects and the rule about what a
-/// thing is worth paying touches two of them. With subjects and no words, every claim under
-/// them is asked about. A revision that narrows a row rather than teaching the sheet a new name
-/// puts the whole row back in question, and there are no words for that: `accessibility` was
-/// redefined from a purpose to a test, and what has to be re-asked is each of its claims, not
-/// the ones that happen to say "subtitle".
-///
-/// And narrowed by game, where it names any. A rule about a headset's controllers is a
-/// question about headset games. Asked everywhere, "controller" finds every gamepad claim in
-/// the reference set, none of which the rule moved.
-///
-/// Some rules are about the shape of a claim rather than what it says, and have no words: which
-/// of several points a claim takes its one subject from. The labeller said which claims those
-/// are, through `split_wrong` and `ambiguous`, so a question can ask by those flags instead.
-/// There are thousands of them, so it can also keep one claim in `one_in`, chosen by a hash of
-/// the claim rather than by chance so that the same draw is drawn again: a rule is measured on
-/// the sample before it is paid for across the rest.
-///
-/// `answered_also` asks by whether a label already says every subject its claim covers, which
-/// is how a sheet that learned to ask a new field reaches only the labels written before it:
-/// asking the others again would pay for answers the set already has.
+/// Words match whole words or phrases ("mod" finds neither "mods" nor "modern"). Subjects narrow it
+/// to claims filed there, and with no words every claim under them is asked, for a rule that
+/// narrows a whole row. Games narrow it likewise.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Question {
     #[serde(default)]
@@ -675,10 +571,8 @@ impl Question {
                 return false;
             }
         }
-        // The page's term cut drops filler words and never forms a phrase of three, so "if you
-        // like" can never be one of its terms. A word or phrase is also looked for as written.
-        // Asked for eight such phrases on 2026-09-22, the cut alone found 24 of the 186 claims
-        // a plain search finds.
+        // The term cut drops filler words and forms phrases of two (three after a modifier), so "if
+        // you like" can never be a term. A phrase is also looked for as written.
         let plain = text.to_lowercase().replace('\u{2019}', "'");
         self.words.is_empty()
             || self.words.iter().any(|word| {
@@ -691,16 +585,10 @@ impl Question {
     }
 }
 
-/// Draws the claims of a labelled set that any of the questions puts back in question.
+/// Only claims the reader could be handed are asked, by the training export's two tests: text that
+/// is a claim, and a span this build still cuts, from `cut`.
 ///
-/// Returns the claims that matched, as a set the labeller reads exactly like a fresh one.
-///
-/// Only claims the reader could be handed are asked, by the same two tests the training export
-/// applies: text that is a claim at all, and a span this build still cuts a claim at, where
-/// `cut` holds this build's cut of the set's reviews. The set's sample was cut when it was
-/// drawn, often by older rules, and a revisit that asks about a blank ballot option or a
-/// fragment the splitter has since folded into a larger claim pays a labeller for a label the
-/// export then throws away.
+/// An older cut's blank option or fragment would pay for a label the export throws away.
 ///
 /// # Errors
 ///
@@ -730,10 +618,8 @@ pub fn draw_revisit(
     Ok(drawn
         .iter()
         .filter_map(|review| {
-            // The whole review goes to the labeller, as it did the first time, but only the
-            // claims in question are asked about: a claim shown without the rest of its
-            // review is a claim nobody can label, and a claim nobody asked about is one
-            // whose existing label stands.
+            // The whole review goes out, but only claims in question are asked about: the rest keep
+            // their labels.
             let asked: Vec<u16> = review
                 .claims
                 .iter()
@@ -759,11 +645,8 @@ pub fn draw_revisit(
         .collect())
 }
 
-/// Every game under a reference root with a labelled set of any kind, in order.
-///
-/// A game drawn only to teach a thin row has no random draw, and its teaching sets are labelled
-/// against the same sheet as any other: four games drawn for `accessibility` held 375 of that
-/// row's and `controls`' claims with no random draw between them.
+/// A game drawn only to teach a thin row has no random draw but its teaching sets are labelled
+/// against the same sheet.
 ///
 /// # Errors
 ///
@@ -784,7 +667,6 @@ pub fn labelled_games(reference: &Path) -> Result<Vec<u32>> {
     Ok(found)
 }
 
-/// One set a revisit drew from.
 #[derive(Debug)]
 pub struct RevisitSet {
     pub app_id: u32,
@@ -793,28 +675,17 @@ pub struct RevisitSet {
     pub report: DrawReport,
 }
 
-/// What a revisit drew, and how many handouts from an earlier one it removed.
 #[derive(Debug, Default)]
 pub struct RevisitDraw {
     pub sets: Vec<RevisitSet>,
     pub cleared: usize,
 }
 
-/// Draws every claim the questions put back in question, as a `revisit` set beside each set
-/// that has any, over every labelled game.
+/// Every set of a game is asked, not only its random draw, since teaching sets are labelled against
+/// the same sheet.
 ///
-/// Every set of a game is asked, not only its random draw. A teaching set is labelled against
-/// the same sheet and trained on like any other row, so a revision that reaches only the random
-/// draw leaves most of a row under the wording it just replaced: 261 of the 369
-/// `accessibility` labels were in teaching sets.
-///
-/// Where any question is asked of every game, the draw owns every set's handout, and one left
-/// by an earlier draw that this one does not replace is removed: those files look exactly like
-/// work to hand out, and nothing about them says they answer a question nobody is asking any
-/// more. A draw whose questions all name their games leaves the other games alone.
-///
-/// Each game's reviews are cut from the text kept for them, so that only claims this build
-/// still cuts are asked. See [`draw_revisit`].
+/// Where a question covers every game, the draw owns every set's handout and removes stale ones,
+/// which look like work to hand out.
 ///
 /// # Errors
 ///
@@ -893,40 +764,19 @@ pub fn draw_revisits(
     Ok(draw)
 }
 
-/// Sets beside a game's random draw that add claims to train on rather than answers to
-/// compare. Every one of them is labelled as its own `subset`, and no prevalence figure
-/// counts a row from any of them.
+/// Sets beside a game's random draw that add claims to train on. No prevalence figure counts
+/// a row from any of them.
 pub const TEACHING_SETS: &[&str] = &["declined", "keyword", "retrieved", "multilingual"];
 
-/// The directories that hold another labeller's answers to claims a set already has, newest
-/// first, because the first one holding a claim is the one that answers it.
-///
-/// Both are blind readings of the same drawn batches with no labels in them. `second` is what
-/// `second-opinion` writes, a share of each set and the held-out games in full; `opus` is what a
-/// second model wrote reading twenty-six games from end to end. Reading only the first of them
-/// left 9,072 second opinions on training claims unused, 1,069 of them disagreements, which is
-/// most of what a loss charged against two labellers has to work with.
+/// Directories holding another labeller's answers to claims a set already has, newest first:
+/// the first one holding a claim answers it. Both are blind readings of the same batches.
 pub const SECOND_LABELS: &[&str] = &["second", "opus"];
 
-/// Draws the claims the reader would not answer, as a set to teach it on.
+/// A teaching draw of the claims the reader abstains on, marked `subset: "declined"`.
 ///
-/// Every set so far is a random draw, which is what makes prevalence measurable and is the
-/// right default: a set drawn for being hard cannot say what share of a corpus mentions
-/// price. But once a reader exists, the claims it abstains on are worth several times a random
-/// claim to label, because a random draw spends most of its budget confirming answers the
-/// model already gets right.
-///
-/// So this is a teaching draw and it is marked as one. Every review it produces carries
-/// `subset: "declined"`, which keeps it out of every prevalence figure and out of the
-/// validation and held-out games entirely: a model measured on the claims it was known to find
-/// hard would report an accuracy nobody can interpret.
-///
-/// Drawn uniformly from the declined claims rather than from the least confident of them. The
-/// bottom of a confidence ordering is mostly text with nothing in it, and a set of that
-/// teaches the model to say `offtopic` rather than to read anything.
-///
-/// A review already in the game's reference set is never drawn, so no review is labelled twice
-/// under two different draws.
+/// The mark keeps it out of prevalence figures and the validation and held-out games.
+/// Drawn uniformly, not by least confidence, whose bottom is mostly empty text that teaches
+/// `offtopic`.
 ///
 /// # Errors
 ///
@@ -971,10 +821,7 @@ pub fn draw_declined(
     handouts(&snapshot, app_id, reading.depth, &picks, "declined", dir)
 }
 
-/// What this build cuts from one review: its text, and the spans of the claims cut from it.
-///
-/// The text travels with the spans because a label's span is met only once it is brought to
-/// its words, and that needs the review it was written about.
+/// The text travels with the spans because a label's span is met only against its words.
 #[derive(Debug, Clone, Default)]
 pub struct Cut {
     pub text: String,
@@ -995,21 +842,14 @@ impl Cut {
     }
 }
 
-/// What this build cuts, keyed by review id, for the reviews that were asked about.
 pub type CutSpans = std::collections::HashMap<String, Cut>;
 
-/// The file in a game's reference directory that keeps the text of every review drawn from it.
-///
-/// A label names bytes, and a reviewer can edit a review at any time: an edit moves every
-/// offset after it, and a capture taken later holds only the edited copy. Read against that,
-/// a label either falls off its claim or, worse, lands on another one. So the text a review
-/// was drawn from is kept with its labels, one JSON object a line in review id order, and
-/// everything that asks what a label names reads it here rather than from a capture.
+/// The text of every review drawn from a game, one JSON object a line in review id order, because
+/// an edit moves every offset a label names.
 ///
 /// A review drawn before its text was kept is rebuilt from its samples ([`crate::drawn_text`]).
 pub const REVIEWS: &str = "reviews.jsonl";
 
-/// One review as it read when it was drawn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptReview {
     pub review_id: String,
@@ -1017,8 +857,8 @@ pub struct KeptReview {
     pub text: String,
 }
 
-/// The game directory a set sits in: the nearest one named by the game's id, which is the set
-/// itself for a random draw and its parent or grandparent for a teaching set or a reading of one.
+/// The nearest directory named by the game's id: the set itself for a random draw, else its
+/// parent or grandparent.
 pub(crate) fn game_of(dir: &Path, app_id: u32) -> std::path::PathBuf {
     let name = app_id.to_string();
     dir.ancestors()
@@ -1027,8 +867,6 @@ pub(crate) fn game_of(dir: &Path, app_id: u32) -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// The reviews kept for the game in `game`, by id.
-///
 /// # Errors
 ///
 /// Fails if the game keeps no review text, or the file cannot be read.
@@ -1046,7 +884,7 @@ pub fn kept_reviews(game: &Path) -> Result<std::collections::HashMap<String, Kep
         .collect()
 }
 
-/// What `kept_reviews` gives, and no review where the game keeps no text yet.
+/// No review where the game keeps no text yet.
 fn kept_if_any(game: &Path) -> Result<std::collections::HashMap<String, KeptReview>> {
     match kept_reviews(game) {
         Err(crate::Error::NoKeptText { .. }) => Ok(std::collections::HashMap::new()),
@@ -1054,8 +892,8 @@ fn kept_if_any(game: &Path) -> Result<std::collections::HashMap<String, KeptRevi
     }
 }
 
-/// The text a draw cuts: the kept copy where it holds the drawn copy's words under censor
-/// marks, so a sample's bytes count in the kept text.
+/// The kept copy where it holds the drawn copy's words under censor marks, so a sample's bytes
+/// count in the kept text.
 fn text_to_cut<'a>(
     kept: &'a std::collections::HashMap<String, KeptReview>,
     id: &str,
@@ -1067,9 +905,7 @@ fn text_to_cut<'a>(
         .unwrap_or(drawn)
 }
 
-/// Keeps the text of each review not kept yet, and says how many were new.
-///
-/// A review already kept stays as it was kept: its labels count bytes in that copy.
+/// A review already kept stays as kept: its labels count bytes in that copy.
 ///
 /// # Errors
 ///
@@ -1108,9 +944,8 @@ pub fn keep_reviews(game: &Path, reviews: impl IntoIterator<Item = KeptReview>) 
     Ok(new)
 }
 
-/// What this build cuts from the named reviews of the game in `game`, out of the text kept for
-/// them. A review with no kept text is left out, so every label on it reads as one this build
-/// cuts no claim at.
+/// A review with no kept text is left out, so every label on it reads as one this build cuts
+/// no claim at.
 ///
 /// # Errors
 ///
@@ -1127,20 +962,14 @@ pub fn spans_cut_in<S: std::hash::BuildHasher>(
         .collect())
 }
 
-/// Which claims of which reviews a draw wants, named by the bytes they cover.
 pub(crate) type Picks = std::collections::HashMap<String, Vec<crate::claims::Span>>;
 
-/// One subject's share of a draw: the claims found for it, in the order it ranked them.
 pub(crate) type Found = Vec<(String, crate::claims::Span)>;
 
-/// What this build's splitter cuts from the named reviews of one game's capture, as a library
-/// holds them.
+/// For joining a reference label to a reading of the same capture, through [`claim_in_capture`].
 ///
-/// For joining a reference label to a reading of the same capture, through
-/// [`claim_in_capture`]. A label is asked about against its kept text, [`spans_cut_in`].
-///
-/// Only the reviews named are split. The capture is walked whole, which is cheap. Splitting a
-/// game of three million claims to check a few hundred labels is not.
+/// Only the named reviews are split, since splitting a game of millions of claims for a few hundred
+/// labels is not cheap.
 ///
 /// # Errors
 ///
@@ -1161,13 +990,8 @@ pub fn spans_cut_now<S: std::hash::BuildHasher>(
     Ok(cut)
 }
 
-/// Where this build cuts the claim a label names, or nothing where it cuts no claim there.
-///
-/// The label's span is brought to its words first: a span from an older cut may still carry
-/// the tag or the bullet in front of them, and the words are what a claim is. This is the one
-/// answer to whether a label still names a claim, and the measure joins its readings by the
-/// same span, so what the draw holds back and what the measure leaves unjoined are the same
-/// labels.
+/// The words are what a claim is, so the label's span is first brought to them. This is the one
+/// answer to whether a label still names a claim, and the measure joins by the same span.
 #[must_use]
 pub fn cut_at(cut: &CutSpans, label: &ClaimLabel) -> Option<crate::claims::Span> {
     let review = cut.get(label.review_id.as_str())?;
@@ -1175,17 +999,11 @@ pub fn cut_at(cut: &CutSpans, label: &ClaimLabel) -> Option<crate::claims::Span>
     review.spans.contains(&words).then_some(words)
 }
 
-/// Whether the review's kept text holds `handed`, the words a labeller was given, at the bytes
-/// the label names. `drawn_at` is where the handout drew them.
+/// False where the review has no kept text.
 ///
-/// A label is joined to its words by the index in a handout and to its place by bytes. Where
-/// the review was edited after its draw, or the set was drawn again under another cut, the two
-/// name different claims, and a row or a question built from both is about neither. False
-/// where the review has no kept text. The words are compared as a labeller was handed them:
-/// markup skipped, and a censor mark standing for any one character. A claim drawn at other
-/// bytes than the label names is read against the label's words, without the bullet or mark an
-/// older cut kept at their ends ([`crate::claims::words_at`]), and must hold every one of them:
-/// a claim drawn again under a finer cut can be the first words of the label's.
+/// Words are compared as a labeller was handed them: markup skipped, a censor mark standing for any
+/// one character. A claim drawn at other bytes is read against the label's words without an older
+/// cut's end marks, and must hold exactly those.
 #[must_use]
 pub fn reads_at(
     cut: &CutSpans,
@@ -1203,23 +1021,18 @@ pub fn reads_at(
     })
 }
 
-/// The bytes that name a label's claim.
-///
-/// That is the claim this build cuts the label at, or the stored bytes where it cuts none. Two
-/// labels are of one claim where these are equal, so spans stored with a different tag or
-/// bullet in front of the same words still meet.
+/// The claim this build cuts the label at, or the stored bytes where it cuts none, so spans
+/// with a different tag or bullet before the same words still meet.
 #[must_use]
 pub fn claim_span(cut: &CutSpans, label: &ClaimLabel) -> crate::claims::Span {
     cut_at(cut, label).unwrap_or((label.start, label.end))
 }
 
-/// The one claim of a capture that a label names, by the words its labeller was handed.
+/// Where the game keeps no text, or keeps the capture's byte for byte, the label is read by
+/// [`cut_at`] on the capture.
 ///
-/// A label counts bytes in the kept text. Where the game keeps none for the review, or keeps
-/// the capture's text byte for byte, the label is read at its own bytes. Otherwise the capture
-/// reads differently, and the label belongs to the claim whose words are the kept words at its
-/// span, a censor mark standing for any one character. No such claim, or two, gives nothing,
-/// since a pick between two would score one of them under a label written about the other.
+/// Otherwise it belongs to the claim whose words are the kept words at its span. No such claim, or
+/// two, gives nothing: a pick between two would score one under a label for the other.
 #[must_use]
 pub fn claim_in_capture(
     kept: &CutSpans,
@@ -1244,25 +1057,10 @@ pub fn claim_in_capture(
     holding.next().is_none().then_some(found)
 }
 
-/// Draws claims whose words suggest the subjects the labelled set has fewest labels for.
+/// Finds claims by [`crate::rare_subjects::KEYWORDS`], since the reader is worthless on the rarest.
 ///
-/// The declined draw above asks the reader what it found hard. This asks a different question,
-/// because on the rarest subjects the reader's opinion is worthless: with a few dozen
-/// `licensing` claims behind it, it does not know the subject is there. A draw that waits for
-/// the model to be uncertain about `vr` will wait forever, and a random draw over a corpus where
-/// `vr` is two claims in a thousand spends its whole budget elsewhere.
-///
-/// So the claims are found by their words. [`crate::rare_subjects::KEYWORDS`] lists the words
-/// each rare subject tends to be written with, a claim goes to the first subject whose keywords
-/// it matches, and the quota is filled round-robin so a game with plenty of `mods` claims and no
-/// `vr` ones still returns a full draw without `mods` taking all of it.
-///
-/// **Nothing here is a sample of anything.** Every review carries `subset: "keyword"`, which
-/// keeps it out of every prevalence figure exactly as the declined draw is kept out. A set
-/// selected for containing the word "headset" cannot say what share of a corpus is about
-/// headsets, and the labels it produces are for training only.
-///
-/// A review already in the game's reference set is never drawn twice.
+/// A claim goes to the first subject it matches, and the quota is filled round-robin. Every review
+/// carries `subset: "keyword"`, kept out of prevalence figures.
 ///
 /// # Errors
 ///
@@ -1340,24 +1138,16 @@ pub fn draw_by_keyword(
     })
 }
 
-/// A keyword draw and how many claims each subject's keywords matched.
-///
-/// The counts are the only way to tell a keyword list that is working from one that is not,
-/// short of labelling the result: a list that matches nothing across a whole library is written
-/// wrong or aimed at a subject the corpus does not discuss, and either way the reader will not
-/// learn that subject from this draw.
+/// The counts tell a working keyword list from one that matches nothing, which is wrong or aimed
+/// at a subject the corpus does not discuss.
 #[derive(Debug)]
 pub struct KeywordDraw {
     pub drawn: Vec<DrawnReview>,
     pub by_subject: Vec<(&'static str, usize)>,
 }
 
-/// The reviews a game's reference set already holds, under any draw, so no review is drawn
-/// twice under two different ones.
-///
-/// Every teaching set counts, not only the random draw. A review drawn as `keyword` and again
-/// as `retrieved` would be labelled twice and trained on twice, and where the two labellers
-/// disagreed the model would be trained on both answers.
+/// Every teaching set counts, not only the random draw, so no review is labelled or trained on
+/// twice, possibly under two answers.
 pub(crate) fn already_drawn(dir: &Path) -> std::collections::HashSet<String> {
     std::iter::once(dir.to_path_buf())
         .chain(TEACHING_SETS.iter().map(|name| dir.join(name)))
@@ -1368,11 +1158,8 @@ pub(crate) fn already_drawn(dir: &Path) -> std::collections::HashSet<String> {
         .collect()
 }
 
-/// Takes from each subject's claims in turn until the quota is full or every subject runs out.
-///
-/// Taking the best `wanted / 8` from each instead would leave the draw short whenever a game
-/// has none of a subject, which for `vr` is most games. Round-robin spends what one subject
-/// cannot use on the subjects that can, while still giving the rarest subjects first refusal.
+/// Round-robin spends what one subject cannot use on those that can, where taking a fixed share
+/// from each would leave the draw short whenever a game lacks a subject.
 pub(crate) fn round_robin(found: &[Found], wanted: usize) -> (Picks, Vec<usize>) {
     let mut picks: Picks = std::collections::HashMap::new();
     let mut taken = vec![0; found.len()];
@@ -1392,9 +1179,7 @@ pub(crate) fn round_robin(found: &[Found], wanted: usize) -> (Picks, Vec<usize>)
     (picks, taken)
 }
 
-/// The bytes of `onto` that stand where `at` stands in `from`, two copies of one review with
-/// one count of characters. None for a range that starts or ends inside a character or past
-/// the text.
+/// None for a range that starts or ends inside a character or past the text.
 fn moved_onto(from: &str, onto: &str, at: crate::claims::Span) -> Option<crate::claims::Span> {
     use tokenizers::normalizer::{bytes_to_char, char_to_bytes};
     let chars = bytes_to_char(
@@ -1408,13 +1193,9 @@ fn moved_onto(from: &str, onto: &str, at: crate::claims::Span) -> Option<crate::
     ))
 }
 
-/// The claims a pick asks about, by index.
-///
-/// A pick asks the claim with exactly its bytes. A template review cuts nested claims, each
-/// holding the ones before it, so only that claim is asked. Censor marks can cut the kept copy
-/// into other claims than the capture: one picked claim in two, or two merged into one. Where
-/// no claim matches exactly, a pick asks the claims that lie inside it, and where none does,
-/// the claims it shares a byte with. A claim that only touches the pick's edge shares none.
+/// A pick asks the claim with exactly its bytes, since a template review cuts nested claims.
+/// Censor marks can cut the kept copy differently, so otherwise a pick asks the claims inside it,
+/// then those sharing a byte with it. Touching only its edge shares none.
 fn asked_by(claims: &[DrawnClaim], (start, end): crate::claims::Span) -> Vec<u16> {
     if let Some(same) = claims
         .iter()
@@ -1437,13 +1218,9 @@ fn asked_by(claims: &[DrawnClaim], (start, end): crate::claims::Span) -> Vec<u16
         .collect()
 }
 
-/// Builds the handout for a set of chosen claims: whole reviews, with the claims asked about
-/// named by index.
-///
-/// The review is whole because a claim like "it doesn't" is unanswerable without it, and the
-/// `asked` list is what keeps the labeller from being charged for the rest of it. An index the
-/// corpus has outgrown is dropped here: a review edited between the read and the draw is cut
-/// into different claims, and the index chosen then names a different sentence now.
+/// The review goes whole because a claim like "it doesn't" is unanswerable without it, and
+/// `asked` stops the labeller being charged for the rest. An index the corpus has outgrown is
+/// dropped: an edited review is cut differently and the index would name another sentence.
 pub(crate) fn handouts(
     snapshot: &Path,
     app_id: u32,
@@ -1459,9 +1236,8 @@ pub(crate) fn handouts(
             return Ok(());
         };
         let text = text_to_cut(&kept, id, captured);
-        // A pick names a claim of the capture's copy as it is cut now. One that names no claim
-        // there (the review was edited since, or the row is stale) is dropped. The rest are
-        // moved onto the copy that is cut.
+        // A pick naming no claim of the capture's copy as cut now (the review was edited, or the
+        // row is stale) is dropped. The rest are moved onto the copy that is cut.
         let cut: Vec<crate::claims::Span> = depth
             .spans_of(captured)
             .into_iter()
@@ -1490,8 +1266,7 @@ pub(crate) fn handouts(
                 text: claim.into_owned(),
             })
             .collect();
-        // The handout numbers the claims of this review as it is cut now, and a pick names the
-        // bytes it wants rather than a place in that numbering, so the two are matched here.
+        // A pick names bytes rather than a place in the numbering, so the two are matched here.
         let mut asked: Vec<u16> = wanted
             .iter()
             .flat_map(|&pick| asked_by(&claims, pick))
@@ -1517,12 +1292,8 @@ pub(crate) fn handouts(
     Ok(drawn)
 }
 
-/// Replaces the labels of the revisited claims and leaves every other label alone.
-///
-/// The returned labels are the answers under the sheet as it now reads, so they carry the
-/// current taxonomy while the rest of the set carries the one it was labelled under. A set
-/// where every row claimed the current version would be a set that had quietly relabelled
-/// itself.
+/// The returned labels carry the current taxonomy while the rest of the set keeps the one it was
+/// labelled under, so the set does not quietly relabel itself.
 ///
 /// # Errors
 ///
@@ -1570,8 +1341,8 @@ pub fn ingest_revisit(dir: &Path, from: &Path, by: &str) -> Result<ClaimIngest> 
             label.split_wrong = answer.split_wrong;
             label.also = answer.also;
             crate::taxonomy::sheet().clone_into(&mut label.taxonomy);
-            // A revisited label is a new answer from whoever gave it, not a correction of the
-            // first labeller's, so it carries the second labeller's name.
+            // A revisited label is a new answer, not a correction of the first labeller's, so it
+            // carries the second labeller's name.
             by.clone_into(&mut label.produced_by);
             report.accepted += 1;
         }
@@ -1585,20 +1356,16 @@ pub fn ingest_revisit(dir: &Path, from: &Path, by: &str) -> Result<ClaimIngest> 
     Ok(report)
 }
 
-/// Where the claim reference sets live.
 #[must_use]
 pub fn reference_root() -> std::path::PathBuf {
     std::path::PathBuf::from("reference").join("claims")
 }
 
-/// Where one game's claim reference set lives.
 #[must_use]
 pub fn default_reference_dir(app_id: u32) -> std::path::PathBuf {
     reference_root().join(app_id.to_string())
 }
 
-/// Merges returned label files into a claim reference set.
-///
 /// # Errors
 ///
 /// Fails if the sample or the returned files cannot be read.
@@ -1610,9 +1377,7 @@ pub fn ingest(dir: &Path, from: &Path, sheet: &Sheet) -> Result<(Vec<ClaimLabel>
             })
         })?)?;
 
-    // Only the claims the draw asks about. The rest of a review is in the handout because a
-    // claim cannot be read without it, and a label on one of those answers a question nobody
-    // put: it would land in the set as though it had been drawn.
+    // Only claims the draw asks about: a label on a context claim answers a question nobody put.
     let mut wanted: std::collections::HashMap<(String, u16), (&DrawnReview, &DrawnClaim)> =
         std::collections::HashMap::new();
     for review in &drawn {
@@ -1676,11 +1441,8 @@ pub fn ingest(dir: &Path, from: &Path, sheet: &Sheet) -> Result<(Vec<ClaimLabel>
 
     report.accepted = labels.len();
 
-    // A set is labelled in sittings: one labeller's five batches, then another's five a week
-    // later. The claims these files do not answer keep the label they already have, sheet and
-    // labeller and all, because a label written under an earlier wording is a fact about that
-    // wording and not something a later sitting can re-stamp. Only a claim nobody has answered
-    // is missing.
+    // The claims these files do not answer keep their label, sheet and labeller, since a label
+    // written under an earlier wording is a fact about that wording.
     if let Ok(bytes) = std::fs::read(dir.join("labels.json")) {
         let earlier: Vec<ClaimLabel> = serde_json::from_slice(&bytes)?;
         for label in earlier {
@@ -1706,12 +1468,9 @@ pub fn ingest(dir: &Path, from: &Path, sheet: &Sheet) -> Result<(Vec<ClaimLabel>
         (left.review_id.as_str(), left.index).cmp(&(right.review_id.as_str(), right.index))
     });
 
-    // A merge that placed nothing is a merge aimed at the wrong set, and writing its result
-    // replaces that set's labelling with the empty intersection. On 2026-09-18 this destroyed
-    // the first labelling of four games, 2,068 labels, because the returned files belonged to
-    // a draw beside the one being merged into and the default `--to` is the set itself. The
-    // labels were recoverable from the training export. The record of which splitter cut them
-    // and which sheet they answered was not, and cannot be, because most games mix both.
+    // A merge that placed nothing is aimed at the wrong set (the default `--to` is the set itself),
+    // and writing it replaces the set's labelling with the empty intersection, which is
+    // unrecoverable.
     if labels.is_empty() && !report.unknown.is_empty() {
         return Err(crate::Error::Refused(format!(
             "none of the {} labels name a claim {} drew, so this is another set's work: \
@@ -1728,34 +1487,24 @@ pub fn ingest(dir: &Path, from: &Path, sheet: &Sheet) -> Result<(Vec<ClaimLabel>
     Ok((labels, report))
 }
 
-/// A label joined back to the text it was written about.
-///
-/// The text is joined from the drawn sample rather than re-sliced from the capture, so
-/// whatever reads it sees exactly the characters the labeller read. Holds review text, so it
-/// never leaves the machine.
+/// The text is joined from the drawn sample rather than re-sliced from the capture, so a reader
+/// sees what the labeller read. Holds review text, so it never leaves the machine.
 #[derive(Debug, Clone)]
 pub struct LabelledClaim {
     pub label: ClaimLabel,
-    /// The second labeller's answer to the same claim, where the set has been read twice.
-    /// Carried beside the first rather than as a row of its own: a disagreement is a fact
-    /// about the claim, and a trainer that sees both can learn that it is contested rather
-    /// than learning one answer confidently.
+    /// The second labeller's answer to the same claim. Carried beside the first so a trainer sees
+    /// where the sheet did not settle it.
     pub again: Option<ClaimLabel>,
     pub text: String,
-    /// The review as the labeller was shown it, and where the claim starts in it. A labeller
-    /// reads "it doesn't" with the sentence before it. A model given the claim alone is being
-    /// asked a question nobody could answer, and the gap between what the two saw is
-    /// measurable error attributed to the model.
+    /// The review as the labeller was shown it, and where the claim starts in it: a model given
+    /// the claim alone is asked what nobody could answer.
     pub review: String,
     pub review_offset: usize,
-    /// The bytes the handout drew the claim at.
     pub drawn_at: crate::claims::Span,
 }
 
-/// What a second labeller said about the claims of one set, from whichever reading holds each.
-///
-/// [`SECOND_LABELS`] in order, first one wins: a claim read by both is answered by the
-/// newer sheet's reading, and a claim only the older one covers is still answered.
+/// [`SECOND_LABELS`] in order, first one wins: a claim read by both is answered by the newer
+/// sheet's reading.
 fn read_again(
     set: &Path,
     cut: &CutSpans,
@@ -1775,12 +1524,8 @@ fn read_again(
     Ok(again)
 }
 
-/// Every labelled claim under a reference root, with its text, in a fixed order.
-///
-/// A game's directory holds its random draw, and beside it the teaching draws named in
-/// [`TEACHING_SETS`]. Named rather than "every subdirectory holding labels": `second/` holds a
-/// second labeller's answers to claims the set already has, and sweeping those in would give
-/// the same claim twice, on both answers wherever the two labellers disagreed.
+/// Named sets rather than every subdirectory: `second/` holds second answers to claims the set
+/// already has, which would give the same claim twice.
 ///
 /// # Errors
 ///
@@ -1789,8 +1534,6 @@ pub fn labelled_claims(reference_root: &Path) -> Result<Vec<LabelledClaim>> {
     Ok(labelled_claims_cut(reference_root)?.0)
 }
 
-/// [`labelled_claims`], with the cut of every game that keeps its review text, by game id.
-///
 /// Each game's reviews are cut once however many sets it holds.
 fn labelled_claims_cut(
     reference_root: &Path,
@@ -1851,9 +1594,8 @@ fn labelled_claims_cut(
             .unwrap_or(&none);
         let mut again = read_again(&set, cut)?;
 
-        // The claim, and where it starts in the review around it. Searching for the text
-        // instead would find the first copy of "Great game." in a review that says it twice,
-        // and centre the window on the wrong half of the review.
+        // The claim and where it starts in its review. Searching for the text would find the first
+        // copy of a repeated sentence and centre the window on the wrong half.
         let mut text: std::collections::HashMap<(&str, u16), (&DrawnClaim, usize)> =
             std::collections::HashMap::new();
         let mut around: std::collections::HashMap<&str, String> = std::collections::HashMap::new();
@@ -1887,42 +1629,26 @@ fn labelled_claims_cut(
     Ok((found, cuts))
 }
 
-/// What the training export wrote, and what it would not write.
 #[derive(Debug, Clone, Default)]
 pub struct ExportReport {
     pub written: usize,
-    /// Rows whose text carries no proposition.
     pub no_claim: usize,
-    /// Teaching rows drawn from a game the model is measured on, and the games they sat on.
     pub measured_on: usize,
     pub measured_on_games: std::collections::BTreeSet<u32>,
-    /// Rows naming bytes this build cuts no claim at.
     pub recut: usize,
-    /// Rows whose words the kept text does not hold at the label's bytes: a review edited after
-    /// its draw and left as kept, or a set drawn again under another cut. A censor mark handed
-    /// out stands for any one character.
+    /// Rows whose words the kept text does not hold at the label's bytes: a review edited after its
+    /// draw, or a set drawn again under another cut. A censor mark stands for any one character.
     pub other_words: usize,
-    /// Claims two draws both handed out, folded into one row carrying both answers.
     pub twice: usize,
 }
 
-/// One row per claim, with a claim drawn twice keeping its second answer rather than both rows.
+/// A teaching draw skips reviews the game's sets already hold, but earlier draws did not, so a
+/// claim can sit in two sets under different subjects. Exported as two rows it would teach both
+/// answers in one pass. Two labels are one claim where they name the same bytes this build cuts
+/// at ([`claim_span`]), not the same index.
 ///
-/// A teaching draw skips a review the game's sets already hold, so no claim should be labelled
-/// under two of them. The draws made before that guard existed did not, and 616 claims sit in
-/// two sets at once, 108 of them under two different subjects. Exported as two rows, the model
-/// sees one claim twice an epoch and, on those 108, is taught both answers in the same pass.
-///
-/// Two draws both handed a claim out where their labels name the same claim of the same review,
-/// the claim being the bytes this build cuts at ([`claim_span`]). The index says nothing here:
-/// each draw numbers a review's claims by its own handout, and two draws can store one claim
-/// with different leading bytes.
-///
-/// The row from the random draw is the one kept, because that is the draw every figure is
-/// measured on and the other is a teaching copy of it. The teaching label is not thrown away:
-/// where the kept row has no second answer, it becomes one. Two labellers who read the same
-/// claim without seeing each other's answer are a second reading, whichever draw handed it to
-/// them, and the export already carries a column for exactly that.
+/// The random draw's row is kept, since every figure is measured on it. The teaching label
+/// becomes the second answer where the kept row has none.
 fn read_once(
     found: Vec<LabelledClaim>,
     report: &mut ExportReport,
@@ -1948,8 +1674,8 @@ fn read_once(
         if teaching(&kept[at]) && !teaching(&claim) {
             std::mem::swap(&mut kept[at], &mut claim);
         }
-        // Where the kept row already has a second answer, this third one is dropped: the
-        // column holds one, and a blind reading of the whole set is the better one to hold.
+        // Where the kept row already has a second answer, this third is dropped: the column holds
+        // one.
         if kept[at].again.is_none() {
             kept[at].again = Some(claim.label);
         }
@@ -1957,20 +1683,13 @@ fn read_once(
     kept
 }
 
-/// Writes every labelled claim, with its text, as JSONL for training.
+/// The file holds review text and never leaves the machine: the published label set carries ids and
+/// offsets only.
 ///
-/// The file it writes holds review text and never leaves the machine: what gets published is
-/// the label set, which carries ids and offsets and no text at all.
-///
-/// Each review is cut again from its kept text ([`REVIEWS`]), because a label names bytes and
-/// the sets were cut by several splitters over the run. A row whose span this build cuts no
-/// claim at is not a label of any claim the reader will ever be handed: at best it is a true
-/// label of a sentence that now sits inside a larger claim, at worst one label over what are
-/// now two claims, taught under one subject. The adjudication page refuses to ask about them.
-/// Training must not learn them either, so the export joins each label to the cut the splitter
-/// produces now.
-///
-/// A row is written only where the kept text reads the labeller's words at the label's bytes.
+/// Each review is cut again from its kept text ([`REVIEWS`]), because the sets were cut by several
+/// splitters, and a row whose span this build cuts no claim at is not a label of any claim the
+/// reader will be handed. A row is written only where the kept text reads the labeller's words at
+/// the label's bytes.
 ///
 /// # Errors
 ///
@@ -2005,19 +1724,16 @@ pub fn export_training(reference_root: &Path, to: &Path) -> Result<ExportReport>
     let mut facts: std::collections::HashMap<u32, Option<bool>> = std::collections::HashMap::new();
 
     for claim in found {
-        // Most of the set was cut before the rules that recognise these, so it still holds
-        // thousands of them. A row whose text carries no proposition has a label that could
-        // not have been right, and training on it teaches the string rather than the task.
+        // Most of the set predates the rules that recognise these. A row whose text carries no
+        // proposition has a label that could not be right.
         if crate::claims::is_not_a_claim(&claim.text) {
             report.no_claim += 1;
             continue;
         }
         let label = &claim.label;
-        // A teaching set is drawn for being hard or for holding a word, so a row of one on a
-        // validation or held-out game is measured on claims chosen for the model rather than
-        // drawn at random, and the coverage figure stops meaning what it says. The draw
-        // commands refuse such a game, but the sets drawn before that guard existed are still
-        // on disk, and the split reads whatever the export hands it.
+        // A teaching set is drawn for being hard or holding a word, so on a validation or held-out
+        // game it would make the coverage figure meaningless. Draw commands refuse such a game, but
+        // older sets are still on disk.
         if TEACHING_SETS.contains(&label.subset.as_str())
             && crate::measure::role(label.app_id, crate::measure::SPLIT_SEED)
                 != crate::measure::Role::Train
@@ -2074,19 +1790,15 @@ pub fn export_training(reference_root: &Path, to: &Path) -> Result<ExportReport>
     Ok(report)
 }
 
-/// What a pool draw wrote for one game.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PoolReport {
     pub reviews: usize,
     pub claims: usize,
-    /// Reviews the draw reached that a reference set already holds.
     pub labelled: usize,
 }
 
-/// Every review id a game's reference sets hold, whichever draw put it there.
-///
-/// Walks every `sample.json` under the game's directory rather than the named sets, so a
-/// second reading and a revisit count too: the pool is for reviews nobody has read.
+/// Walks every `sample.json` under the game's directory, not only the named sets, so a second
+/// reading and a revisit count: the pool is for reviews nobody has read.
 fn reviews_in_sets(game: &Path) -> Result<std::collections::HashSet<String>> {
     let mut ids = std::collections::HashSet::new();
     let mut dirs = vec![game.to_path_buf()];
@@ -2107,17 +1819,11 @@ fn reviews_in_sets(game: &Path) -> Result<std::collections::HashSet<String>> {
     Ok(ids)
 }
 
-/// Draws reviews no reference set holds and appends every claim of each, with its text, as
-/// JSONL for a teacher model to read.
+/// What a pool adds is claims nobody has read, for a student to learn a teacher's answers on.
 ///
-/// A labelled claim is already in the training set with its label. What a pool adds is claims
-/// nobody has read, in the numbers a labeller never could, for a student to learn a teacher's
-/// answers on. The rows are shaped like the training export without the label fields, and
-/// hold review text, so the file never leaves the machine either.
-///
-/// The caller keeps the draw to games the model trains on. A held-out or validation game's
-/// reviews, even unlabelled, carry the teacher's knowledge of that game into the student, and
-/// the figure measured on it would stop being about a game nobody trained on.
+/// Rows hold review text, so the file never leaves the machine. The caller keeps the draw to games
+/// the model trains on: a held-out game's reviews would carry the teacher's knowledge of it into
+/// the student.
 ///
 /// # Errors
 ///
@@ -2276,8 +1982,8 @@ mod tests {
         }
 
         let again = read_again(&dir, &CutSpans::new()).unwrap();
-        // The newer reading answers the claim both hold, and the older one is not thrown away
-        // for the claim it alone read.
+        // The newer reading answers the claim both hold, and the older one is kept for claims it
+        // alone read.
         assert_eq!(again[&("a".to_owned(), (0, 0))].subject, "gameplay");
         assert_eq!(again[&("b".to_owned(), (0, 0))].subject, "performance");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -2392,8 +2098,8 @@ mod tests {
         );
         assert_eq!(report.twice, 1);
         assert_eq!(kept.len(), 1, "one claim, one row");
-        // The random draw is what every figure is measured on, whichever order the sets were
-        // read in, and the teaching copy is a second reading of the same claim.
+        // The random draw is what every figure is measured on, whichever order the sets were read
+        // in.
         assert_eq!(kept[0].label.subject, "gameplay");
         assert_eq!(kept[0].label.subset, "random");
         assert_eq!(
@@ -2417,7 +2123,6 @@ mod tests {
         );
     }
 
-    /// These reviews kept beside the game's sets in `game`, as a draw keeps them.
     fn kept(game: &Path, reviews: &[(&str, &str)]) {
         keep_reviews(
             game,
@@ -2430,8 +2135,6 @@ mod tests {
         .unwrap();
     }
 
-    /// A review this build cuts exactly where the draw did: its claims joined by spaces, and
-    /// where each one sits.
     fn cut_as_drawn(id: &str, claims: &[&str]) -> (CutSpans, Vec<(u32, u32)>) {
         let mut text = String::new();
         let mut spans = Vec::new();
@@ -2503,8 +2206,8 @@ mod tests {
         let by_phrase = draw_revisit(&dir, &[words(&["it runs at"])], &cut).unwrap();
         assert_eq!(by_phrase[0].asked, Some(vec![2]));
 
-        // A row redefined rather than renamed puts every claim under it back in question, and
-        // the claim that says nothing about the new wording is exactly the one to re-ask.
+        // A redefined row puts every claim under it back in question, including ones that never say
+        // the new wording.
         let row = Question {
             subjects: vec!["accessibility".to_owned()],
             ..Question::default()
@@ -2512,8 +2215,7 @@ mod tests {
         let whole_row = draw_revisit(&dir, std::slice::from_ref(&row), &cut).unwrap();
         assert_eq!(whole_row[0].asked, Some(vec![0, 1]));
 
-        // Two rules revised at once ask a claim if either does, and a question about other
-        // games asks nothing here.
+        // Two rules revised at once ask a claim if either does.
         let both =
             draw_revisit(&dir, &[words(&["subtitle"]), words(&["it runs at"])], &cut).unwrap();
         assert_eq!(both[0].asked, Some(vec![0, 2]));
@@ -2528,9 +2230,8 @@ mod tests {
 
     #[test]
     fn a_revisit_asks_only_claims_the_reader_is_handed() {
-        // Cut by an older splitter, the set still holds a blank ballot option and a sentence the
-        // splitter now reads inside a larger claim. Labelling either again pays for a label the
-        // training export throws away.
+        // An older splitter's cut still holds a blank ballot option and a fragment now read inside
+        // a larger claim, which would pay for labels the export throws away.
         let dir = std::env::temp_dir().join(format!("steamgauge-handed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -2701,7 +2402,6 @@ mod tests {
             )
             .unwrap();
         };
-        // One game with a random draw, and one drawn only to teach a thin row.
         set(1, &root.join("1"), "controls");
         set(2, &root.join("2").join("retrieved"), "controls");
         let stale = root.join("1").join("keyword").join("revisit");
@@ -2839,11 +2539,8 @@ mod tests {
 
     #[test]
     fn a_merge_that_places_nothing_writes_nothing() {
-        // The default target is the set itself, so pointing a returned batch at the wrong one
-        // is a single missing flag away, and the labels that do not fit are exactly the labels
-        // of another draw. Writing the empty intersection then replaces a labelling that is in
-        // no version control with nothing at all. This is not hypothetical: it destroyed 2,068
-        // labels across four games before the check existed.
+        // The default target is the set itself, so a returned batch pointed at the wrong set is one
+        // missing flag away, and writing the empty intersection replaces an unversioned labelling.
         let dir = std::env::temp_dir().join(format!("steamgauge-refuse-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         write_set(&dir, &[review("a", &["The combat is superb."])], 1).unwrap();
@@ -3076,8 +2773,8 @@ mod tests {
                     "audio",
                     serde_json::json!([{"subject": "audio", "polarity": "praise"}])
                 ),
-                // A recommendation beside an aspect is kept. Saying nothing about the game
-                // cannot be beside anything.
+                // A recommendation beside an aspect is kept. Saying nothing about the game cannot
+                // be beside anything.
                 label(
                     3,
                     "audio",
@@ -3140,10 +2837,7 @@ mod tests {
 
     #[test]
     fn a_later_sitting_files_beside_the_earlier_one_rather_than_over_it() {
-        // A set is labelled five batches at a time, and the second sitting's files do not
-        // hold the first's answers. Written from the returned files alone, the second ingest
-        // replaced 675 labels with the 648 that came back, and stamped whatever survived with
-        // the second sitting's sheet and labeller.
+        // The second sitting's files do not hold the first's answers, so ingest must keep them.
         let dir = std::env::temp_dir().join(format!("steamgauge-sittings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         write_set(
@@ -3523,7 +3217,6 @@ mod tests {
         assert_eq!(stored[3].produced_by, "a-labeller");
     }
 
-    /// A drawn and labelled set of two reviews, the second of three claims.
     fn labelled_set(dir: &Path, subset: &str) {
         let mut second = review("r2", &["Runs well.", "Looks great.", "Sounds great."]);
         second.subset = subset.to_owned();
@@ -3582,7 +3275,6 @@ mod tests {
         assert_eq!(sounds.review_offset, 24);
     }
 
-    /// A review drawn as these claims, each at the bytes given and numbered in this order.
     fn drawn_at(id: &str, subset: &str, claims: &[(&str, u32, u32)]) -> DrawnReview {
         let mut drawn = review(id, &claims.iter().map(|c| c.0).collect::<Vec<_>>());
         drawn.subset = subset.to_owned();
@@ -3880,9 +3572,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&to).unwrap().lines().count(), 1);
     }
 
-    /// Review `1` of game 1 in `dir`, kept as "The music is lovely. Bugs everywhere." and drawn
-    /// as two claims numbered 0 and 1, with one label that has index 1 and the bytes of the
-    /// first sentence.
     fn a_set_whose_label_names_the_other_sentence(dir: &Path) -> std::path::PathBuf {
         let set = dir.join("reference").join("1");
         kept(&set, &[("1", "The music is lovely. Bugs everywhere.")]);
@@ -4074,12 +3763,10 @@ mod tests {
         assert_eq!(cut["2"].text, "Perfect on my Steam Deck!");
     }
 
-    /// The text of review `1` cut as this build cuts it.
     fn cut_of(text: &str) -> CutSpans {
         CutSpans::from([("1".to_owned(), Cut::of(text))])
     }
 
-    /// A label of review `1` on the bytes `start` to `end`.
     fn on(start: u32, end: u32) -> ClaimLabel {
         ClaimLabel {
             start,
@@ -4171,7 +3858,6 @@ mod tests {
     const MARKED: &str =
         "The story is \u{2665}\u{2665}\u{2665}\u{2665} good fun. The music is far too loud.";
 
-    /// A capture of the given reviews, as ids and texts, and the game's folder beside it.
     fn captured(out: &Path, reviews: &[(&str, &str)]) -> std::path::PathBuf {
         let rows: Vec<serde_json::Value> = reviews
             .iter()
@@ -4309,8 +3995,8 @@ mod tests {
 
     #[test]
     fn a_pick_on_a_template_asks_only_its_own_claim() {
-        // Each claim of a template runs from the heading to its own ticked box, so the second
-        // holds the first.
+        // Each claim of a template runs from the heading to its own ticked box, so the second holds
+        // the first.
         let template = "Graphics:\n\u{2610} Bad\n\u{2611} Good\n\u{2611} Great\n";
         let cut = crate::claims::spans(template);
         assert_eq!(cut.len(), 2, "{cut:?}");
@@ -4364,8 +4050,8 @@ mod tests {
 
     #[test]
     fn a_pick_the_kept_copy_cuts_otherwise_asks_the_claims_holding_its_words() {
-        // The capture cuts the question and its answer as one claim. Under the marks, the
-        // splitter ends the first claim after them, so "yes." opens the next one.
+        // The capture cuts the question and its answer as one claim. Under the marks, the splitter
+        // ends the first claim after them, so "yes." opens the next one.
         let plain = "Is the vr mode good? Hell yes. The combat is great and deep.";
         let marked = "Is the vr mode good? \u{2665}\u{2665}\u{2665}\u{2665} yes. \
                       The combat is great and deep.";

@@ -1,19 +1,10 @@
-// Drives a rendered report in headless Chrome and fails if it does not do what it promises.
-//
-// The report is one self-contained file whose folding, filtering, sorting and deep links
-// exist only once a browser has run them, and whose rendering only exists once a browser has
-// laid it out: a stylesheet rule can flatten a chart, put half of every review off the side
-// of a phone or turn a printed page into blocks of ink while the markup stays exactly right.
-// Both are the part of this tool no Rust test can reach.
-//
-// The same page is driven four times: on a desktop window, at 420 pixels, under print media
-// with the machine asking for a dark screen, and again with the script cut out, which is what
-// a reader with scripting off is served. Everything checked is a promise the page makes.
+// Drives a rendered report in headless Chrome. Its folding, filtering, sorting, deep links and layout exist only once a
+// browser has run them: a stylesheet rule can flatten a chart or push half of every review off a phone while the markup
+// stays right, which no Rust test can reach. The page is driven at desktop width, at 420 pixels, in dark, under print media with a
+// dark screen asked for, and with the script cut out. Chrome is found through CHROME_PATH or the usual places.
 //
 //   cargo run -p steamgauge-core --example sample-report -- page.html
 //   node tools/report-check/check.mjs page.html
-//
-// Chrome is found through CHROME_PATH, or in the usual places on each platform.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -22,8 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { audit } from '../accessibility.mjs';
 import { connect, debuggerUrl, open, sleep } from '../chrome.mjs';
 
-// Runs inside the page. Returns a list of failures, so one run reports everything wrong
-// rather than the first thing wrong.
+// Runs in the page and returns every failure, not just the first.
 const PROBE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -395,9 +385,8 @@ const PROBE = `(function () {
   return wrong;
 })()`;
 
-// The same page on a phone. The tables are wider than the screen there and the containers
-// built to scroll them are the only thing that may reach past it, which is a property of the
-// rendering and not of the markup: nothing a Rust test can see says whether it holds.
+// The same page on a phone. The tables are wider than the screen, and only the containers built to scroll them
+// may reach past it, which is a property of rendering and not of the markup.
 const ON_A_PHONE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -418,10 +407,8 @@ const ON_A_PHONE = `(function () {
   return wrong;
 })()`;
 
-// Every piece of text on the page, in both themes, against whatever is actually behind it.
-// A palette is a set of tokens until a browser composites them, and the cells of the
-// cross-game matrix are a wash of the accent colour over the card at a strength that depends
-// on the number in them, which no reading of the stylesheet settles.
+// Every piece of text on the page, in both themes, against what is actually behind it. The cross-game matrix cells
+// are a wash of the accent over the card at a strength that depends on their number, which no stylesheet reading settles.
 const CONTRAST = `(function () {
   var wrong = [];
   var root = document.documentElement;
@@ -514,9 +501,6 @@ const CONTRAST = `(function () {
   return wrong;
 })()`;
 
-// The same page with its script taken out, which is the shape a reader with scripting off
-// gets. Everything folded has to be present and open, nothing may be offered that cannot
-// work, and the page must still not pan sideways.
 const WITHOUT_SCRIPTING = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -551,9 +535,8 @@ const WITHOUT_SCRIPTING = `(function () {
   return wrong;
 })()`;
 
-// Run against the same page with print media emulated, and after the reader's machine has
-// been told it prefers a dark screen. Paper is white either way: a palette meant for a
-// backlit panel prints as blocks of solid ink, and nothing in the markup can show it.
+// Run with print media emulated and a dark screen preferred. Paper is white either way: a palette meant for a
+// backlit panel prints as blocks of solid ink.
 const ON_PAPER = `(function () {
   var wrong = [];
   var lit = function (colour) {
@@ -590,14 +573,9 @@ const page = pathToFileURL(file).href;
 // Somewhere to put the second copy of the page. Chrome's own profile is the launcher's.
 const scratch = await mkdtemp(join(tmpdir(), 'steamgauge-report-page-'));
 
-// The same page as a reader with scripting off gets it. Driven as a page of its own rather than
-// by turning scripting off in the browser, because a debugger that cannot run script cannot ask
-// the page anything either. The browser is told to run no script at all, by a policy at the top
-// of the head, rather than having the scripts cut out of the text: a pattern that cuts tags
-// misses some spelling of them sooner or later, and the check would then pass on a page that
-// needs scripting. A policy stops every script and handler however it is written, and the
-// debugger is not bound by it. The report carries no <noscript>, the one thing a policy shows
-// differently from scripting turned off.
+// Driven as a page of its own under a policy at the top of the head that stops every script and handler however written.
+// Switching scripting off in the browser would leave the debugger unable to ask the page anything, and cutting tags out
+// of the text can miss a spelling. The report carries no <noscript>, the one thing a policy shows differently.
 const mute = join(scratch, 'without-scripting.html');
 const markup = await readFile(file, 'utf8');
 const head = /<head\b[^>]*>/iu;

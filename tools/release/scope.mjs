@@ -1,16 +1,7 @@
-// What a change between two commits touches, so a pull request that changes no code is not made
-// to wait for builds main has already passed on the same code. Two kinds change none: one that
-// only rewrites the package managers' manifests, which the release opens, and one that only
-// moves SteamGauge's version, which prepare release opens. Anything else is code.
-//
-// A version change is proved, not guessed from the files it touches: Cargo.toml and Cargo.lock
-// are also where a dependency moves, so the head's two files have to be exactly the base's with
-// the workspace version raised and nothing else, byte for byte.
-//
-// Whether a change reaches what the fuzz targets are built from is a second question, asked with
-// a third argument. Whether it can make macOS differ from Linux and Windows is a third. A
-// classifier that predates a question ignores the argument and answers the first question, which
-// is how the scope action tells that the base cannot answer it.
+// What a change between two commits touches, so a pull request that changes no code does not wait for builds main has
+// passed on the same code. Package-manager manifest rewrites and version moves change none, and a version move is proved
+// byte for byte, since Cargo.toml and Cargo.lock also move for a dependency. A classifier older than a third-argument
+// question ignores it and answers the first, which is how the scope action tells that the base cannot answer.
 //
 //   node tools/release/scope.mjs <base> <head>          prints code, version or packaging
 //   node tools/release/scope.mjs <base> <head> fuzzed   prints true or false
@@ -31,10 +22,8 @@ import {
 const PACKAGING = /^(?:Casks|bucket)\//u;
 const VERSIONED = new Set(['Cargo.toml', 'Cargo.lock']);
 
-// Everything fuzz/Cargo.toml and .clusterfuzzlite/build.sh build the targets from: the harness
-// and its image, the core crate they depend on by path, the workspace manifest that crate
-// inherits its version and lints from, the lock file build.sh copies, the toolchain build.sh
-// reads, cargo's own configuration, and the workflow that runs them.
+// Everything fuzz/Cargo.toml and .clusterfuzzlite/build.sh build the targets from: the harness and its image, the core
+// crate, the workspace manifest it inherits from, the lock file, the toolchain, cargo's configuration and the workflow.
 const FUZZ_FOLDERS = /^(?:\.cargo|\.clusterfuzzlite|crates\/steamgauge-core|fuzz)\//u;
 const FUZZ_FILES = new Set([
   '.github/workflows/fuzz.yml',

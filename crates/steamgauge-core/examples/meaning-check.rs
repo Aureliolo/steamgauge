@@ -1,9 +1,8 @@
 //! What searching a game by meaning would find, and what it costs to make that possible.
 //!
-//! Embeds the first `limit` claims of a read game with one encoder, the claims with one prefix
-//! and the queries with another, then prints, for each query, the nearest claims with their
-//! similarity and the spread of similarity over every claim, so a line between "says this" and
-//! "does not" can be read off real text rather than guessed.
+//! Embeds the first `limit` claims of a read game, claims with one prefix and queries with another,
+//! then prints each query's nearest claims and the spread of similarity over every claim, so the
+//! line between "says this" and "does not" is read off real text.
 //!
 //!     cargo run --release -p steamgauge-core --example meaning-check -- \
 //!         data 1272080 20000 e5-small "passage: " "query: " "steam deck" "controller support"

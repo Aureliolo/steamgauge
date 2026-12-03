@@ -2,8 +2,8 @@
 
 The dataset carries no review text: the words are their authors', and they stay on Steam.
 This fetches each labelled review from Steam's public web API, checks it against the
-fingerprint of the text the labels were written against, and writes every claim with its text
-cut out at the byte offsets its label names.
+fingerprint of the text the labels were written against, and writes the claims with their text
+cut out at the byte offsets their labels name.
 
     python fetch_text.py --data <dataset folder> --to claims-with-text.jsonl
 
@@ -50,25 +50,19 @@ type Row = dict[str, Any]
 type Page = Callable[[int, Row], Row]
 
 
-# Steam refuses a caller for minutes at a time, and a refusal waited out for half a minute
-# fails inside a window that lifts on its own a few minutes later: so twice as long each time
-# from two seconds, never more than five minutes at once, for up to half an hour, and as long
-# as Steam's own Retry-After says whenever it says.
+# Steam refuses a caller for minutes at a time, so back off twice as long each time from two
+# seconds, up to five minutes a wait and half an hour in all, or as long as Retry-After says.
 BACKOFF_BASE, BACKOFF_CAP, PATIENCE = 2.0, 300.0, 1800.0
 REQUEST_TIMEOUT = 60
 
 
 def next_wait(refusals: int, waited: float, told: float | None) -> float | None:
-    """How long to wait after the `refusals`-th refusal in a row, or None to give up."""
     wait = told if told is not None else min(BACKOFF_BASE * 2 ** (refusals - 1), BACKOFF_CAP)
     return wait if waited + wait <= PATIENCE else None
 
 
 def steam_page(app: int, query: Row) -> Row:
-    """Return one page of `app`'s reviews.
-
-    A web API method takes its arguments as one JSON value.
-    """
+    """Return one page of `app`'s reviews. The web API takes its arguments as one JSON value."""
     arguments = json.dumps({"appid": app, **query})
     url = ENDPOINT + "?" + urllib.parse.urlencode({"input_json": arguments})
     # ENDPOINT is a fixed https address, so the scheme is not caller-controlled.
@@ -106,7 +100,6 @@ def steam_page(app: int, query: Row) -> Row:
 
 
 def windows(created: Iterable[int]) -> list[tuple[int, int]]:
-    """Date windows covering every review's creation time, a day either side, overlaps merged."""
     merged: list[list[int]] = []
     for at in sorted(created):
         start, end = at - DAY, at + DAY
@@ -118,7 +111,6 @@ def windows(created: Iterable[int]) -> list[tuple[int, int]]:
 
 
 def fetch(app: int, wanted: dict[str, int], page: Page = steam_page) -> dict[str, str]:
-    """The text of every wanted review Steam still holds, by review id."""
     found: dict[str, str] = {}
     for start, end in windows(wanted.values()):
         cursor = "*"
@@ -147,13 +139,11 @@ def fetch(app: int, wanted: dict[str, int], page: Page = steam_page) -> dict[str
 
 
 def rows(path: Path) -> list[Row]:
-    """Return the non-blank lines of a JSONL file, parsed."""
     with path.open(encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
 
 
 def censored_again(text: str, runs: Iterable[tuple[int, int]]) -> str:
-    """Return `text` with a censor mark over each character `runs` names, as the store showed it."""
     marked = list(text)
     for first, length in runs:
         marked[first : first + length] = CENSOR_MARK * len(marked[first : first + length])
@@ -173,7 +163,6 @@ def cut_out(raw: bytes, start: int, end: int) -> str | None:
 def joined(
     claims: list[Row], facts: list[Row], texts: dict[str, str]
 ) -> tuple[list[Row], dict[str, int]]:
-    """Return every claim whose review came back unchanged, with its text, and what was left out."""
     by_review = {row["review_id"]: row for row in facts}
     out: list[Row] = []
     left = {"deleted": 0, "edited": 0, "no facts": 0, "holds no such bytes": 0}
@@ -199,7 +188,6 @@ def joined(
 
 
 def main() -> None:
-    """Fetch the texts of the labelled reviews and write the claims with their text."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=".", help="the dataset's folder")
     parser.add_argument("--to", default="claims-with-text.jsonl")

@@ -1,9 +1,7 @@
-//! The terms most of a language's reviews use about each subject, praise and complaint
-//! together, which is what the subject is called in that language.
+//! The terms a language's reviews use most about each subject, praise and complaint together.
 //!
-//! A subject's own name is not a finding, and the page keeps the English one off its rows.
-//! This is how the names in the other languages are found rather than guessed, so that the
-//! list the page keeps off can be written from the corpus.
+//! A subject's own name is not a finding and the page keeps the English one off its rows. This
+//! finds the names in other languages from the corpus so that list can be written.
 //!
 //!     cargo run --release -p steamgauge-core --example subject-names -- <app id> <language> [how many]
 
@@ -11,10 +9,8 @@ use std::collections::{HashMap, HashSet};
 
 use steamgauge_core::figure_text::thousands;
 
-/// One filed claim: where it sits in its review and its subject.
 type Filed = ((u32, u32), String);
 
-/// How many of a language's reviews raise a subject, and how many use each term doing so.
 type Counted = (u64, HashMap<String, u64>);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

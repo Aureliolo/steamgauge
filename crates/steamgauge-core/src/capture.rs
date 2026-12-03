@@ -1,14 +1,8 @@
 //! Immutable Parquet capture of what Valve served.
 //!
-//! Every row carries `raw_json`, the review object exactly as it arrived, alongside the
-//! typed columns. That redundancy is deliberate: a corpus is expensive to rebuild and, for
-//! reviews deleted since the crawl, impossible. Re-parsing must always be an option, and a
-//! fixed set of typed columns would silently discard fields Valve adds later.
-//!
-//! Immutable means append-only, not frozen. A sweep fetches what was written or edited since
-//! the capture and writes it beside the original rows, never over them, so a review that was
-//! changed is held in both versions. Which version counts is decided once, in [`Newest`], and
-//! every pass that reads the capture goes through it.
+//! Every row carries `raw_json`, as it arrived, beside the typed columns, because a corpus is
+//! expensive to rebuild and Valve may add fields. Append-only: a sweep writes beside the original
+//! rows, and [`Newest`] decides once which version counts.
 
 use std::{collections::HashMap, fs::File, path::Path, sync::Arc};
 
@@ -30,13 +24,10 @@ use serde_json::Value;
 
 use crate::{Error, Result};
 
-/// Which copy of a review counts, where a sweep has fetched one that was already captured.
+/// The newest copy of every id a sweep has written, by last-edit time then sweep.
 ///
-/// The newest copy of every id a sweep has written, by its last-edit time and the sweep that
-/// wrote it. A row whose id is here counts only if it is that copy. A row whose id is not here
-/// was captured once and counts as it is. The map holds one entry per swept review, which is
-/// what changed since the crawl rather than the corpus, so it fits in memory where the corpus
-/// would not. Built from the sweep files at every pass and kept in no file.
+/// A row counts only if it is that copy or its id is not here. One entry per swept review, so it
+/// fits in memory, and it is built from the sweep files at every pass.
 #[derive(Debug, Default)]
 pub struct Newest {
     /// Id to the last-edit time of the copy that counts and the sweep holding it.
@@ -75,8 +66,6 @@ impl Newest {
         Ok(newest)
     }
 
-    /// The newest copy of every review among the sweep files started at or before `as_of`.
-    ///
     /// # Errors
     ///
     /// Fails if a shard or a sweep file cannot be read.
@@ -120,13 +109,9 @@ impl Kept<'_> {
     }
 }
 
-/// Walks every batch of the capture, crawl shards first and then each sweep in order, with
-/// the rows that count marked. Every reader of the capture comes through here, so there is
-/// one place that knows what a capture is made of.
-///
-/// Only `columns` are decoded, beside the two that decide which rows count. Every row also
-/// carries its `raw_json`, as large as the review itself, and no pass that walks the capture
-/// reads it.
+/// Walks every batch, crawl shards first then each sweep in order, with the rows that count
+/// marked. Only `columns` are decoded beside the two that decide which rows count, since
+/// `raw_json` is as large as the review and no walk reads it.
 fn each_batch(
     snapshot: &Path,
     columns: &[&str],
@@ -216,11 +201,8 @@ pub fn schema() -> Arc<Schema> {
     ]))
 }
 
-/// Writes reviews to a single Parquet file.
-///
-/// The file is written under a name no reader looks for and given its own only once closed,
-/// so a crawl or a sweep that is stopped, fails or dies with the machine never leaves a file
-/// without a footer where every read of the capture would trip over it.
+/// Written under a name no reader looks for and renamed once closed, so a stopped or failed crawl
+/// never leaves a file without a footer.
 #[derive(Debug)]
 pub struct CaptureWriter {
     writer: ArrowWriter<File>,
@@ -231,7 +213,6 @@ pub struct CaptureWriter {
     path: std::path::PathBuf,
 }
 
-/// Where a capture file is written until it is complete.
 #[must_use]
 pub fn partial_of(path: &Path) -> std::path::PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -445,10 +426,7 @@ impl RowBuilders {
     }
 }
 
-/// Reads back the text of specific reviews, by id.
-///
-/// Takes the ids it wants rather than returning the corpus, because a caller that needs a
-/// few hundred reviews out of a million should not pay for the other million.
+/// Takes ids rather than returning the corpus, so a few hundred reviews do not cost a million.
 ///
 /// # Errors
 ///
@@ -484,11 +462,8 @@ pub fn texts_for<S: std::hash::BuildHasher + Sync>(
 /// default view shows a page of this order, which is what most people actually read.
 pub const DEFAULT_TOP_HELPFUL: usize = 50;
 
-/// One captured review, without its text, for passes that walk the whole corpus.
-///
-/// The text arrives beside this rather than inside it, because the passes that hold rows in
-/// memory hold hundreds of thousands of them and the text is the only field big enough to
-/// matter.
+/// One captured review without its text, which arrives beside it: passes holding hundreds of
+/// thousands of rows would pay for the text.
 #[derive(Debug, Clone)]
 pub struct Row {
     pub recommendationid: String,
@@ -501,8 +476,6 @@ pub struct Row {
     pub reviewer: crate::who::Reviewer,
 }
 
-/// Streams every review with the fields a counting pass needs, and its text.
-///
 /// # Errors
 ///
 /// Fails if a shard cannot be read, or if the visitor does.
@@ -512,11 +485,8 @@ pub fn for_each_row(snapshot: &Path, mut visit: impl FnMut(Row, &str) -> Result<
     })
 }
 
-/// Every review's text as the capture held it at `as_of`.
-///
-/// The crawl's shards and the sweeps started by then count, each review's newest copy among them,
-/// as [`for_each_row`] would have handed it over at that moment. A reading records `as_of` as when its capture last
-/// changed, so this is the text that reading read.
+/// Every review's text as the capture held it at `as_of`, the newest copy among the shards and the
+/// sweeps started by then. A reading records `as_of` as when its capture last changed.
 ///
 /// # Errors
 ///
@@ -548,11 +518,8 @@ pub fn for_each_text_as_of(
     Ok(())
 }
 
-/// How many reviews the sweeps started by `as_of` hold that no crawl shard holds and `counted`
-/// does not.
-///
-/// A crawl adds these to its windows' count, and a sweep those its record has not counted. An
-/// edited review is in a shard already, so only a review that arrived after the crawl counts.
+/// How many reviews the sweeps started by `as_of` hold that no crawl shard holds and `counted` does
+/// not. An edited review is in a shard already, so only one that arrived after the crawl counts.
 ///
 /// # Errors
 ///
@@ -608,10 +575,7 @@ pub fn for_each_row_with_author(
 }
 
 /// What `keep` keeps of each review, in capture order, with the shards walked side by side.
-///
-/// For a pass somebody is waiting on: the largest game's million reviews take seconds one
-/// shard after another and a fraction of that on every core. `keep` sees every row
-/// [`for_each_row`] would, from several threads and in no particular order.
+/// `keep` sees every row [`for_each_row`] would, from several threads and in no particular order.
 ///
 /// # Errors
 ///
@@ -680,7 +644,6 @@ fn side_by_side<T: Send>(
     Ok(kept)
 }
 
-/// The columns a [`Row`] and its text are made from.
 const ROW_COLUMNS: [&str; 10] = [
     "review",
     "language",
@@ -801,11 +764,8 @@ fn rows_of(
     Ok(())
 }
 
-/// Streams every review's id, language and text, in capture order.
-///
-/// Unlike [`texts_for`] this holds nothing: a corpus of a million reviews is several
-/// gigabytes of text, and every pass that walks all of it has to be able to walk away from
-/// what it has already seen.
+/// Unlike [`texts_for`] this holds nothing, so a pass over a multi-gigabyte corpus can walk away
+/// from what it has already seen.
 ///
 /// # Errors
 ///
@@ -839,7 +799,6 @@ pub fn for_each_body(
     })
 }
 
-/// One captured review, with everything a reader needs to judge it for themselves.
 #[derive(Debug, Clone)]
 pub struct CapturedReview {
     pub id: String,
@@ -854,11 +813,8 @@ pub struct CapturedReview {
     pub created: i64,
 }
 
-/// Fetches whole reviews by id, for the handful a report actually shows.
-///
-/// Takes the ids it wants for the same reason [`texts_for`] does: a report shows a few
-/// hundred reviews out of a million, and reading the million to find them costs the memory
-/// the streaming passes were built to avoid.
+/// Takes ids for the same reason as [`texts_for`]: reading the million to find a few hundred
+/// costs the memory the streaming passes avoid.
 ///
 /// # Errors
 ///
@@ -956,13 +912,10 @@ pub fn reviews_for<S: std::hash::BuildHasher + Sync>(
     Ok(found.into_iter().collect())
 }
 
-/// What a published dataset says about one review: everything Steam shows about it except its
-/// words and its author, and the fingerprint of the words that were labelled.
+/// Everything Steam shows about a review except its words and author, which are not ours to
+/// publish, plus a fingerprint of the labelled words.
 ///
-/// The text is the reviewer's and the author is a person. Neither is ours to publish. The
-/// fingerprint is what lets anybody who fetches the review from Steam know whether it is still
-/// the text the labels were written against, since a review edited since may have moved every
-/// byte offset a label names.
+/// It tells a fetcher whether an edit since may have moved the byte offsets a label names.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -1001,7 +954,7 @@ pub struct ReviewFacts {
     pub tidied: Vec<(u32, u32, u32, u32)>,
 }
 
-/// The [`ReviewFacts`] of the reviews named, from the copy of each that counts.
+/// Reads the copy of each review that counts.
 ///
 /// # Errors
 ///
@@ -1109,7 +1062,6 @@ pub fn facts_for<S: std::hash::BuildHasher + Sync>(
     Ok(found.into_iter().collect())
 }
 
-/// The name of the file a sweep writes, from when it started.
 #[must_use]
 pub fn sweep_file(started: i64) -> String {
     format!("sweep-{started}.parquet")
@@ -1793,7 +1745,7 @@ mod tests {
         }
 
         proptest! {
-            // Each case writes up to five files and every mutant reruns the suite, so this
+            // Each case writes up to four files and every mutant reruns the suite, so this
             // property draws fewer cases than the one above.
             #![proptest_config(ProptestConfig::with_cases(32))]
 

@@ -44,10 +44,8 @@ HERE = Path(__file__).resolve().parent
 # The token budget a reader without a recorded `max_tokens` is described as having.
 DEFAULT_MAX_TOKENS = 128
 
-# A run's `run.json`, `reader.json` or abstention figures: JSON whose keys vary by run.
 Record = dict[str, Any]
 
-# How many claims go through a model or graph at once while checking parity.
 CHECK_BATCH = 32
 
 # How many claims the graph is traced on. The batch axis is dynamic, so a handful gives the same
@@ -64,7 +62,6 @@ COPY_CHUNK = 64 * 1024 * 1024
 # DirectML refuses a tensor of this many elements or more.
 DIRECTML_ELEMENTS = 2**32
 
-# A weight matrix has this many dimensions.
 MATRIX_DIMS = 2
 
 # The z-score of a 95% interval.
@@ -73,55 +70,38 @@ Z_95 = 1.959963985
 # A threshold below this multiple of the uniform guess is not abstention.
 COIN_FACTOR = 2.0
 
-# The reader's name says what it reads. A run id names an experiment by its encoder and label
-# count and is the right name for the index. A thing somebody downloads and cites wants a
-# name that is not a serial and needs no explaining.
+# The reader's name says what it reads. A run id is an experiment's serial, right for the index
+# and wrong for something somebody downloads and cites.
 READER_NAME = "Game Review Reader"
 
 # What a claim's logits may drift by between PyTorch and the exported graph. Tight enough
 # that a changed argmax cannot hide inside it on anything but a genuine tie.
 TOLERANCE = 2e-3
 
-# Half precision keeps about three decimal digits of each number, so a logit drifts in
-# proportion to its size, and the canary is a share of the largest logit rather than a
-# distance. It is the canary for a graph that is not the model, and it is asked of the graph on
-# the processor, whose half-precision kernels keep what the format keeps: the retrained 4B's
-# graph drifted there by 0.22% of a claim's largest logit at most, a tenth of this.
-#
-# DirectML is where the graph runs, and its half-precision kernels drift further and unevenly:
-# the same graph over the same 256 claims drifted a median 0.8% there and 8.7% on one claim,
-# with no relation to the size of the logits, while every answer but one tie came back the
-# same. A canary on DirectML's worst claim measures that claim's arithmetic rather than the
-# graph, and it refused a graph that was the model. What it does to the answers where they are
-# given is guarded by the argmax, the tie count and the lines, which are asked on DirectML.
+# Half precision keeps about three decimal digits, so drift scales with the largest logit. Asked
+# of the graph on the processor only: DirectML's half-precision kernels drift further and
+# unevenly, and the argmax, tie count and lines guard the answers there.
 HALF_TOLERANCE = 2.3e-2
 
 # How far from its abstention line, in probability, a claim may sit and still be excused for
-# changing side under half precision: the room the lines were first held to.
+# changing side under half precision.
 HALF_LINE_ROOM = 2.5e-1
 
 
 class LengthFree(torch.nn.Module):
     """A decoder trunk handed its mask and positions ready-made, from tensors alone.
 
-    Left to itself a decoder works out its causal mask and its positions from the sequence
-    length as a Python number, and the tracer writes a Python number into the graph as a
-    constant: the 4B's graph answered at exactly the length it was traced at and refused every
-    other one. Built here from a running count over the attention mask instead, both stay
-    questions the graph asks of its input. The library takes a four-dimensional mask as given,
-    so its own mask builder, which also leans on `torch.vmap` the tracer cannot follow, never
-    runs.
+    The tracer writes a Python-number sequence length into the graph as a constant, so the
+    graph would answer at the traced length only.
     """
 
     def __init__(self, trunk: torch.nn.Module) -> None:
-        """Wrap `trunk`, the decoder whose mask and positions this builds."""
         super().__init__()
         self.trunk = trunk
 
     def forward(
         self, input_ids: torch.Tensor, attention_mask: torch.Tensor
     ) -> BaseModelOutputWithPast:
-        """Run the trunk over `input_ids` with a mask and positions built from tensors."""
         steps = torch.cumsum(torch.ones_like(attention_mask), dim=1)
         positions = steps - 1
         # Right-padded, so every query row still sees its own real tokens and none is empty.
@@ -144,14 +124,8 @@ def trace_graph(
 ) -> None:
     """Write a reader's graph, whatever its trunk.
 
-    A decoder trunk is traced through `LengthFree`, and an encoder as it is: an encoder takes
-    only a two-dimensional mask and refuses the one `LengthFree` builds. A decoder also keeps a
-    cache of past keys for generating text, which a reader that answers once has no use for and
-    a traced graph should not carry as outputs.
-
-    A decoder is told apart by its attention layers declaring themselves causal. Its config says
-    nothing reliable: an encoder's carries `use_cache` too, for the rare use of it as a decoder,
-    and a decoder's own `is_decoder` is left false.
+    A decoder, told apart by causal attention layers, goes through `LengthFree`. An encoder
+    refuses that mask.
     """
     readers: list[Any] = [
         module
@@ -170,8 +144,8 @@ def trace_graph(
             model,
             (input_ids, attention_mask),
             # A string, never a Path: the tracing exporter takes anything else for a stream, and
-            # a graph over the 2 GB a protobuf holds can only be written with its weights beside
-            # it, in the directory a string names. The 4B traced for eleven minutes and died there.
+            # a graph over the 2 GB a protobuf holds is written with its weights beside it, in
+            # the directory a string names.
             os.fspath(path),
             input_names=["input_ids", "attention_mask"],
             output_names=outputs,
@@ -181,11 +155,9 @@ def trace_graph(
                 **{name: {0: "batch"} for name in outputs},
             },
             opset_version=opset,
-            # The tracing exporter rather than the dynamo one. Dynamo produces a graph full of
-            # operators ONNX Runtime's CUDA provider does not implement, so it partitions the
-            # model and copies tensors between host and device at every boundary: measured, the
-            # same weights ran at sixty claims a second on a 4090 and the card sat at a quarter
-            # busy. The traced graph is plainer and stays on the card.
+            # The tracing exporter, not the dynamo one: dynamo's graph uses operators ONNX
+            # Runtime's CUDA provider lacks, so it partitions the model and copies tensors
+            # between host and device at every boundary.
             dynamo=False,
         )
     finally:
@@ -196,33 +168,26 @@ def trace_graph(
 class InFullPrecisionOut(torch.nn.Module):
     """Runs the model in half precision and hands back full-precision numbers.
 
-    The arithmetic is where the saving is. The small tensors that come out are not. A graph
-    whose outputs are half precision forces every reader of it to know that, and the tool that
-    runs this graph should not have to care which precision it was exported at.
+    A graph with half-precision outputs would force every reader of it to know the precision.
     """
 
     def __init__(self, inner: torch.nn.Module) -> None:
-        """Wrap `inner`, the half-precision model."""
         super().__init__()
         self.inner = inner
 
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> tuple[Any, ...]:
-        """Return `inner`'s outputs widened to full precision."""
         return tuple(read.float() for read in self.inner(input_ids, attention_mask))
 
 
 def load_reader(run: Path, record: Record) -> ClaimReader:
     """Load the trained reader of `run`, its weights at the precision they were stored at.
 
-    Built as a shape and handed the trained weights, never filled: built from the pretrained
-    weights at full precision, the placeholders and the trained weights were two copies of the 4B
-    in memory at once, and then a third while the whole model was converted to full precision for
-    the reference answers.
+    Built as a shape and handed the trained weights, so the pretrained weights are never
+    held in memory beside them.
     """
     # Pooling is not a weight, so a run trained on the last token loads into a mean-pooling
-    # model without complaint and exports a graph that reads its claims differently from the
-    # one that was measured. The parity check cannot see it either, because it compares the
-    # export against the same wrongly built model.
+    # model without complaint, and the parity check compares the export against the same
+    # wrongly built model.
     model = ClaimReader(
         record["backbone"],
         len(record["subjects"]),
@@ -246,11 +211,8 @@ def full_precision_answers(
 ) -> npt.NDArray[np.float32]:
     """Return the subject logits the model gives in full precision, whatever it is stored at.
 
-    A layer at a time rather than the whole model at once: each module's own weights are widened
-    just before it runs and put back just after, so the arithmetic is full precision throughout
-    while memory holds the stored weights and one layer's widening, not a second model twice the
-    size. Widening a stored number is exact and so is putting it back, so the answers are the
-    whole-model conversion's and the weights come back bit for bit.
+    A layer at a time: each module's weights are widened just before it runs and put back just
+    after, exactly, so memory never holds a second model.
     """
     configs, caching = _stop_caching(model)
     widener = _Widener()
@@ -268,9 +230,8 @@ def full_precision_answers(
 
 
 def _stop_caching(model: torch.nn.Module) -> tuple[list[Any], list[Any]]:
-    """Switch off every config's key-value cache and return the configs with what they held."""
-    # A decoder keeps every layer's keys and values for the text it might go on to write, and
-    # this writes none: for the 4B over 256 claims that cache was ten gigabytes.
+    # A decoder keeps every layer's keys and values for text it might go on to write, and this
+    # writes none.
     configs: list[Any] = [module.config for module in model.modules() if hasattr(module, "config")]
     caching = [getattr(config, "use_cache", None) for config in configs]
     for config in configs:
@@ -280,7 +241,6 @@ def _stop_caching(model: torch.nn.Module) -> tuple[list[Any], list[Any]]:
 
 
 def _restore_caching(configs: list[Any], caching: list[Any]) -> None:
-    """Put back the `use_cache` values `_stop_caching` found."""
     for config, cached in zip(configs, caching, strict=True):
         if cached is not None:
             config.use_cache = cached
@@ -289,8 +249,7 @@ def _restore_caching(configs: list[Any], caching: list[Any]) -> None:
 def _answers_in_batches(
     model: torch.nn.Module, input_ids: torch.Tensor, attention_mask: torch.Tensor
 ) -> npt.NDArray[np.float32]:
-    """Return the model's subject logits over the claims, in the parity check's batches."""
-    # All 256 claims at once held the 4B's widest activations for every one of them together.
+    # Batched, since all the claims at once would hold the widest activations of every one.
     return np.concatenate(
         [
             model(input_ids[at : at + CHECK_BATCH], attention_mask[at : at + CHECK_BATCH])[0]
@@ -302,14 +261,10 @@ def _answers_in_batches(
 
 
 class _Widener:
-    """Widens a module's own weights to full precision and remembers what to put back."""
-
     def __init__(self) -> None:
-        """Start with nothing widened."""
         self.stored: dict[torch.nn.Parameter, torch.dtype] = {}
 
     def widen(self, module: torch.nn.Module, _inputs: object = None) -> None:
-        """Widen `module`'s own floating-point weights, noting their stored precision."""
         for weight in module.parameters(recurse=False):
             if weight.is_floating_point() and weight.dtype != torch.float32:
                 self.stored[weight] = weight.dtype
@@ -318,17 +273,14 @@ class _Widener:
     def narrow(
         self, module: torch.nn.Module, _inputs: object = None, _output: object = None
     ) -> None:
-        """Return `module`'s widened weights to the precision they were stored at."""
         for weight in module.parameters(recurse=False):
             if weight in self.stored:
                 weight.data = weight.data.to(self.stored.pop(weight))
 
     def attach(self, model: torch.nn.Module) -> tuple[list[RemovableHandle], list[torch.nn.Module]]:
-        """Hook the trunk's layers to widen as they run and return the hooks and the rest."""
-        # Only the trunk goes a layer at a time. The reader casts its pooled vector to its heads'
-        # precision before calling them, so a head widened only while it runs is read as narrow
-        # first and hands back narrow answers. The heads are a few thousand weights and are
-        # widened for the whole call.
+        # Only the trunk goes a layer at a time. The reader casts its pooled vector to its
+        # heads' precision before calling them, so a head widened only while it runs hands back
+        # narrow answers. The heads are widened for the whole call.
         trunk = getattr(model, "trunk", None)
         layered: set[torch.nn.Module] = (
             set(trunk.modules()) if isinstance(trunk, torch.nn.Module) else set()
@@ -347,7 +299,6 @@ class _Widener:
 
 
 def load_graph(path: Path, *, weights: bool) -> ModelProto:
-    """Read an ONNX graph, with its external weights loaded only when `weights` is set."""
     import onnx  # noqa: PLC0415 heavy optional dependency, loaded only when a graph is read
 
     # onnx annotates its path parameter as a bare PathLike.
@@ -355,7 +306,6 @@ def load_graph(path: Path, *, weights: bool) -> ModelProto:
 
 
 def save_graph(model: ModelProto, path: Path) -> None:
-    """Write an ONNX graph to `path`."""
     import onnx  # noqa: PLC0415 heavy optional dependency, loaded only when a graph is written
 
     # onnx annotates its path parameter as a bare PathLike.
@@ -364,8 +314,6 @@ def save_graph(model: ModelProto, path: Path) -> None:
 
 @dataclass(frozen=True)
 class GraphOptions:
-    """How the graph is written: the precision, where the weights go and the operator set."""
-
     fp16: bool
     external_data: bool
     opset: int
@@ -378,27 +326,23 @@ def build_graph(
     attention_mask: torch.Tensor,
     options: GraphOptions,
 ) -> npt.NDArray[np.float32]:
-    """Write `run`'s graph as `model.onnx` and return the answers it has to agree with."""
     fp16 = options.fp16
     external_data = options.external_data
     opset = options.opset
     model = load_reader(run, record)
     # The reference answers come from the full-precision model whatever is exported, so a
-    # half-precision graph is checked against the thing it is meant to approximate rather
-    # than against itself.
+    # half-precision graph is checked against what it approximates.
     wanted = full_precision_answers(model, input_ids, attention_mask)
 
-    # Converted in place, a weight at a time: the reference answers are already taken, and
-    # building a second copy to convert puts two models in memory at once.
+    # Converted in place: the reference answers are taken, and a second copy would hold two
+    # models at once.
     exported = InFullPrecisionOut(model.half()).eval() if fp16 else model.float()
 
-    # Traced on a handful rather than on the whole check batch. The batch axis is dynamic, so
-    # the graph is the same either way, and tracing a 560M model on 256 sequences at once
-    # crashes the exporter outright rather than reporting anything.
+    # Traced on a handful, not the whole check batch: the batch axis is dynamic, so the graph
+    # is the same, and a large batch crashes the exporter.
     graph = run / "model.onnx"
     # Traced into a directory of its own: over 2 GB the tracer writes every weight as a file
-    # beside the graph, 252 of them for the 4B, and they are the export's scratch, not the
-    # reader.
+    # beside the graph, and those are scratch, not the reader.
     traced = run / "traced"
     shutil.rmtree(traced, ignore_errors=True)
     traced.mkdir()
@@ -411,9 +355,9 @@ def build_graph(
     )
     del exported, model
 
-    # One file, not a graph plus a weights blob beside it. What ships is verified by checksum
-    # before it is run, and a checksum over one of two files is a checksum over nothing. Only a
-    # reader too large for one protobuf is two files (--external-data), and then both are its.
+    # One file, not a graph plus a weights blob. What ships is verified by checksum, and a
+    # checksum over one of two files checks nothing. Only a reader too large for one protobuf is
+    # two files (--external-data), and then both are its.
     for stray in graph.parent.glob("model.onnx.data*"):
         stray.unlink()
     if external_data:
@@ -427,10 +371,8 @@ def build_graph(
 def most_claims_at_once(graph: Path) -> int | None:
     """Return the most claims the graph can be handed at once on DirectML, or None for no limit.
 
-    DirectML multiplies a batch by each weight as one tensor of batch by rows by columns, and
-    refuses one of 2^32 elements or more. Measured on the 4B, whose MLP weights are 2560 by
-    9728: 172 claims read and 173 failed, at 8 tokens as at 128, so the limit is the weight's
-    and the batch's alone.
+    DirectML multiplies a batch by each weight as one tensor and refuses 2^32 elements or more,
+    so the limit depends on the weight's size and the batch alone.
     """
     model = load_graph(graph, weights=False)
     weight_sizes = {
@@ -453,10 +395,9 @@ def most_claims_at_once(graph: Path) -> int | None:
     return (DIRECTML_ELEMENTS - 1) // largest if largest else None
 
 
-# Where each weight starts in the one weights file. ONNX Runtime maps a weight straight from the
-# file only when it starts on the system's allocation granularity, which on Windows is 64 KiB,
-# and otherwise reads a copy of it into memory, so a reader laid out any tighter holds its
-# weights twice while a session opens.
+# Where each weight starts in the one weights file. ONNX Runtime maps a weight straight from
+# the file only when it starts on the system's allocation granularity (64 KiB on Windows) and
+# otherwise copies it into memory, so a tighter layout holds the weights twice.
 WEIGHT_ALIGNMENT = 64 * 1024
 
 
@@ -476,9 +417,7 @@ def _tensors(graph: GraphProto) -> Iterator[TensorProto]:
 def gather_weights(traced: Path, graph: Path) -> None:
     """Write a traced graph as `graph` and one `model.onnx.data` beside it, a weight at a time.
 
-    Over 2 GB the tracer leaves every weight in a file of its own. Loading them all to save them
-    again as one held the 4B's eight gigabytes in memory a second time, beside the model. Copied
-    across one by one, the weights never need to be in memory at all.
+    Loading every weight to save them again as one would hold them in memory a second time.
     """
     import onnx  # noqa: PLC0415 heavy optional dependency, loaded only when a graph is written
     from onnx.external_data_helper import ExternalDataInfo  # noqa: PLC0415 same dependency
@@ -520,11 +459,8 @@ def rule_fingerprint(
 ) -> str:
     """Hash the rule the reader abstains by, recorded beside the weights.
 
-    Two readers can share a training run, a set of weights and a label set and still answer
-    differently, because the lines they abstain at are drawn separately and can be redrawn
-    without retraining anything. `run_id` names the weights and says nothing about the rule, so
-    a reading made under one rule and a reading made under another both claim the same reader
-    and nothing reconciles the numbers. This is what tells them apart.
+    The lines can be redrawn without retraining, and `run_id` names the weights alone, so two
+    readings under different rules would claim the same reader. This tells them apart.
     """
     digest = hashlib.sha256()
     digest.update(f"{threshold:.6f}\n".encode())
@@ -540,10 +476,7 @@ def rule_fingerprint(
 
 
 def wilson_note(at_threshold: Record) -> str:
-    """Return the 95% interval of an accuracy, as the Rust side prints it beside every rate.
-
-    The card and the page share the interval so they cannot disagree about how sure a number is.
-    """
+    """Return the 95% interval of an accuracy, as the Rust side prints it beside every rate."""
     answered = at_threshold.get("answered", 0)
     accuracy = at_threshold.get("accuracy")
     if not answered or accuracy is None:
@@ -569,7 +502,6 @@ BASE_LICENCES = {
 
 
 def front_matter(fields: Record) -> list[str]:
-    """Return the YAML block a Hugging Face card opens with, which the hub lists and filters by."""
     out = ["---"]
     for key, value in fields.items():
         if isinstance(value, list):
@@ -582,9 +514,8 @@ def front_matter(fields: Record) -> list[str]:
 def model_card(run: Path, metadata: Record | None = None, title: str = READER_NAME) -> str:
     """Return the card for an exported run, from what the export left beside its graph.
 
-    Built from `run.json`, `reader.json` and the sizes record rather than from the export's
-    working state, so a card can be written again when the figures beside it move without
-    exporting the graph again, which would not give the same bytes.
+    Built from `run.json`, `reader.json` and the sizes record, so a card can be rewritten when
+    the figures move without exporting the graph again.
     """
     record = json.loads((run / "run.json").read_text(encoding="utf-8"))
     reader = json.loads((run / "reader.json").read_text(encoding="utf-8"))
@@ -711,10 +642,8 @@ def sample_claims(
 ) -> list[Any]:
     """Return claims to check the exported graph on, in the form the reader will send them.
 
-    A model trained on the claim inside its review is asked about pairs for the rest of its
-    life, and a parity check on bare claims measures drift on input it will never see. The
-    sequences are also four times shorter, which is exactly where a half-precision graph is
-    least likely to drift.
+    The reader is always asked about a claim inside its review, and those sequences are
+    far longer, so a parity check on bare claims would measure drift on input it never sees.
     """
     claims = claimdata.load(path)
     step = max(1, len(claims) // count)
@@ -738,20 +667,8 @@ def crossed_the_line(
 ) -> None:
     """Refuse a graph that answers claims the model would decline, or the reverse.
 
-    The parity check above asks whether the graph picks the same subject. What ships is not the
-    subject alone: it is the subject and whether the reader speaks at all, and that second half
-    is decided by a confidence against a line. Two graphs can agree on every claim and still
-    disagree about which of them they are willing to stand behind, and then a coverage figure
-    moves for a reason nobody recorded.
-
-    Only claims the two graphs agree the subject of. Where they disagree, a different line
-    applies, and these lines run from 0.18 to 0.99: a claim that reorders a tie between two
-    subjects changes side because it changed subject, which the tie count above already
-    measures, not because a confidence drifted anywhere.
-
-    Counted like the ties above: a claim sitting within the drift of its own line would cross it
-    on any rounding at all, and holding the graph to that is holding it to a distance it cannot
-    resolve.
+    Two graphs can agree on every subject and differ in coverage. Only claims they agree the
+    subject of count, and one within the drift of its own line is excused like a tie.
     """
 
     def speaks(
@@ -795,21 +712,8 @@ def crossed_the_line(
 def aspect_lines(oof: str, subjects: list[str], min_precision: float) -> list[float | None] | None:
     """Return, for each subject, how sure the aspect head must be before it says it is covered.
 
-    The lowest line at which the subject is called with at least `min_precision` among the
-    held-out claims whose labels answer it, drawn from every fold at once as the subject lines
-    are. None where no line reaches it: the reader then never names that subject beside
-    another, and the subject head still names it first. None as a whole when the folds were
-    trained without the head.
-
-    Fitted only where the reader applies it: beside the subject the subject head names first,
-    which the reader never names again. Fitted over every claim, a subject's line was held up by
-    the claims chiefly about it, which the head calls covered almost without fail, and promised
-    three in four of its calls beside another subject while keeping fewer than one in two:
-    measured on the folds of the first reader with the head, 0.475 where 0.75 was promised, and
-    a second subject named on three claims in four of a real corpus.
-
-    The folds carry a class order of their own, remapped onto this export's as the subject
-    lines are.
+    The lowest line meeting `min_precision`, fitted only beside the subject the subject head
+    names first. None where none does, and as a whole if the folds had no head.
     """
     parts = [np.load(path, allow_pickle=False) for path in sorted(Path(oof).glob("cv-*.npz"))]
     if not parts or any("aspect_logits" not in part for part in parts):
@@ -848,21 +752,10 @@ def abstention_lines(
 ) -> tuple[list[float | None], dict[str, float | None], Record]:
     """Return one abstention threshold per subject and one per language, from the same folds.
 
-    A claim is answered only when it clears both. The subject line holds the promise for each
-    subject's own predictions and the language line holds it for each language's, and neither
-    carries the other: 71% of the set is English, so a line drawn per subject is a line drawn
-    mostly from English claims and every other language is marked against it.
-
-    Fitted on every game but the held-out ones at once rather than leave-one-game-out, because
-    this is the threshold that ships and it should see every claim there is. What a line is
-    *worth* is a different question, and `confidence.py` answers it out-of-fold. Fitting the
-    shipped one the same way would throw away a fifth of the evidence for no gain.
-
-    The folds carry a class order of their own, so the lines are remapped onto the order this
-    export writes rather than trusted to match: two lists of twenty-six subjects that differ by
-    one position would silence the wrong subject and nothing would look wrong.
+    A claim is answered only when it clears both. The folds' class order is remapped onto
+    this export's, so a mismatch cannot silence the wrong subject unseen.
     """
-    # confidence opens an ONNX Runtime session module-wide, so it loads only when lines are fitted.
+    # confidence imports ONNX Runtime at module start, so it loads only when lines are fitted.
     from confidence import most_coverage, pooled_folds, softmax  # noqa: PLC0415
 
     logits, truth, app_ids, theirs = pooled_folds(Path(oof).glob("*.npz"))
@@ -887,10 +780,9 @@ def abstention_lines(
         if not name:
             continue
         mine = spoken == name
-        # A language with too little labelled evidence declines rather than borrowing the line
-        # its neighbours were given. Pooling is right on the subject axis, where the rare
-        # subjects share a reader. Here it produced Indonesian answering three quarters of its
-        # eight claims at a third right, under a line fitted almost entirely on English.
+        # A language with too little labelled evidence declines rather than borrowing its
+        # neighbours' line: pooling is right for rare subjects but, here, a line fitted almost
+        # entirely on English left a rare language answering at a third right.
         if int(mine.sum()) < min_claims:
             by_language[name] = None
             continue
@@ -898,15 +790,13 @@ def abstention_lines(
         by_language[name] = None if line is None else round(float(line), 4)
 
     # What those lines answer and agree on, over the same out-of-fold claims. The run record's
-    # own coverage is at one threshold, and a reader that carries it describes a rule it does not
-    # apply: every report of an unlabelled game prints these two figures as what its rates are
-    # worth, and the warning for a corpus declined far more than usual is measured against them.
+    # coverage is at one threshold, and a reader carrying it would describe a rule it does not
+    # apply: every report of an unlabelled game prints these two figures.
     at = np.array([np.inf if line is None else line for line in lines], dtype=float)
     mine = np.array([subjects.index(theirs[int(one)]) for one in predicted])
-    # Both bars, because two promises made separately are not one promise made jointly. The
-    # per-subject line alone recovers 2.8 of the 11.1 points Korean loses and leaves the rest:
-    # a Korean prediction clears a bar drawn from English claims and is then wrong a third of
-    # the time, which is the same defect the per-subject line was introduced to fix.
+    # Both bars, because two promises made separately are not one made jointly: the
+    # per-subject line alone lets a prediction clear a bar drawn from English claims and still
+    # be wrong a third of the time.
     spoken_at = np.array(
         [np.inf if by_language.get(name) is None else by_language[name] for name in spoken],
         dtype=float,
@@ -918,19 +808,14 @@ def abstention_lines(
         "coverage": float(answered.mean()),
         "accuracy": float(correct[answered].mean()) if answered.any() else 0.0,
         "macro_f1": macro_f1(truth[answered], predicted[answered], theirs)[0],
-        # Not the held-out games: these are the folds, each scoring games its own training never
-        # saw. Whoever reads the figure should know which question it answers.
+        # Not the held-out games: these are the folds, each scoring games its own training
+        # never saw. The reader of the figure should know which question it answers.
         "measured_on": "out-of-fold",
     }
     return lines, by_language, carried
 
 
 def languages_of(paths: Iterable[Path], data: str) -> npt.NDArray[np.str_]:
-    """Return each out-of-fold claim's language, joined on the claim the labeller was shown.
-
-    The fold files carry the review and claim index for exactly this: the logits know nothing
-    about language and the label set knows nothing about the model.
-    """
     parts = [np.load(path, allow_pickle=False) for path in sorted(paths)]
     review_ids = np.concatenate([part["review_id"] for part in parts])
     claim_index = np.concatenate([part["claim_index"] for part in parts])
@@ -942,7 +827,6 @@ def languages_of(paths: Iterable[Path], data: str) -> npt.NDArray[np.str_]:
 
 
 def _parse_args() -> argparse.Namespace:
-    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True)
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
@@ -991,7 +875,6 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _run_directory(name: str) -> Path:
-    """Return the run `name` names, whether it is a path or `runs/<name>` of this project."""
     # `runs/<name>` names a run of this project wherever the command was typed from, so a
     # script driving the whole chain from the repository root does not silently export nothing.
     run = Path(name)
@@ -1003,7 +886,6 @@ def _run_directory(name: str) -> Path:
 def _encode_claims(
     args: argparse.Namespace, record: Record, tokenizer: PreTrainedTokenizerBase
 ) -> tuple[list[Any], torch.Tensor, torch.Tensor]:
-    """Return the sampled claims with their token ids and attention mask."""
     texts = sample_claims(Path(args.data), args.check, record, tokenizer)
     encoded = tokenizer(
         [pair[0] for pair in texts] if record.get("context") else texts,
@@ -1024,11 +906,9 @@ def _build_apart(
     encoded: tuple[torch.Tensor, torch.Tensor],
     options: GraphOptions,
 ) -> npt.NDArray[np.float32]:
-    """Build the graph in a process of its own and return the reference answers."""
-    # Built in a process of its own, which hands back the reference answers and exits. The
-    # tracer keeps hold of what it traced: measured on the 4B, the process sat at 24 GB after
-    # the model was deleted, and the parity session below, whose weights on the card are charged
-    # to the same commit, could not open beside it. A process that has ended holds nothing.
+    # Built in a process of its own, which hands back the reference answers and exits: the
+    # tracer keeps what it traced, and the parity session could not open beside it. A process
+    # that has ended holds nothing.
     with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as apart:
         return apart.submit(build_graph, run, record, encoded[0], encoded[1], options).result()
 
@@ -1036,24 +916,20 @@ def _build_apart(
 def _answers_on(
     graph: Path, provider: str, ids: npt.NDArray[np.int64], mask: npt.NDArray[np.int64]
 ) -> npt.NDArray[np.float32]:
-    """Return the graph's subject logits for the claims, run on `provider`."""
     # Loaded after the tracing process has ended, so its memory is not held beside the parity
     # session's.
     import onnxruntime  # noqa: PLC0415 heavy optional dependency, loaded after the build ends
 
     session = onnxruntime.InferenceSession(str(graph), providers=[provider])
-    # ONNX Runtime accepts a provider it does not have and quietly runs somewhere else.
-    # That has already cost this project a measurement it believed: a reading reported as
-    # CUDA that ran on the processor. Whatever ran the check says so.
+    # ONNX Runtime accepts a provider it does not have and quietly runs somewhere else, so
+    # whatever ran the check says so.
     ran_on = session.get_providers()[0]
     print(f"parity asked on {ran_on}")
     if ran_on != provider:
         print(f"  not {provider}, which is where this part of the check belongs")
-    # In batches, for the same reason the trace is: the check is over hundreds of sequences
-    # and a bigger model has to fit them all on the card at once to answer in one go. Each
-    # batch cut to its own longest claim, so the graph is asked at lengths other than the
-    # one it was traced at: a graph with the traced length written into it passed this
-    # check at that length and refused every other.
+    # In batches, as the trace is, each cut to its own longest claim so the graph is asked at
+    # lengths other than the traced one: a graph with the traced length written into it passes
+    # at that length and refuses every other.
     batches: list[npt.NDArray[np.float32]] = []
     for at in range(0, len(ids), CHECK_BATCH):
         width = int(mask[at : at + CHECK_BATCH].sum(axis=1).max())
@@ -1076,7 +952,6 @@ def _check_parity(
     *,
     fp16: bool,
 ) -> npt.NDArray[np.float32]:
-    """Refuse a graph that is not the model and return the answers it gives where it runs."""
     ids: npt.NDArray[np.int64] = encoded[0].numpy()
     mask: npt.NDArray[np.int64] = encoded[1].numpy()
     widths = {
@@ -1097,9 +972,8 @@ def _check_parity(
         )
         raise SystemExit(msg)
     # Whether it answers the same where it runs is asked where it runs: a half-precision graph
-    # runs on DirectML, the provider the reader opens on Windows and the release ships with.
-    # Asking for CUDA checked a provider nothing uses, and on an installation whose runtime is
-    # built for a CUDA it does not have, the request failed and fell back to the processor.
+    # runs on DirectML, which the reader opens on Windows. Asking for CUDA checked a provider
+    # nothing uses, and could fall back to the processor.
     got = _answers_on(graph, "DmlExecutionProvider", ids, mask) if fp16 else faithful
     print(f"parity: largest drift where it runs {float(np.abs(wanted - got).max()):.2e}")
     _check_flips(wanted, got, allowed)
@@ -1109,13 +983,10 @@ def _check_parity(
 def _check_flips(
     wanted: npt.NDArray[np.float32], got: npt.NDArray[np.float32], allowed: float
 ) -> None:
-    """Refuse a graph whose answers changed on a decided margin, or too many ties reordered."""
     claims = len(wanted)
-    # A changed answer is only a disagreement when the model had an answer to change. Where the
-    # best two subjects sit within the drift of each other, the two graphs are not disagreeing
-    # about the claim, they are reporting a tie in different arbitrary orders, and forbidding
-    # that while permitting the drift that causes it is a contradiction the export cannot
-    # satisfy. So a flip is measured against the margin it had to cross.
+    # A changed answer is only a disagreement when the model had an answer to change. Where
+    # the best two subjects sit within the drift of each other, the graphs report a tie in
+    # different orders, so a flip is measured against the margin it had to cross.
     changed = wanted.argmax(axis=1) != got.argmax(axis=1)
     ordered = np.sort(wanted, axis=1)
     margin = ordered[:, -1] - ordered[:, -2]
@@ -1129,9 +1000,7 @@ def _check_flips(
             f"answers changed on a margin wider than {allowed:.2e}. Not shipping this."
         )
         raise SystemExit(msg)
-    # Ties that reorder are tolerable one at a time and not in bulk: a graph that cannot agree
-    # with itself on a twentieth of its answers is not approximating the model, whatever the
-    # margins say.
+    # Ties that reorder are tolerable one at a time and not in bulk, whatever the margins say.
     if ties > claims // BULK_FRACTION:
         msg = (
             f"{ties:,} of {claims:,} claims came back with a different subject. Every one is "
@@ -1141,11 +1010,9 @@ def _check_flips(
 
 
 def _validated_threshold(record: Record, subjects: Sequence[str]) -> float:
-    """Return the run's abstention threshold, refusing one that is not abstention."""
-    # A threshold this low is not abstention, it is the nearest-match classifier this project
-    # replaced. Twenty-four subjects put a uniform guess at 0.042, so a model told to answer
-    # above 0.05 answers everything, and every claim of "unclassified" the tool makes becomes a
-    # claim it cannot keep. Refused here rather than discovered in a report.
+    # A threshold this low is not abstention: it answers everything, and every "unclassified"
+    # claim the tool makes becomes one it cannot keep. Refused here rather than found in a
+    # report.
     threshold = record["validation"].get("threshold", 0.5)
     floor = COIN_FACTOR / len(subjects)
     if threshold < floor:
@@ -1159,8 +1026,6 @@ def _validated_threshold(record: Record, subjects: Sequence[str]) -> float:
 
 @dataclass(frozen=True)
 class Abstention:
-    """The rule a reader abstains by, as `reader.json` carries it."""
-
     threshold: float
     lines: list[float | None] | None
     by_language: dict[str, float | None] | None
@@ -1169,7 +1034,6 @@ class Abstention:
 
 
 def _held_out_at_one_line(record: Record) -> Record | None:
-    """Return what the model did on held-out games at the one threshold, if it recorded that."""
     at_one_line = record.get("test", {}).get("at_validation_threshold", {})
     if at_one_line.get("coverage") is None:
         return None
@@ -1184,7 +1048,6 @@ def _held_out_at_one_line(record: Record) -> Record | None:
 
 
 def _aspect_thresholds(args: argparse.Namespace, subjects: list[str]) -> list[float | None]:
-    """Return the aspect head's line for each subject and say how many can be named."""
     drawn = aspect_lines(args.lines_from, subjects, args.min_accuracy) if args.lines_from else None
     # Without folds there is nothing to draw a line from, and the head is taken at its
     # word: it names a subject it thinks more likely covered than not.
@@ -1197,11 +1060,8 @@ def _aspect_thresholds(args: argparse.Namespace, subjects: list[str]) -> list[fl
 def _draw_abstention(
     args: argparse.Namespace, record: Record, subjects: list[str], threshold: float
 ) -> Abstention:
-    """Draw the lines the reader abstains by and gather what it carries about its own record."""
     # What the model declined on games it never saw, so the tool can say when a corpus is
-    # declined far more than usual. That is the one number a reader of a new game's report
-    # has no other way to get, and a corpus declined at twice the usual rate is a corpus about
-    # something the taxonomy lacks.
+    # declined far more than usual, which is a corpus about something the taxonomy lacks.
     lines: list[float | None] | None
     by_language: dict[str, float | None] | None
     carried: Record | None
@@ -1223,7 +1083,6 @@ def _draw_abstention(
 
 
 def _report_lines(subjects: list[str], rule: Abstention) -> None:
-    """Print how many subjects and languages have a line and which are silent."""
     lines = rule.lines
     by_language = rule.by_language
     if lines is None or by_language is None:
@@ -1243,7 +1102,6 @@ def _report_lines(subjects: list[str], rule: Abstention) -> None:
 def _write_reader(
     run: Path, record: Record, categories: str, graph: Path, rule: Abstention
 ) -> None:
-    """Write `reader.json`, what the Rust side needs to use the graph."""
     subjects = record["subjects"]
     usual_declined = 1.0 - rule.carried["coverage"] if rule.carried else None
     (run / "reader.json").write_text(
@@ -1269,21 +1127,17 @@ def _write_reader(
                 **({"aspect_thresholds": rule.aspects_at} if record.get("aspects") else {}),
                 "trained_from": record["backbone"],
                 "data_fingerprint": record["data_fingerprint"],
-                # The weights and the rule are separate identities. Redrawing the lines without
-                # retraining gives a reader that answers differently under the same `run_id`,
-                # and a reading that cannot say which rule made it cannot be reconciled with
-                # one made under the other.
+                # The weights and the rule are separate identities: redrawing the lines without
+                # retraining gives a reader that answers differently under the same `run_id`.
                 "lines_fingerprint": rule_fingerprint(
                     rule.threshold, subjects, rule.lines, rule.by_language
                 ),
                 "name": READER_NAME,
                 "run_id": run.name,
                 "usual_declined": usual_declined,
-                # What this model did on games it never saw, carried so that a report of a
-                # game with no reference set can still say what its rates are worth. Without
-                # it, the only honest thing such a report can say is nothing. Under the rule
-                # that ships: with lines, the folds, and without them, the held-out games at the one
-                # threshold, which is the same rule the reader then applies.
+                # What this model did on games it never saw, so a report of a game with no
+                # reference set can still say what its rates are worth. Under the rule that
+                # ships: the folds with lines, the held-out games at one threshold without.
                 "held_out": rule.carried,
             },
             indent=2,
@@ -1293,7 +1147,6 @@ def _write_reader(
 
 
 def main() -> None:
-    """Export a run to ONNX, check the graph against the model and write the reader's files."""
     args = _parse_args()
     run = _run_directory(args.run)
     record = json.loads((run / "run.json").read_text(encoding="utf-8"))
@@ -1308,9 +1161,8 @@ def main() -> None:
     wanted = _build_apart(run, record, encoded, options)
     got = _check_parity(graph, wanted, encoded, fp16=args.fp16)
 
-    # What the Rust side needs to use the graph without being told anything else. The
-    # taxonomy version is in here so a model trained against other categories is refused rather
-    # than quietly asked about categories nobody labelled.
+    # What the Rust side needs to use the graph. The taxonomy version is here so a model trained
+    # on other categories is refused rather than asked about categories nobody labelled.
     threshold = _validated_threshold(record, subjects)
     rule = _draw_abstention(args, record, subjects, threshold)
     _report_lines(subjects, rule)
@@ -1318,15 +1170,9 @@ def main() -> None:
         crossed_the_line(wanted, got, rule.lines, HALF_LINE_ROOM if args.fp16 else TOLERANCE)
     _write_reader(run, record, args.categories, graph, rule)
 
-    # The reader wants three files beside each other, and so does publishing. The tokenizer
-    # directory the trainer saved holds more than the one file the tool reads.
-    #
-    # Padding and truncation are stripped on the way out. A tokenizer file saved from a run
-    # that padded to 128 carries that instruction, so anything that loads it to ask a question
-    # other than "encode this pair" gets 128 entries whatever the text says, the tail of them
-    # padding at offset (0, 0). That has already cost this project a reader that built its
-    # window out of padding and answered anyway. What a batch needs is the caller's business,
-    # not the file's.
+    # The reader wants three files beside each other, and so does publishing. Padding and
+    # truncation are stripped from the tokenizer: a file saved from a run that padded to 128
+    # carries that instruction, and anything loading it for another question gets padding.
     shipped = json.loads((run / "tokenizer" / "tokenizer.json").read_text(encoding="utf-8"))
     shipped["padding"] = None
     shipped["truncation"] = None

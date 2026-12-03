@@ -1,19 +1,8 @@
 //! Reading a whole corpus, one claim at a time.
 //!
-//! One walk over the capture. Every distinct claim is asked about, and a review is added up as
-//! soon as the model has answered the claims it holds. Distinct rather than every claim because
-//! "Great game." is one claim written a thousand times, and reading it a thousand times is a
-//! thousand times the electricity for the same answer.
-//!
-//! What comes out is deliberately three different shapes of number, and the difference
-//! matters more than any of them:
-//!
-//! - **Mention rate**: the share of reviews raising a subject. A review counts once however
-//!   many claims it makes about it, so nobody's verbosity moves it. This is the headline.
-//! - **Polarity**: per review, per subject, as praised, criticised or mixed. A review that
-//!   loves the art and hates the framerate says two things and is recorded as saying two.
-//! - **Claim share**: the share of all claims. Verbosity-weighted, useful for reading,
-//!   never a headline, and labelled wherever it appears.
+//! Every distinct claim is asked once, since "Great game." is one claim written a thousand times.
+//! Counts come in three shapes: mention rate (reviews raising a subject, the headline), polarity
+//! (for each review and subject) and claim share (verbosity-weighted, never a headline).
 
 use std::{
     collections::HashMap,
@@ -44,12 +33,9 @@ use crate::{
     taxonomy::SHEET,
 };
 
-/// What a reading asks of a model: the half that tokenises, which runs on a thread of its own
-/// beside the card, and the half that runs on the card.
-///
-/// The trained reader is the only one that ships. A model that answers from a table stands in
-/// for it in the tests, which is how the walk, the batching and the counting are held to what
-/// they do without a model on disk.
+/// A reader in two halves: `prepare` tokenises on a thread of its own beside the card, and
+/// `run_prepared` runs on the card. In tests a table-driven model stands in for the trained
+/// reader, so the walk, batching and counting run without a model.
 pub(crate) trait Model {
     type Encoder: Send + Sync;
     type Prepared: Send;
@@ -86,14 +72,8 @@ impl Model for ClaimReader {
     }
 }
 
-/// Claims per forward pass. Claims are short, so this is larger than the review-level default.
-///
-/// Measured rather than guessed, on a game of 216,778 claims, sizes run in a mirrored order and
-/// the card watched throughout: 183s at 128 against 165s at both 256 and 512. The two larger
-/// sizes are the same speed to within the spread of a single size, and 256 asks the card for
-/// 2.5 GB where 512 asks for 3.9 GB, so the smaller of two equals wins. The window is sorted by
-/// length before it is cut into batches, so a larger batch saves no padding. What it buys is a
-/// card that is not waiting on the next launch, and by 256 it is no longer waiting.
+/// Claims per forward pass. 256 and 512 ran equally fast and 256 needs 1.4 GB less of the card.
+/// The window is sorted by length, so a larger batch saves no padding.
 pub const DEFAULT_READ_BATCH: usize = 256;
 
 #[derive(Debug, Clone)]
@@ -101,38 +81,31 @@ pub struct ReadOptions {
     pub out_dir: PathBuf,
     pub top_helpful: usize,
     pub batch_size: usize,
-    /// Which language to count. The capture is always the whole census. This decides what is
-    /// counted from it, so the choice can change without re-downloading anything and every
-    /// figure can say which reviews it is about.
+    /// The capture is always the whole census. This only decides what is counted from it.
     pub language: Option<String>,
     pub depth: Depth,
-    /// The share of the card's time the read may take, for a card other work is using: after
-    /// each batch it rests as long again as the batch kept the card busy, times
-    /// (1 - share) / share. What it reads is the same. Only how long it takes changes.
+    /// Share of the card's time a read may take. After each batch it rests (1 - share) / share
+    /// times as long as the batch kept the card busy. Results are unchanged.
     pub card_share: f64,
-    /// Reads every claim again rather than keeping the answers of the reading on disk for
-    /// reviews whose text has not changed since.
+    /// Reads every claim again instead of keeping answers from the reading on disk for unchanged
+    /// reviews.
     pub afresh: bool,
-    /// Set by somebody who wants the read to end now. The reading already on disk is left as
-    /// it was, because the new one is written beside it and only takes its place on finishing.
+    /// Set to end the read now. The reading on disk is left as it was, since the new one is written
+    /// beside it and replaces it only on finishing.
     pub stop: Arc<AtomicBool>,
 }
 
-/// How closely each review is read.
-///
-/// Neither setting drops a review. What changes is how finely one is taken apart before the
-/// model reads it, and therefore what a count is a count of.
+/// Neither setting drops a review. They change how finely a review is taken apart, and so what a
+/// count is a count of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Depth {
-    /// A review becomes the separate points it makes, and each point is read on its own.
-    /// This is what makes a mention rate honest: a review that praises the art and damns the
-    /// story counts once for each, rather than once for whichever the model noticed.
+    /// A review becomes the separate points it makes, each read on its own. This is what makes a
+    /// mention rate honest.
     #[default]
     Deep,
-    /// The whole review is one point. A third of the work, and it systematically understates
-    /// anyone who wrote more than a sentence, because the model answers about the review as a
-    /// whole and a review about six things is about none of them clearly enough.
+    /// The whole review is one point. A third of the work, but it understates long reviews because
+    /// the model answers about the review as a whole.
     Shallow,
 }
 
@@ -145,10 +118,8 @@ impl Depth {
         }
     }
 
-    /// The points a review makes, at this depth.
-    ///
-    /// Every place the reading pass takes a review apart goes through here, so the pass and
-    /// the readings it writes cannot disagree about which words a reading describes.
+    /// Every place the reading pass takes a review apart goes through here, so the pass and the
+    /// readings it writes agree on which words a reading describes.
     #[must_use]
     pub fn claims_of(self, text: &str) -> Vec<std::borrow::Cow<'_, str>> {
         match self {
@@ -164,8 +135,7 @@ impl Depth {
         }
     }
 
-    /// The same points, as byte ranges into the review, in the same order and number as
-    /// [`Self::claims_of`] gives them.
+    /// In the same order and number as [`Self::claims_of`] gives them.
     #[must_use]
     pub fn spans_of(self, text: &str) -> Vec<std::ops::Range<usize>> {
         match self {
@@ -198,15 +168,14 @@ impl Default for ReadOptions {
     }
 }
 
-/// How far a reading has got. One walk does both jobs, so both numbers move together and a
-/// watcher never sees the corpus start again from nothing.
+/// One walk does both jobs, so both numbers move together and a watcher never sees the corpus
+/// start again.
 #[derive(Debug, Clone, Copy)]
 pub struct ReadProgress {
     pub claims_read: u64,
     pub reviews_counted: u64,
-    /// Reviews of the capture walked so far, in any language. The capture's size is known
-    /// before the walk starts, so this is the one figure a share of the way through can be
-    /// taken of: how many claims a corpus holds is only known once it has been walked.
+    /// Reviews of the capture walked so far, in any language. The capture's size is known up front,
+    /// so this is the only figure a share of progress can be taken of.
     pub reviews_walked: u64,
 }
 
@@ -222,27 +191,24 @@ struct Tally {
     positive_mentions: u64,
 }
 
-/// One subject, counted over a corpus.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubjectCount {
     pub id: String,
     pub label: String,
-    /// Reviews raising this subject at least once. The headline denominator.
+    /// The headline denominator.
     pub mention_reviews: u64,
-    /// Reviews whose main subject this is, which are exhaustive across subjects.
+    /// Each review counts for at most one subject, the one it is chiefly about.
     pub primary_reviews: u64,
-    /// Claims about this subject. Verbosity-weighted. Never a headline.
+    /// Verbosity-weighted. Never a headline.
     pub claims: u64,
     pub praised: u64,
     pub criticised: u64,
     pub mixed: u64,
     pub top_mention_reviews: u64,
-    /// Of the reviews raising this, how many still recommended the game.
     pub positive_mentions: u64,
 }
 
 impl SubjectCount {
-    /// Share of the reviews raising this subject that recommended the game.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -254,33 +220,26 @@ impl SubjectCount {
     }
 }
 
-/// One month of a corpus.
-///
-/// A subject raised steadily for two years and one raised furiously in a single week read
-/// identically in a total, and they are not the same fact about anything.
+/// A subject raised steadily for two years and one raised in a single week read the same in a
+/// total.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Month {
-    /// `2024-02`, which sorts as it reads.
+    /// Sorts as it reads, like `2024-02`.
     pub label: String,
     pub reviews: u64,
     pub positive: u64,
-    /// Reviews raising each subject, in taxonomy order.
     pub subjects: Vec<u64>,
-    /// Reviews praising each subject, in taxonomy order, whether or not they also complain
-    /// about it.
+    /// Includes reviews that also complain.
     pub praising: Vec<u64>,
-    /// Reviews complaining about each subject, in taxonomy order, whether or not they also
-    /// praise it.
+    /// Includes reviews that also praise.
     pub complaining: Vec<u64>,
 }
 
 impl Month {
-    /// Reviews a month needs before a rate of it is worth drawing. Below this a single review
-    /// moves the figure by tens of points, and one such month would set the scale for every
-    /// month that has something to say.
+    /// A month with fewer reviews is not drawn as a rate: one review would move the figure by tens
+    /// of points and set the scale for every other month.
     pub const ENOUGH_FOR_A_RATE: u64 = 30;
 
-    /// Share of this month's reviews that recommended the game.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -290,7 +249,6 @@ impl Month {
         (self.reviews > 0).then(|| self.positive as f64 / self.reviews as f64)
     }
 
-    /// The positive share, only where the month is big enough to carry one.
     #[must_use]
     pub fn positive_share_if_enough(&self) -> Option<f64> {
         (self.reviews >= Self::ENOUGH_FOR_A_RATE)
@@ -298,7 +256,6 @@ impl Month {
             .flatten()
     }
 
-    /// Share of this month's reviews raising a subject, by its taxonomy position.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -310,112 +267,84 @@ impl Month {
     }
 }
 
-/// What reading a corpus found.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReadReport {
     pub app_id: u32,
-    /// Reviews counted, which is every review in the capture unless a language was named.
+    /// Every review in the capture unless a language was named.
     pub reviews: u64,
-    /// Reviews in the capture, whatever the language.
     pub corpus_reviews: u64,
     pub language: Option<String>,
-    /// How each review was taken apart. A draw that lists a review's claims beside its
-    /// readings has to take the review apart the same way, so this is recorded rather than
-    /// assumed.
+    /// A draw that lists a review's claims beside its readings must take the review apart the same
+    /// way, so this is recorded.
     pub depth: Depth,
-    /// Claims per forward pass. A batch is padded to its longest member, so its composition
-    /// decides where half precision rounds, and each doubling moves about 75 answers of a
-    /// game's 216,778. Three in ten thousand is not a reason to hold the size still, and it is
-    /// a reason for a reading to say which size answered it.
+    /// A batch is padded to its longest member, so its composition decides where half precision
+    /// rounds. Each doubling moves a few answers in ten thousand, so a reading says which size
+    /// answered it.
     pub batch_size: usize,
     pub claims: u64,
-    /// How many claims the model was actually asked about. A claim written a thousand times
-    /// is one question, and this is what says how much of the corpus was repetition rather
-    /// than reading. The whole case for reading a library locally is what it costs, so what
-    /// it cost is recorded rather than argued.
+    /// Claims the model was actually asked about. A claim written a thousand times is one question,
+    /// so this shows how much of the corpus was repetition.
     pub forward_passes: u64,
-    /// Claims the model would not put a subject on. Reported rather than filed under
-    /// whatever scored highest, which is the whole point of the rebuild.
+    /// Reported rather than filed under whatever scored highest.
     pub unclassified_claims: u64,
-    /// Reviews where no claim got a subject at all.
     pub silent_reviews: u64,
-    /// Reviews the splitter found no claim in: markup, a row of emoji, a single punctuation
-    /// mark. They are reviews of the corpus and are counted as such, and they write no rows,
-    /// so without this the counts and the rows beside them cannot be reconciled.
+    /// Reviews the splitter found no claim in (markup, emoji, one punctuation mark). They are
+    /// counted but write no rows, so without this counts and rows cannot be reconciled.
     pub claimless_reviews: u64,
     pub positive: u64,
     pub top_helpful: u64,
     pub model: String,
-    /// Which labels the model was trained from. Two readers with the same backbone and the
-    /// same threshold trained on different label sets give different numbers, and a reading
-    /// that recorded only the backbone could not say which it was.
+    /// Two readers with the same backbone and threshold but different label sets give different
+    /// numbers, so the labels are recorded.
     pub trained_on: String,
-    /// Which training run produced the reader. The backbone and the labels are shared by every
-    /// candidate of one generation, so without this a library read with a new model skips every
-    /// game the old one read and the corpus quietly holds two models' answers.
+    /// The backbone and labels are shared by every candidate of one generation. Without this a read
+    /// with a new model skips every game the old one read and the corpus holds two models' answers.
     pub read_with: String,
-    /// What the reader is called.
     pub reader: String,
-    /// Which abstention rule the reader was carrying. The run id names the weights. The lines
-    /// are drawn separately and can be redrawn without retraining, so two readings of one
-    /// corpus by one run id can hold different answers and this is what says why.
+    /// The run id names the weights. The lines are drawn separately and can be redrawn without
+    /// retraining, so this says why two readings by one run id differ.
     pub read_by_rule: String,
-    /// What this model usually declines, on games it never saw, so this corpus's share can be
-    /// read against something. None for a reader that was never measured so.
+    /// What this model usually declines on games it never saw, to read this corpus against. None if
+    /// never measured so.
     pub usual_declined: Option<f32>,
-    /// What the reader scored on games nobody involved in it had seen, copied into the reading
-    /// so a report can say what its rates are worth without the model being present. None for
-    /// a reader that was never held to such games.
+    /// Copied in so a report can say what its rates are worth without the model present. None if
+    /// the reader was never held to such games.
     pub held_out: Option<crate::reader::HeldOut>,
-    /// Whether each claim was read with its review around it. The same model cannot be asked
-    /// both ways, so this says which question the corpus was actually asked.
+    /// The same model cannot be asked both ways, so this says which question was asked.
     pub context: bool,
-    /// The reader's overall threshold, one part of the rule `read_by_rule` names.
+    /// One part of the rule `read_by_rule` names.
     pub threshold: f32,
     pub device: String,
-    /// When the capture this describes was last changed: its crawl, or the last sweep that
-    /// brought it up to date. A capture swept since is one these counts no longer describe.
+    /// Its crawl, or the last sweep that updated it. A capture swept since is one these counts no
+    /// longer describe.
     pub captured_unix: i64,
-    /// When the reader finished answering this corpus, in seconds since the epoch, and 0 where
-    /// no bring has dated a reading written without it. A recount keeps it, since a recount
-    /// asks the reader nothing.
+    /// Seconds since the epoch, 0 where a reading was written without one. A recount keeps it,
+    /// since a recount asks the reader nothing.
     #[serde(default)]
     pub read_unix: i64,
     pub subjects: Vec<SubjectCount>,
-    /// The terms that separate each subject's praise from its complaints, in taxonomy order.
+    /// In taxonomy order.
     pub said: Vec<crate::said::SaidAbout>,
     pub languages: Vec<(String, u64)>,
-    /// The languages in this corpus the reader has no line for, and the reviews written in
-    /// them. Those reviews are read and declined in full, so without this the page shows a
-    /// corpus declined far above the usual rate and offers no reason: the reason is that the
-    /// reference set holds too few claims in that language to promise anything, which is a
-    /// fact about the labels rather than about the game.
+    /// Languages the reader has no line for, with review counts. Those reviews are read and
+    /// declined in full, so without this a corpus declined far above the usual rate shows no
+    /// reason.
     pub unread_languages: Vec<(String, u64)>,
-    /// The languages in this corpus the reader has to be surer about than English before it
-    /// will answer, and the reviews written in them.
-    ///
-    /// A corpus declined far above the usual rate has two possible causes now and they want
-    /// opposite work: it is about something the taxonomy lacks, or it is written in the
-    /// languages the reference set covers worst. The first wants a category and the second
-    /// wants labels. Silenced languages are usually a rounding error next to this one, so
-    /// without it the page offers the rarer explanation for the commoner cause.
+    /// Languages the reader must be surer about than English before it answers, with review counts.
+    /// A high decline rate wants a category if the taxonomy lacks one and labels if the language is
+    /// poorly covered, so the page needs this to offer the right one.
     pub strict_languages: Vec<(String, u64)>,
-    /// What was said month by month, oldest first.
     pub months: Vec<Month>,
-    /// Every subject counted again for each kind of reviewer, in the order of
-    /// [`crate::who::SEGMENTS`].
+    /// In the order of [`crate::who::SEGMENTS`].
     pub who: Vec<crate::who::SegmentCount>,
     #[serde(skip)]
     pub elapsed: Duration,
-    /// Of the distinct claims, how many this read answered from the last reading rather than
-    /// asking the model. Known only to the read that did it.
+    /// Known only to the read that did it.
     #[serde(skip)]
     pub kept: u64,
 }
 
 impl ReadReport {
-    /// The reading stored beside a snapshot.
-    ///
     /// # Errors
     ///
     /// Fails if the snapshot holds no reading or it cannot be parsed.
@@ -428,7 +357,6 @@ impl ReadReport {
         )?)?)
     }
 
-    /// Share of claims the model declined to put a subject on.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -438,8 +366,6 @@ impl ReadReport {
         (self.claims > 0).then(|| self.unclassified_claims as f64 / self.claims as f64)
     }
 
-    /// How much more of this corpus the model declined than it usually does, as a ratio.
-    ///
     /// `None` when the model carries no usual figure to compare against.
     #[must_use]
     pub fn declined_against_usual(&self) -> Option<f64> {
@@ -448,13 +374,8 @@ impl ReadReport {
         (usual > 0.0).then(|| here / usual)
     }
 
-    /// Whether this corpus is declined enough above the usual rate to be a finding about the
-    /// game rather than a detail of the run.
-    ///
-    /// A ratio on its own stopped meaning what it meant. When the reader declined 45% of an
-    /// ordinary corpus, 1.2 times that was nine points more. Against a reader that declines
-    /// 16%, the same ratio is three, which is the difference between one hard game and
-    /// another. So the gap has to be wide in points as well as in proportion.
+    /// A ratio alone is not enough: 1.2 times a 45% rate is nine points more, but 1.2 times a 16%
+    /// rate is three. So the gap has to be wide in points as well as in proportion.
     #[must_use]
     pub fn declined_unusually(&self) -> bool {
         let (Some(ratio), Some(usual), Some(here)) = (
@@ -468,14 +389,13 @@ impl ReadReport {
     }
 }
 
-/// Above this ratio to the usual decline rate, and this many points above it, a corpus is
-/// about something the taxonomy lacks rather than merely hard to read.
+/// At or above this ratio to the usual decline rate, and this many points above it
+/// ([`UNUSUALLY_DECLINED_BY`]), a corpus is about something the taxonomy lacks rather than merely
+/// hard to read.
 pub const UNUSUALLY_DECLINED: f64 = 1.2;
 pub const UNUSUALLY_DECLINED_BY: f64 = 0.05;
 
 impl ReadReport {
-    /// Writes the counts beside the readings they were computed from.
-    ///
     /// # Errors
     ///
     /// Fails if the snapshot cannot be written to.
@@ -488,27 +408,23 @@ impl ReadReport {
 fn reading_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
         Field::new("recommendationid", DataType::Utf8, false),
-        // Where the claim sits in the review, which is what a label names too. An ordinal
-        // would name whatever sentence happens to sit in that position after the next
-        // splitter change, and every reader of these rows would have to be told which
-        // splitter wrote them before it could believe a single one.
+        // Where the claim sits in the review, which a label names too. An ordinal would change
+        // meaning with the next splitter change.
         Field::new("start", DataType::UInt32, false),
         Field::new("end", DataType::UInt32, false),
         // Null where the model declined, which is a recorded answer rather than a gap.
         Field::new("subject", DataType::Utf8, true),
         Field::new("confidence", DataType::Float32, false),
         Field::new("polarity", DataType::Utf8, false),
-        // Every other subject the claim covers, as "audio:praise,controls:complaint"; null for
+        // Every other subject the claim covers, as "audio:praise,controls:complaint". Null for
         // none.
         Field::new("also", DataType::Utf8, true),
-        // The review's text as it was read, as a fingerprint, so a later read keeps this answer
-        // only while the review still says the same.
+        // Fingerprint of the review text as read, so a later read keeps this answer only while the
+        // review still says the same.
         Field::new("text_key", DataType::UInt64, false),
     ]))
 }
 
-/// Reads every claim in the most recent capture.
-///
 /// # Errors
 ///
 /// Fails if the capture is missing, or if reading, running the model or writing fails.
@@ -522,11 +438,8 @@ pub fn read_corpus(
     read_with(model, app_id, options, on_progress)
 }
 
-/// The crawl record of a game's newest download, which a read checks before anything else.
-///
-/// The record is written by the last step of a download, and the reading's date comes from it.
-/// A read that fails on it afterwards has spent the whole card, and in the window the reader's
-/// download, on a corpus whose reading cannot be saved.
+/// A read checks `crawl.json` first: the last step of a download writes it, and a read that fails
+/// on it later has spent the whole card on a corpus whose reading cannot be saved.
 ///
 /// # Errors
 ///
@@ -559,9 +472,8 @@ fn read_with(
     let captured = finished_download(&options.out_dir, app_id)?;
 
     let context = model.model_provenance().context;
-    // A reader told whether a game is played in a headset has to be told for every game: read
-    // without the fact, a headset game's claims are asked as a screen game's, and every answer
-    // still looks like one.
+    // A reader told whether a game is played in a headset has to be told for every game, or a
+    // headset game's claims are asked as a screen game's.
     let headset_only = if model.model_provenance().headset_marker {
         crate::facts::Facts::load(&options.out_dir.join(format!("appid={app_id}")))
             .ok_or_else(|| {
@@ -625,26 +537,17 @@ fn read_with(
     })
 }
 
-/// Counts a corpus again from the readings a model already wrote, without the model.
+/// Counts a corpus again from the readings already written, without the model, so a change to the
+/// counting (which words stand out, how a month is cut) costs no re-read.
 ///
-/// What a page shows is added up at read time, and a change to the adding up (which words
-/// stand out, how a month is cut) would otherwise cost every game a reading again, five hours
-/// of the card for a library. The answers do not change. Only what is counted from them does,
-/// so they are replayed from `readings.parquet` through the same counting a reading goes
-/// through, and the counts land in `reading.json` as before. The readings themselves are
-/// never rewritten: what the replay writes goes to a file beside them and is thrown away.
-/// The reading keeps the day its game was read.
-///
-/// The provenance must be the reader that answered: the language lines it draws are part of
-/// the counting, and a reading records which lines it was answered under.
+/// The provenance must be the reader that answered, since its language lines are part of the
+/// counting.
 ///
 /// # Errors
 ///
-/// Fails if the capture, the readings or the reading are missing, if the readings were
-/// answered under other lines than the reader named, or if this build takes a review apart
-/// differently from the build that read it, so the answers no longer name its claims.
-/// Stops, leaving the reading as it was, once `stop` is set.
-/// [`crate::Error::Refused`] at once while the game's files are being removed.
+/// Fails if the capture, readings or reading are missing, were answered under other lines than the
+/// reader named, or if this build splits a review differently from the build that read it. Stops
+/// once `stop` is set. [`crate::Error::Refused`] at once while the game's files are being removed.
 pub fn recount_corpus(
     out_dir: &Path,
     app_id: u32,
@@ -733,9 +636,8 @@ pub fn recount_corpus(
         model: earlier.model,
         trained_on: earlier.trained_on,
         read_with: earlier.read_with,
-        // The name the reader carries now: the run id is the identity, and the recount has
-        // already checked the reading is this reader's, so a reading made under an earlier
-        // name is called what it is called today.
+        // The run id is the identity, so a reading made under an earlier name is called what it is
+        // called today.
         reader: provenance.name.clone(),
         read_by_rule: earlier.read_by_rule,
         usual_declined: earlier.usual_declined,
@@ -747,17 +649,14 @@ pub fn recount_corpus(
     })
 }
 
-/// Every stored answer of a corpus, by review id and then by the span each names.
 type Stored = HashMap<String, Vec<((u32, u32), Reading)>>;
 
-/// The answers of the reading on disk a read keeps, by review id: the fingerprint of the text
-/// they answered, and each answer by the span it names.
+/// By review id: the fingerprint of the text answered, and each answer by span.
 type Kept = HashMap<String, (u64, Vec<((u32, u32), Reading)>)>;
 
-/// The answers kept for one review: none unless its text is what they answered and the
-/// splitter cuts it at exactly the spans they name. A claim is read beside its neighbours, so
-/// where a splitter change joins or parts two claims, an answer at a span that stayed was
-/// given beside neighbours the review no longer has.
+/// A review's kept answers, None unless the text is what they answered and the splitter cuts it at
+/// exactly their spans. A claim is read beside its neighbours, so a joined or parted pair makes an
+/// answer at a surviving span stale.
 fn kept_for<'a>(
     kept: &'a Kept,
     id: &str,
@@ -770,9 +669,8 @@ fn kept_for<'a>(
     (*answered == text_key && same_cut).then_some(readings)
 }
 
-/// The answers a read may keep from the reading on disk, which are the ones this reader gave at
-/// this depth in this mode. An answer is kept only for a review whose text is still what it
-/// was. None where the reading is another reader's, and then every claim is read.
+/// This reader's stored answers at this depth and mode, each review with its text fingerprint. None
+/// where the reading is another reader's, and then every claim is read.
 fn kept_answers(
     snapshot: &Path,
     provenance: &Provenance,
@@ -809,15 +707,13 @@ fn kept_answers(
     Some(kept)
 }
 
-/// Gives a readings file written before readings carried the text they answered its
-/// `text_key` column, from the capture as it stood when it was read, so a later read keeps
-/// exactly the answers it would have kept had the column always been there. True where the file
-/// needed it. A file that carries it is left as it is. The file keeps the time it was written.
+/// Adds the `text_key` column to a readings file written without it, from the capture as it stood
+/// when it was read. True where the file needed it. The file keeps the time it was written.
 ///
 /// # Errors
 ///
-/// Fails if the reading, its readings or the capture cannot be read, or if a reading names a
-/// review the capture did not hold when it was read. The readings are then left as they were.
+/// Fails if the reading, its readings or the capture cannot be read, or the readings name a review
+/// the capture did not hold when it was read. The readings are then left as they were.
 pub(crate) fn key_readings(snapshot: &Path) -> Result<bool> {
     use arrow::array::{Array as _, StringArray};
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
@@ -891,8 +787,6 @@ pub(crate) fn key_readings(snapshot: &Path) -> Result<bool> {
     }
 }
 
-/// What a review's text is, in eight bytes: enough to tell one review's text from the same
-/// review's after an edit.
 fn text_key(text: &str) -> u64 {
     let key = review_key(text);
     u64::from_le_bytes([
@@ -900,12 +794,10 @@ fn text_key(text: &str) -> u64 {
     ])
 }
 
-/// Reviews a recount counts between two reports of how far it has got.
 const RECOUNT_TELLS_EVERY: u64 = 25_000;
 
-/// Walks the capture once, handing every review its stored answers, and returns the counting
-/// before it is finished, so the walk's totals can be checked against the reading's. Says how
-/// far it has got every `every` reviews.
+/// The counting is returned before it is finished, so the walk's totals can be checked against the
+/// reading's.
 fn recount_rows(
     snapshot: &Path,
     replay: &Path,
@@ -991,17 +883,9 @@ fn recount_rows(
     Ok(counting)
 }
 
-/// Where a reading is filed.
-///
-/// A claim read alone is the same question wherever it appears, so one answer serves every copy
-/// of it and a corpus of a million reviews is a few hundred thousand forward passes.
-///
-/// A claim read with its review around it is a different question in a different review, but
-/// the same question in every copy of the same review: the window is cut from the text, so the
-/// same text at the same index gives the same window and the same answer. Filed by the text
-/// rather than by the review's id, which keeps the saving wherever a review was written twice
-/// and is where most of a corpus's repetition is: "Great game." is a whole review thousands of
-/// times over.
+/// A claim read alone is one question wherever it appears. A claim read with its review is filed by
+/// the review's text and index, not its id, since the same text gives the same window and
+/// "Great game." is a whole review thousands of times.
 fn key(context: bool, review: &[u8; 32], index: usize, claim: &str, language: &str) -> [u8; 32] {
     use sha2::{Digest as _, Sha256};
 
@@ -1012,27 +896,22 @@ fn key(context: bool, review: &[u8; 32], index: usize, claim: &str, language: &s
     } else {
         hasher.update(claim.as_bytes());
     }
-    // The language is part of the question now that the abstention line is drawn per language:
-    // "10/10" in a Russian review and the same two characters in an English one clear different
-    // bars, and a cache keyed on the text alone would hand the first answer to the second.
+    // The language is part of the question: "10/10" clears different bars in Russian and English,
+    // so a cache keyed on the text alone would hand one answer to the other.
     hasher.update(language.as_bytes());
     hasher.finalize().into()
 }
 
-/// What two copies of one review have in common and two different reviews never do.
 fn review_key(review: &str) -> [u8; 32] {
     crate::embed::sha256_bytes(review)
 }
 
-/// The claims of a review joined back together, which is what a labeller was shown.
-///
-/// Not the captured text: the splitter drops markup, list bullets and ticked boxes, and a
-/// model trained on what the labeller read must be asked in the same form.
+/// Not the captured text: the splitter drops markup, bullets and ticked boxes, and a model trained
+/// on what the labeller read must be asked in the same form.
 fn rejoined(claims: &[std::borrow::Cow<'_, str>]) -> String {
     claims.join(" ")
 }
 
-/// One claim queued for the model, with the review it sits in.
 struct Queued {
     key: [u8; 32],
     claim: String,
@@ -1054,20 +933,15 @@ impl Queued {
     }
 }
 
-/// A review whose claims have been queued and wait for the model to answer them.
-///
-/// Held by its claims rejoined rather than as it was captured: that is the form a labeller read
-/// and the form the model is asked in, and slicing it gives the claims back without splitting
-/// the review a second time.
+/// Held by its rejoined claims, the form the labeller read and the model is asked in, so slicing
+/// gives the claims back without splitting the review again.
 struct Pending {
     row: crate::capture::Row,
     text: Arc<str>,
-    /// The review as it was captured, as [`text_key`] gives it.
     text_key: u64,
     spans: Vec<(usize, usize)>,
-    /// The same claims as byte ranges into the review as it was captured, which is what a
-    /// reading records and what a label names. `spans` above indexes the rejoined text the
-    /// model was shown, and the two are different numbers for the same claim.
+    /// Byte ranges into the review as captured, which a reading records and a label names. `spans`
+    /// indexes the rejoined text, so the numbers differ for the same claim.
     at: Vec<(u32, u32)>,
     fingerprint: [u8; 32],
 }
@@ -1081,21 +955,12 @@ impl Pending {
     }
 }
 
-/// Reviews waiting on the model, beyond which they are counted whatever the window holds.
-///
-/// A corpus of a million copies of "Great game." queues one claim and drains nothing, so
-/// without this the reviews waiting to be counted would be the whole corpus, in memory.
+/// Beyond this many reviews waiting they are counted whatever the window holds. A million copies of
+/// "Great game." queue one claim and drain nothing, so the corpus would sit in memory.
 const PENDING_CAP: usize = 16_384;
 
-/// Asks the model about every distinct claim, and adds up each review as its answers arrive.
-///
-/// One walk rather than two. The counting pass used to open the capture again, split every
-/// review a second time and tally with the card idle. Now a review is counted at the first
-/// drain after its last claim was queued, which is the same arithmetic in the same order
-/// against answers that are already final.
-/// Where each claim sits in the review as captured. A reading is joined to a label by this and
-/// by nothing else, so it is taken from the same splitter run that produced the claims rather
-/// than recovered later from a second one.
+/// Where each claim sits in the review as captured. A reading is joined to a label by this alone,
+/// so it comes from the same splitter run as the claims.
 fn spans_in(depth: Depth, text: &str) -> Vec<(u32, u32)> {
     depth
         .spans_of(text)
@@ -1131,8 +996,8 @@ fn read_and_count(
             return Err(Error::Stopped);
         }
         counting.note_corpus(&row);
-        // Reading a claim nothing will count is a forward pass for nothing, and on a corpus
-        // where the named language is a third of the reviews it is most of the work.
+        // Reading a claim nothing will count is a forward pass for nothing, and with the named
+        // language a third of the corpus it is most of the work.
         if options
             .language
             .as_ref()
@@ -1221,7 +1086,6 @@ fn read_and_count(
     ))
 }
 
-/// Counts every review whose answers are in, and says how far the walk has got.
 fn settle(
     pending: &mut Vec<Pending>,
     counting: &mut Counting,
@@ -1240,20 +1104,12 @@ fn settle(
     Ok(())
 }
 
-/// Claims held back before a run of batches, so they can be sorted by length first.
-///
-/// Every batch pads to its longest member, so a batch holding one long claim and a hundred
-/// two-word ones costs as much as a hundred long ones. Sorting a window before cutting it
-/// into batches puts claims of a size together, and on a corpus of mostly short claims that
-/// is most of the arithmetic. The embedding pass has done this since a million-review game
-/// took a day. This pass was missing it.
+/// Every batch pads to its longest member, so sorting a window by length before cutting batches
+/// puts like sizes together, which on mostly short claims is most of the arithmetic.
 const LENGTH_WINDOW: usize = 16_384;
 
-/// Asks the model about a window of claims, a batch at a time.
-///
-/// The batch after next is tokenised while the card works on the one in hand. Tokenising is
-/// most of what a reading spends its processor on, and taking turns with the card left both at
-/// about half duty. The batches, their order and their answers are the same either way.
+/// The batch after next is tokenised while the card works on the one in hand, since tokenising is
+/// most of a reading's processor time. Batches, order and answers are the same either way.
 fn drain<M: Model>(
     model: &mut M,
     options: &ReadOptions,
@@ -1300,9 +1156,7 @@ fn drain<M: Model>(
     Ok(())
 }
 
-/// How long to leave the card idle after keeping it busy this long, for a read to take this
-/// share of its time. The card cannot be asked to favour anyone else, so a read that shares it
-/// does so by resting.
+/// The card cannot be asked to favour anyone else, so a read that shares it does so by resting.
 pub(crate) fn rest_for(busy: Duration, share: f64) -> Duration {
     if share >= 1.0 || share <= 0.0 {
         return Duration::ZERO;
@@ -1310,7 +1164,6 @@ pub(crate) fn rest_for(busy: Duration, share: f64) -> Duration {
     busy.mul_f64((1.0 - share) / share)
 }
 
-/// What one review turned out to be about.
 struct Verdict {
     subjects: Vec<usize>,
     primary: Option<usize>,
@@ -1375,7 +1228,6 @@ fn judge(
     }
 }
 
-/// Everything one walk adds up, and the file of readings it writes as it goes.
 struct Counting {
     writer: ArrowWriter<std::fs::File>,
     schema: Arc<Schema>,
@@ -1427,14 +1279,12 @@ impl Counting {
         })
     }
 
-    /// What a review is worth to the corpus whether or not it is in the language being read.
+    /// Counted whether or not the review is in the language being read.
     fn note_corpus(&mut self, row: &crate::capture::Row) {
         self.corpus_reviews += 1;
         *self.languages.entry(row.language.clone()).or_default() += 1;
     }
 
-    /// A review added to the month it was written in and to every kind of reviewer its writer
-    /// is, which the claims it makes are then counted under too.
     fn by_month_and_writer(
         &mut self,
         row: &crate::capture::Row,
@@ -1586,10 +1436,9 @@ impl Counting {
             .filter(|(name, _)| provenance.line_for_language(name).is_infinite())
             .cloned()
             .collect();
-        // English is the anchor because it is what every other figure in this project is
-        // compared against and what 71% of the reference set is written in. A reader with no
-        // English line has nothing to anchor to and reports nothing rather than a bar drawn
-        // from whichever language happened to sort first.
+        // A language is strict when its line is above English's, so English is the anchor. A reader
+        // with no English line has nothing to anchor to and reports nothing rather than a bar drawn
+        // from whichever language sorted first.
         let english = provenance.line_for_language("english");
         let strict: Vec<(String, u64)> = if english.is_finite() {
             ranked
@@ -1662,8 +1511,6 @@ impl Counting {
     }
 }
 
-/// Streams every stored reading, one claim at a time, as review id and the span it covers.
-///
 /// # Errors
 ///
 /// Fails if the file is missing or was written by another build.
@@ -1676,8 +1523,8 @@ pub fn for_each_reading(
     })
 }
 
-/// What a stored reading says about one subject: the polarity it takes on it where it names it,
-/// first or beside another, and None where it does not name it at all.
+/// The polarity a stored reading takes on a subject where it names it, first or beside another, and
+/// None where it does not name it at all.
 #[must_use]
 pub fn polarity_on(
     subject: &str,
@@ -1694,8 +1541,7 @@ pub fn polarity_on(
         .map(|(_, said)| said.as_str())
 }
 
-/// [`for_each_reading`], with every other subject the claim covers as a stored reading wrote
-/// it, for the passes that count them.
+/// [`for_each_reading`], and every other subject the claim covers as a stored reading wrote it.
 ///
 /// # Errors
 ///
@@ -1876,18 +1722,15 @@ impl ReadingRows {
 pub(crate) mod tests {
     use super::*;
 
-    /// A model that answers from what a claim says. "bug-free" is praise of the bugs, "bug" a
-    /// complaint about them, "music" praise of the audio, and "story" praise of the story with
-    /// a complaint about the controls beside it. "great" is praise of the audio in a review
-    /// that mentions music, which only a model reading in context can see. Anything else is
-    /// declined.
+    /// Answers from what a claim says: "bug-free" praises the bugs, "bug" complains, "music"
+    /// praises the audio, "story" praises the story with a complaint about the controls. "great"
+    /// praises the audio only in a review that mentions music, which only a reader in context can
+    /// see. Else declined.
     pub(crate) struct Table {
         provenance: Provenance,
-        /// Batches run on the card, and claims asked in them.
         pub(crate) runs: usize,
         pub(crate) asked: usize,
-        /// How long each question was, its claim and the review it was read in, in the order
-        /// they were asked.
+        /// In the order asked.
         pub(crate) lengths: Vec<usize>,
     }
 
@@ -1983,18 +1826,15 @@ pub(crate) mod tests {
         }
     }
 
-    /// When the capture was crawled and when it was last swept.
     pub(crate) const CRAWLED: i64 = 1_700_000_000;
     pub(crate) const SWEPT: i64 = 1_712_000_000;
 
-    /// Seven reviews of app 1 under `out`, with the crawl's record beside them: "Bugs
-    /// everywhere." three times, a review that is only punctuation, one in Chinese, and one
-    /// that both damns and praises the bugs.
+    /// Seven reviews of app 1: "Bugs everywhere." three times, a review that is only punctuation,
+    /// one in Chinese, and one that both damns and praises the bugs.
     pub(crate) fn corpus(out: &Path) -> PathBuf {
         corpus_of(out, 1)
     }
 
-    /// [`corpus`] read by the table at the default options, with its reading saved beside it.
     pub(crate) fn read_corpus_of(out: &Path, app_id: u32) -> PathBuf {
         let snapshot = corpus_of(out, app_id);
         let options = options(out);
@@ -2086,8 +1926,7 @@ pub(crate) mod tests {
         snapshot
     }
 
-    /// These reviews of `app_id` under `out`, as Steam's API serves them, read by the table at the
-    /// default options with the reading saved beside them.
+    /// Reads by the table at the default options, saving the reading beside them.
     pub(crate) fn read_these(out: &Path, app_id: u32, reviews: &[serde_json::Value]) -> PathBuf {
         let snapshot = capture_these(out, app_id, reviews);
         read_with(&mut Table::new(false), app_id, &options(out), |_| {})
@@ -2097,7 +1936,7 @@ pub(crate) mod tests {
         snapshot
     }
 
-    /// These reviews of `app_id` under `out` as its capture, in place of any captured before.
+    /// Written as the capture, in place of any captured before.
     pub(crate) fn capture_these(out: &Path, app_id: u32, reviews: &[serde_json::Value]) -> PathBuf {
         let snapshot = out
             .join(format!("appid={app_id}"))
@@ -2121,7 +1960,6 @@ pub(crate) mod tests {
         snapshot
     }
 
-    /// A review as Steam's API serves it.
     fn steam_review(id: &str, text: &str) -> serde_json::Value {
         serde_json::json!({
             "recommendationid": id, "review": text, "language": "english", "voted_up": true,
@@ -2138,8 +1976,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Each subject anybody raised, as (mentions, primary, claims, praised, criticised, mixed,
-    /// top of the pile, recommending).
+    /// (mentions, primary, claims, praised, criticised, mixed, top of the pile, recommending).
     fn tallies(report: &ReadReport) -> Vec<(&str, [u64; 8])> {
         report
             .subjects
@@ -2592,11 +2429,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// One row of the readings: the review, the claim's span and the subject it was filed under.
     type Row = (String, (u32, u32), Option<String>);
 
-    /// Reads app 1 under `out` with a fresh table, saves the reading, and says how many claims
-    /// the table was asked and every row of the readings.
+    /// Returns how many claims the table was asked and every row of the readings.
     fn read_and_save(out: &Path, context: bool, options: &ReadOptions) -> (usize, Vec<Row>) {
         let snapshot = crate::embed::latest_snapshot(out, 1).unwrap();
         let mut model = Table::new(context);
@@ -2749,8 +2584,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// A reading of nothing in the current format with `given` laid over it, for a test that
-    /// needs a reading with a few fields set.
     pub(crate) fn reading_with(given: &serde_json::Value) -> ReadReport {
         let mut fields = serde_json::json!({
             "app_id": 1, "reviews": 0, "corpus_reviews": 0, "language": null, "depth": "deep",
@@ -2769,9 +2602,7 @@ pub(crate) mod tests {
         serde_json::from_value(fields).expect("a reading in the current format")
     }
 
-    /// One stored answer, as a test lays it out: the review, the text it was read from, the
-    /// claim's span, the subject named or none for declined, the polarity, and the other
-    /// subjects it covers as the `also` column writes them.
+    /// The `also` column holds the other subjects the claim covers.
     pub(crate) type StoredRow<'a> = (
         &'a str,
         &'a str,
@@ -2781,8 +2612,7 @@ pub(crate) mod tests {
         Option<&'a str>,
     );
 
-    /// `rows` as the readings file at `path`, in the format a read writes, each answer at a
-    /// confidence of 0.9.
+    /// Each answer is written at a confidence of 0.9.
     pub(crate) fn write_readings(path: &Path, rows: &[StoredRow<'_>]) {
         let mut ids = StringBuilder::new();
         let mut starts = UInt32Builder::new();
@@ -2820,8 +2650,7 @@ pub(crate) mod tests {
         writer.close().unwrap();
     }
 
-    /// The readings beside `snapshot` without their `text_key` column, as builds before 0.3.0
-    /// wrote them.
+    /// As earlier builds wrote them, without the `text_key` column.
     pub(crate) fn unkey_readings(snapshot: &Path) {
         let file = std::fs::File::open(snapshot.join("readings.parquet")).unwrap();
         let batches: Vec<RecordBatch> =
@@ -3393,7 +3222,6 @@ pub(crate) mod tests {
                 votes_up: 0,
                 voted_up: false,
                 language: "english".to_owned(),
-                // 15 March 2024.
                 created: 1_710_504_000,
                 reviewer: crate::who::Reviewer::default(),
             },

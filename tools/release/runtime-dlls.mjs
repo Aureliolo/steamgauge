@@ -1,20 +1,10 @@
-// The DLLs a Windows release has to carry beside its program, read from what the program imports.
+// The DLLs a Windows release must carry beside its program, read from what it imports. A missing one stops the program
+// before any code runs (STATUS_DLL_NOT_FOUND). The C++ runtime is the one the build needs that nothing else ships, and every
+// development machine and CI runner has it, so it is read from the files, not found by running them. `check` refuses a
+// folder importing a DLL that is neither in it nor in WINDOWS.
 //
 //   node tools/release/runtime-dlls.mjs place <folder> <redist folder>
 //   node tools/release/runtime-dlls.mjs check <folder>
-//
-// steamgauge.exe and the libraries beside it name the DLLs they import, and Windows refuses to
-// start a program one of them is missing for (STATUS_DLL_NOT_FOUND) before any of its code runs.
-// Windows' own DLLs are on every machine. Any other has to ship in the program's folder. The C++
-// runtime is the one the build needs that nothing else puts there: ONNX Runtime's prebuilt library
-// is compiled against it, and a Windows that never installed the Visual C++ Redistributable has
-// none. A machine that has it, as every development machine and CI runner does, starts the
-// program either way, which is why this is read from the files rather than found by running them.
-//
-// `place` copies into <folder> every DLL its programs and libraries import, and those import in
-// turn, that the Visual C++ redistributable folder holds (VC\Redist\MSVC\<version>\x64\
-// Microsoft.VC<toolset>.CRT of the Visual Studio that built them). `check` refuses a folder in
-// which anything imports a DLL that is neither in it nor in WINDOWS below.
 import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -57,7 +47,6 @@ function isWindows(name) {
   return WINDOWS.has(lower) || lower.startsWith('api-ms-win-') || lower.startsWith('ext-ms-');
 }
 
-// Where the section table and the data directories sit, after the signatures check out.
 function peLayout(view) {
   if (view.getUint16(0, true) !== 0x5a_4d) {
     throw new Error('not a PE file: no MZ header');
@@ -93,7 +82,6 @@ function sectionTable(view, { sections, tableAt }) {
   return table;
 }
 
-// The DLL names a PE file imports, directly and delay-loaded, in the order its tables give them.
 function imports(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const layout = peLayout(view);
@@ -159,7 +147,6 @@ function place(folder, redist) {
   return placed;
 }
 
-// What in <folder> imports a DLL that is neither beside it nor Windows' own, one line each.
 function check(folder) {
   const files = programs(folder);
   const present = new Set(files.map((file) => file.toLowerCase()));

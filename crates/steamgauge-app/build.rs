@@ -20,10 +20,8 @@ fn main() {
             "cargo::rustc-link-arg=/MANIFESTINPUT:{}",
             manifest.display()
         );
-        // Compatible with the hardware shadow stack, which then guards every return address. Not
-        // /DEPENDENTLOADFLAG:0x800 as well: Windows carries an older DirectML.dll in System32, and
-        // limiting the program's own imports to System32 would load that one over the one it
-        // ships.
+        // Hardware shadow stack. Not /DEPENDENTLOADFLAG:0x800: it would load the System32
+        // DirectML.dll over the one the program ships.
         println!("cargo::rustc-link-arg-bins=/CETCOMPAT");
     }
 }

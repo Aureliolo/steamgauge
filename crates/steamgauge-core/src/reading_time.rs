@@ -1,12 +1,8 @@
-//! How long reading has taken on this machine's processor, so a choice between sizes can say
-//! what each costs here.
+//! Reading times on this machine's processor, per size and language, so a choice between sizes can
+//! say what each costs here.
 //!
-//! No published figure can say how fast somebody else's processor is, and "about eight times
-//! as long" is not a time anybody can plan around. Every reading on the processor is timed and
-//! kept, per size and per language counted, since a reading of English alone reads only the
-//! English reviews and takes a share of the time the same capture takes read whole.
-//!
-//! Kept in the library directory as `reading-times.json`.
+//! A published figure cannot say how fast this processor is, and a one-language reading takes only
+//! a share of the whole capture's time.
 
 use std::path::Path;
 
@@ -15,10 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::Result;
 use crate::reader::Size;
 
-/// The file the times are kept in, in the library directory.
 pub const FILE: &str = "reading-times.json";
 
-/// Every reading timed on this machine's processor, summed per size and language.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReadingTimes {
     taken: Vec<Taken>,
@@ -30,14 +24,13 @@ struct Taken {
     /// `None` for a reading of every language.
     language: Option<String>,
     seconds: f64,
-    /// Reviews in the captures read, whatever the language: what is known of a game before it
-    /// has been read, and so what an estimate has to start from.
+    /// Reviews in the captures read, whatever the language: all that is known before a game is
+    /// read.
     reviews: u64,
 }
 
 impl ReadingTimes {
-    /// The times kept in `dir`, or none where there is no file or it cannot be read: an
-    /// estimate is a courtesy, and a reading must never wait on one.
+    /// A missing or unreadable file gives none: a reading must never wait on an estimate.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(FILE))
@@ -46,8 +39,6 @@ impl ReadingTimes {
             .unwrap_or_default()
     }
 
-    /// Keeps the times in `dir`.
-    ///
     /// # Errors
     ///
     /// Fails if the file cannot be written.
@@ -56,7 +47,6 @@ impl ReadingTimes {
         Ok(())
     }
 
-    /// Adds one reading: `seconds` spent reading a capture of `reviews` reviews with `size`.
     pub fn note(&mut self, size: &Size, language: Option<&str>, seconds: f64, reviews: u64) {
         if reviews == 0 || !seconds.is_finite() || seconds <= 0.0 {
             return;
@@ -78,12 +68,9 @@ impl ReadingTimes {
         }
     }
 
-    /// About how long `size` would take here over a capture of `reviews` reviews.
-    ///
-    /// From its own readings where it has any. Otherwise from another size's readings of the
-    /// same language, scaled by what the two took on one processor over the same claims, since
-    /// a processor twice as fast is twice as fast at both. `None` where nothing has been read
-    /// here in that language: the ratio alone says how much longer, never how long.
+    /// From its own readings where it has any, else another size's in the same language scaled by
+    /// the two sizes' processor seconds. `None` where nothing is read in that language: a ratio
+    /// says how much longer, never how long.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,

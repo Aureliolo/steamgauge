@@ -60,8 +60,6 @@ Cache = dict[str, npt.NDArray[np.generic]]
 
 
 class Generates(Protocol):
-    """The text generation of a transformers causal language model."""
-
     def generate(
         self,
         inputs: Tensor,
@@ -70,27 +68,17 @@ class Generates(Protocol):
         max_new_tokens: int,
         do_sample: bool,
         eos_token_id: list[int],
-    ) -> Tensor:
-        """Return `inputs` followed by the tokens the model writes."""
-        ...
+    ) -> Tensor: ...
 
 
 class Encoding(Protocol):
-    """A tokenised text."""
-
     ids: list[int]
 
 
 class WriterTokenizer(Protocol):
-    """The part of a `tokenizers` tokenizer the check uses."""
+    def encode(self, sequence: str, *, add_special_tokens: bool) -> Encoding: ...
 
-    def encode(self, sequence: str, *, add_special_tokens: bool) -> Encoding:
-        """Return `sequence` as token ids."""
-        ...
-
-    def decode(self, ids: list[int]) -> str:
-        """Return the text of token ids."""
-        ...
+    def decode(self, ids: list[int]) -> str: ...
 
 
 HERE = Path(__file__).resolve().parent
@@ -106,10 +94,8 @@ SHIPPED = ["model.onnx", "model.onnx.data", "tokenizer.json"]
 STOPS = (151645, 151643)
 MOST_TOKENS = 240
 # The places along the full model's paragraph where the export's likeliest next token is the
-# model's own. Int4 weights move close choices between words that mean the same ("praise" or
-# "love", "often cited" or "frequently criticised"), and one moved word moves the wording after
-# it: an export at 84% here writes the model's points, every one and no other, in its own words.
-# The floor stops an export whose rounding went wrong, which loses the model's words altogether.
+# model's own. Int4 weights move close choices between synonyms and a moved word moves the
+# wording after it. The floor catches an export whose rounding went wrong.
 MIN_AGREEMENT = 0.75
 
 # Invented, so the reference rests on no library: the shape the app writes, not anyone's game.
@@ -165,12 +151,10 @@ COMPLAINT: list[Point] = [
 
 
 def thousands(value: int) -> str:
-    """Return `value` with thousands separators."""
     return f"{value:,}"
 
 
 def points(said: list[Point]) -> str:
-    """Return the brief's lines for `said`, or its wording for no points."""
     if not said:
         return PROMPT["none"]
     lines: list[str] = []
@@ -188,7 +172,6 @@ def points(said: list[Point]) -> str:
 
 
 def prompt_text() -> str:
-    """Return the chat prompt for the fixed set of points."""
     user = PROMPT["user"].format(
         game=GAME,
         reviews=thousands(REVIEWS),
@@ -203,7 +186,6 @@ def prompt_text() -> str:
 
 
 def build(source: Path, out: Path, cache: Path) -> None:
-    """Export the model at `source` to int4 graph files in `out`, using `cache` as scratch."""
     out.mkdir(parents=True, exist_ok=True)
     # The builder's own rounding, to nearest in blocks of 32. k_quant and mixed precision round
     # better, but both hold the whole graph in single precision beside the model, over 25 GB.
@@ -232,12 +214,8 @@ def build(source: Path, out: Path, cache: Path) -> None:
 
 
 class Graph:
-    """The export, asked a token at a time the way `writer.rs` asks it."""
-
     def __init__(self, path: Path, provider: str) -> None:
-        """Open the graph in `path` on `provider`."""
-        # The processor build of onnxruntime exists only in the environment uv makes for this
-        # script, so it loads when the check opens a graph.
+        # The processor build of onnxruntime exists only in uv's environment for this script.
         import onnxruntime  # noqa: PLC0415 heavy optional dependency, loaded only for the check
 
         self.session = onnxruntime.InferenceSession(str(path / "model.onnx"), providers=[provider])
@@ -259,7 +237,6 @@ class Graph:
         self.outputs = [made.name for made in self.session.get_outputs()]
 
     def start(self) -> tuple[Cache, int]:
-        """Return an empty cache and the count of tokens it holds."""
         return {
             name: np.zeros((1, self.heads, 0, self.width), self.dtype) for name in self.pasts
         }, 0
@@ -267,7 +244,6 @@ class Graph:
     def step(
         self, ids: list[int], cache: Cache, seen: int
     ) -> tuple[npt.NDArray[np.float32], Cache, int]:
-        """Feed `ids` after `seen` tokens, giving the next-token logits, the cache and the count."""
         feed: Cache = {
             "input_ids": np.array([ids], dtype=np.int64),
             "attention_mask": np.ones((1, seen + len(ids)), dtype=np.int64),
@@ -278,7 +254,6 @@ class Graph:
         return made["logits"][0, -1].astype(np.float32), cache, seen + len(ids)
 
     def greedy(self, prompt: list[int]) -> list[int]:
-        """Return the export's own greedy answer to `prompt`, as token ids."""
         cache, seen = self.start()
         logits, cache, seen = self.step(prompt, cache, seen)
         answer: list[int] = []
@@ -291,7 +266,6 @@ class Graph:
         return answer
 
     def agreement(self, prompt: list[int], answer: list[int]) -> float:
-        """Return the share of places along `answer` where the export's likeliest token matches."""
         cache, seen = self.start()
         logits, cache, seen = self.step(prompt, cache, seen)
         agreed = 0
@@ -302,8 +276,7 @@ class Graph:
 
 
 def full_answer(source: Path, prompt: list[int]) -> list[int]:
-    """Return the full-precision model's greedy answer to `prompt`, as token ids."""
-    # Heavy libraries the export step never needs, so they load only for the reference answer.
+    # Heavy libraries the export step never needs.
     import torch  # noqa: PLC0415 heavy optional dependency, loaded only for the reference answer
     from transformers import AutoModelForCausalLM  # noqa: PLC0415 same reason
 
@@ -323,7 +296,6 @@ def full_answer(source: Path, prompt: list[int]) -> list[int]:
 
 
 def main() -> None:
-    """Export the writer, check it against the model and record its reference answer."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--to", required=True, help="where `writer` goes")
     parser.add_argument(

@@ -67,7 +67,6 @@ P_GRID = (0.3, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0)
 def logits_of(
     model_dir: Path, claims: Sequence[claimdata.Claim], provenance: dict[str, Any]
 ) -> FloatArray:
-    """The shipped reader's subject logits for every claim, run on the processor."""
     loaded, tokenizer = open_tokenizer(model_dir)
 
     budget = provenance["max_tokens"]
@@ -99,7 +98,6 @@ def logits_of(
 
 
 def softmax(logits: FloatArray) -> FloatArray:
-    """Row-wise softmax of `logits`."""
     shifted = logits - logits.max(axis=1, keepdims=True)
     exp = np.exp(shifted)
     return exp / exp.sum(axis=1, keepdims=True)
@@ -108,18 +106,14 @@ def softmax(logits: FloatArray) -> FloatArray:
 def p_norm_max_logit(logits: FloatArray, p: float) -> FloatArray:
     """The logit vector divided by its p-norm, then the largest entry.
 
-    Cattelan and Silva (arXiv:2305.15508) ran this across 84 pretrained classifiers and found
-    a good many of them have confidence estimators that are simply broken: the ordering is far
-    worse than the accuracy implies, and normalising the logits fixes it outright. Softmax is
-    the p to infinity case of the same family, so the grid contains the incumbent and can only
-    find it if it is genuinely the best of them.
+    Normalising fixes confidence estimators whose ordering is worse than their accuracy
+    (arXiv:2305.15508).
     """
     norm = np.power(np.power(np.abs(logits), p).sum(axis=1, keepdims=True), 1.0 / p)
     return (logits / np.maximum(norm, 1e-12)).max(axis=1)
 
 
 def scores_of(logits: FloatArray) -> dict[str, FloatArray]:
-    """Every confidence score that costs nothing beyond the forward pass already done."""
     probabilities = softmax(logits)
     ordered = np.sort(probabilities, axis=1)
     found: dict[str, FloatArray] = {
@@ -136,9 +130,8 @@ def scores_of(logits: FloatArray) -> dict[str, FloatArray]:
 def augrc(confidence: FloatArray, correct: FloatArray) -> float:
     """The share of all claims that are answered and wrong, averaged over every coverage.
 
-    Lower is better, and unlike AURC it does not divide by how much was answered, so the
-    low-coverage end of the sweep, where a handful of claims decide the number, cannot
-    dominate it.
+    Unlike AURC it does not divide by how much was answered, so the low-coverage end cannot
+    dominate.
     """
     ranked = correct[np.argsort(-confidence)]
     undetected = np.cumsum(1.0 - ranked) / len(ranked)
@@ -146,16 +139,14 @@ def augrc(confidence: FloatArray, correct: FloatArray) -> float:
 
 
 def aurc(confidence: FloatArray, correct: FloatArray) -> float:
-    """Selective risk averaged over every coverage. Kept for comparison with AUGRC."""
+    """Selective risk averaged over every coverage, kept for comparison with AUGRC."""
     return area_under_risk_coverage(confidence, correct)
 
 
 def cut_points(score: FloatArray) -> IntArray:
     """The sizes at which a threshold can actually stop, given ties in the score.
 
-    A threshold is a number, not a rank, so two claims scoring the same are answered or
-    declined together. Choosing a rank that falls inside a tie would report a coverage no
-    threshold can produce.
+    Tied claims are answered or declined together, so a rank inside a tie has no threshold.
     """
     ordered = np.sort(score)[::-1]
     boundary = np.flatnonzero(ordered[:-1] > ordered[1:]) + 1
@@ -165,9 +156,7 @@ def cut_points(score: FloatArray) -> IntArray:
 def most_coverage(score: FloatArray, correct: FloatArray, floor: float) -> float | None:
     """The lowest threshold whose answers are right at least `floor` of the time.
 
-    Returns the threshold and nothing else: what it is worth is measured on other games. When
-    no threshold reaches the floor there is no honest answer to give, and `None` says so
-    rather than a number that quietly does not keep the promise.
+    `None` when no threshold reaches the floor, rather than a number that does not keep it.
     """
     if not len(score):
         return None
@@ -190,15 +179,8 @@ def mondrian(
 ) -> Thresholds:
     """One threshold per subject, and one shared by the subjects too rare to fit their own.
 
-    The reader is not equally reliable across subjects: a `verdict` prediction at 0.6 is worth
-    more than a `vr` prediction at 0.6, and a single line drawn through both answers too
-    little of the first and too much of the second. Each subject's line is therefore drawn
-    against its own claims.
-
-    The floor is held per subject rather than overall on purpose. The rule that maximises
-    overall coverage under one overall floor is to answer the head and abstain on the entire
-    tail, which would be a metric win and a product failure: the rare complaints are the ones
-    worth finding. A per-subject floor cannot buy coverage that way.
+    The floor is held per subject, not overall: one overall floor is met by answering the head
+    and abstaining on the whole tail, which a per-subject floor cannot do.
     """
     thresholds: Thresholds = {}
     lonely: list[int] = []
@@ -229,8 +211,6 @@ def answered_by(thresholds: Thresholds, score: FloatArray, predicted: IntArray) 
 
 @dataclass(frozen=True)
 class Answers:
-    """What the reader got right or wrong, claim by claim, and which game each claim is from."""
-
     correct: FloatArray
     predicted: IntArray
     app_ids: IntArray
@@ -242,11 +222,6 @@ def held_out_by_game(
     floor: float,
     classes: Sequence[str],
 ) -> tuple[dict[str, FloatArray], dict[str, dict[str, BoolArray]]]:
-    """Fit every rule on the other games, apply it to this one, and pool what comes back.
-
-    Four validation games means four fits. It is not many, and that is the honest size of the
-    thing: a fifth game would be worth more here than any amount of arithmetic.
-    """
     correct, predicted, app_ids = answers.correct, answers.predicted, answers.app_ids
     games = sorted(set(app_ids))
     scored = scores_of(logits)
@@ -268,7 +243,6 @@ def held_out_by_game(
 
 
 def share(row: Mapping[str, Any]) -> str:
-    """One subject's share of answers and how right they were, or that it went silent."""
     if not row["answered"]:
         return "silent"
     return f"{row['coverage']:.0%} at {row['accuracy']:.2f}"
@@ -277,12 +251,10 @@ def share(row: Mapping[str, Any]) -> str:
 def by_subject(
     answered: BoolArray, predicted: IntArray, correct: FloatArray, classes: Sequence[str]
 ) -> dict[str, dict[str, Any]]:
-    """What each policy does subject by subject, which is where the trade becomes visible.
+    """What each policy does subject by subject.
 
-    A per-subject floor cannot buy coverage by abandoning the tail, but it can still silence a
-    subject outright: if no threshold makes that subject's predictions right three times in
-    four, the honest answer is that it has none, and it stops answering. Whether that has
-    happened, and to which subjects, is the thing a coverage average hides.
+    A per-subject floor can still silence a subject outright when no threshold makes its
+    predictions right often enough, which a coverage average hides.
     """
     rows: dict[str, dict[str, Any]] = {}
     for index, name in enumerate(classes):
@@ -306,11 +278,7 @@ def game_interval(
     draws: int,
     rng: np.random.Generator,
 ) -> tuple[Interval, Interval]:
-    """A percentile interval that resamples whole games, because claims are not independent.
-
-    Resampling claims would treat 935 claims from one game as 935 independent observations
-    and report an interval several times tighter than the four games behind it can support.
-    """
+    """A percentile interval that resamples whole games, because claims are not independent."""
     games = sorted(set(app_ids))
     where = {game: np.flatnonzero(app_ids == game) for game in games}
     coverages: list[float] = []
@@ -330,9 +298,7 @@ def game_interval(
 def pooled_folds(paths: Iterable[Path]) -> tuple[FloatArray, IntArray, IntArray, list[str]]:
     """Every fold's held-out logits, checked for a game answered by a model that trained on it.
 
-    The check is the point of pooling them here rather than concatenating them by hand. A game
-    in two folds means one of those folds trained on it, and its answers would be a model
-    marking its own homework in a table that says otherwise.
+    A game in two folds was trained on by one of them, so its answers would not be held out.
     """
     parts = [np.load(path, allow_pickle=False) for path in sorted(paths)]
     if not parts:
@@ -363,7 +329,6 @@ def pooled_folds(paths: Iterable[Path]) -> tuple[FloatArray, IntArray, IntArray,
 def _load_study(
     args: argparse.Namespace,
 ) -> tuple[FloatArray, IntArray, IntArray, list[str]]:
-    """The logits, truth, games and subject names the study scores, from folds or the reader."""
     if args.oof:
         logits, truth, app_ids, subjects = pooled_folds(Path(args.oof).glob("*.npz"))
         print(
@@ -391,7 +356,6 @@ def _print_by_subject(
     answers: Answers,
     subjects: Sequence[str],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Print the two policies subject by subject for the incumbent score and return both."""
     incumbent = "max probability"
     one = by_subject(pooled[incumbent]["one line"], answers.predicted, answers.correct, subjects)
     per = by_subject(
@@ -408,7 +372,6 @@ def _print_by_subject(
 
 
 def main() -> None:
-    """Fit and score the abstention rules and print the study's tables."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=str(HERE.parent / "models" / "game-review-reader"))
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))

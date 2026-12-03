@@ -1,16 +1,14 @@
-//! Splitting a corpus into date windows small enough to crawl independently.
+//! Splits a corpus into date windows small enough to crawl independently.
 //!
-//! A single cursor walk over a million-review corpus is ten thousand sequential pages that
-//! cannot be resumed, parallelised, or trusted to hold together. Valve honours
-//! `start_date`/`end_date`, so the corpus is split by *count* rather than by time: windows
-//! are halved until each holds few enough reviews. Splitting by equal time spans would not
-//! work, because reviews cluster hard around release and sales.
+//! Valve honours `start_date`/`end_date`, so windows are halved by count until each holds few
+//! enough reviews. Equal time spans would not work, because reviews cluster hard around release and
+//! sales.
 
 use crate::{Result, api::SteamClient};
 
-/// Steam reviews launched in late 2013, so nothing can predate this. Windows below the
-/// first real review collapse to nothing on the first probe and cost one request.
-pub const CORPUS_EPOCH: i64 = 1_356_998_400; // 2013-01-01
+/// Nothing can predate this. Windows below the first real review collapse to nothing on the
+/// first probe and cost one request.
+pub const CORPUS_EPOCH: i64 = 1_356_998_400;
 
 /// Splitting stops here regardless of count. A window this small holding more than the
 /// target means genuinely dense history, not a planning failure.
@@ -27,8 +25,6 @@ pub struct Shard {
     pub expected: u64,
 }
 
-/// Probes Valve for counts and halves any window that holds more than `target` reviews.
-///
 /// # Errors
 ///
 /// Propagates transport and throttling failures from the count probes.
@@ -48,8 +44,7 @@ pub async fn plan(
     .await
 }
 
-/// [`plan`] over any count of the reviews in a window, which is what lets it be tested
-/// without Valve.
+/// Lets a test count without Valve.
 async fn plan_by<F, C>(mut count: C, from: i64, to: i64, target: u64) -> Result<Vec<Shard>>
 where
     C: FnMut((i64, i64)) -> F,
@@ -87,13 +82,11 @@ where
     Ok(shards)
 }
 
-/// Total reviews the plan expects to retrieve.
 #[must_use]
 pub fn expected_total(shards: &[Shard]) -> u64 {
     shards.iter().map(|s| s.expected).sum()
 }
 
-/// Windows must tile the range without overlapping, or reviews would be counted twice.
 #[must_use]
 pub fn is_disjoint(shards: &[Shard]) -> bool {
     shards
@@ -124,14 +117,11 @@ mod tests {
         let (start, end) = (1_000_i64, 2_000_i64);
         let mid = start + (end - start) / 2;
         assert!(is_disjoint(&[shard(start, mid, 1), shard(mid + 1, end, 1)]));
-        // Every second in the original range still belongs to exactly one half.
         assert_eq!((mid - start + 1) + (end - (mid + 1) + 1), end - start + 1);
     }
 
     const DAY: i64 = MIN_WINDOW_SECS;
 
-    /// Plans over reviews posted at `times`, counting them the way Valve would, and says which
-    /// windows were asked about.
     fn planned(times: &[i64], from: i64, to: i64, target: u64) -> (Vec<Shard>, Vec<(i64, i64)>) {
         let mut asked = Vec::new();
         let shards = tokio::runtime::Builder::new_current_thread()
@@ -189,7 +179,6 @@ mod tests {
 
     #[test]
     fn an_empty_window_costs_one_probe_and_yields_no_shard() {
-        // Everything in the second half: the first half is asked about once and dropped.
         let (shards, asked) = planned(&[5 * DAY, 6 * DAY], 0, 8 * DAY - 1, 1);
         assert_eq!(
             shards,

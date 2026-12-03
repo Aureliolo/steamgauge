@@ -2,8 +2,6 @@
    every other. The report it exports keeps the same colours for praise and complaint. */
 
 :root {
-  /* Neutrals, from the page behind everything to the ink on top. */
-  /* Warm neutrals, the paper and ink of the dial in the mark. */
   --bg: #f7f4ef;
   --surface: #fffdfa;
   --surface-2: #faf7f2;
@@ -12,7 +10,7 @@
   --line-strong: #d7cfc3;
   --ink: #1f1b17;
   --ink-2: #3f3a34;
-  /* The faintest ink is still text, so it reads at 4.5:1 on every surface, as WCAG asks of small
+  /* The faintest ink is still text, so it reads at 4.5:1 on the page and its cards, as WCAG asks of small
      text. The third ink stays a clear step darker than it. */
   --ink-3: #5f584f;
   --ink-4: #736c64;
@@ -41,7 +39,6 @@
   --shadow-2: 0 1px 3px rgb(43 39 34 / 0.08), 0 1px 2px rgb(43 39 34 / 0.04);
   --shadow-3: 0 12px 32px -8px rgb(43 39 34 / 0.18), 0 4px 8px -4px rgb(43 39 34 / 0.06);
 
-  /* Space: every gap, margin and padding is one of these. */
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -52,7 +49,6 @@
   --s8: 40px;
   --s9: 56px;
 
-  /* Type. */
   --t-xs: 12px;
   --t-sm: 13px;
   --t-md: 14px;
@@ -232,8 +228,6 @@ code {
   gap: var(--s2);
   align-items: center;
 }
-
-/* The frame: the rail on the left, the page on the right. */
 
 .frame {
   display: grid;
@@ -451,8 +445,6 @@ code {
   display: none;
 }
 
-/* The page. */
-
 .stage {
   min-width: 0;
   overflow-y: auto;
@@ -518,8 +510,6 @@ h4 {
   font-weight: 600;
 }
 
-/* Buttons. */
-
 button.primary,
 button.quiet-button,
 button.ghost,
@@ -576,7 +566,6 @@ button.ghost:hover:not(:disabled) {
   background: var(--sunken);
 }
 
-/* Removing something that costs hours to get back. */
 button.danger {
   color: var(--bad-ink);
   background: var(--bad);
@@ -638,8 +627,6 @@ button.link.quiet {
 button.link.small {
   font-size: var(--t-xs);
 }
-
-/* Fields. */
 
 input[type="search"],
 input[type="text"],
@@ -733,7 +720,6 @@ input[type="checkbox"]:checked::before {
   transform: scale(1);
 }
 
-/* A setting that is on or off is a switch, not a box in a form. */
 input[type="checkbox"].switch {
   place-content: center start;
   width: 40px;
@@ -770,7 +756,6 @@ label {
   color: var(--ink-2);
 }
 
-/* A control that reads as part of a sentence: the language beside the read button. */
 label.choice {
   display: inline-flex;
   gap: var(--s2);
@@ -791,8 +776,6 @@ label.choice {
 .job-note.bad {
   color: var(--bad);
 }
-
-/* Surfaces. */
 
 .panel,
 .card {
@@ -861,8 +844,6 @@ label.choice {
   stroke-linejoin: round;
 }
 
-/* Pills: a verdict, a status, a tag. */
-
 .pill,
 .tag {
   display: inline-flex;
@@ -904,8 +885,6 @@ label.choice {
   color: var(--accent);
   background: var(--accent-soft);
 }
-
-/* Figures: a term over a value, with a line under it. */
 
 .facts dt {
   font-size: var(--t-xs);
@@ -991,8 +970,6 @@ label.choice {
   color: var(--ink-3);
 }
 
-/* Progress. */
-
 .track {
   position: relative;
   height: 6px;
@@ -1043,8 +1020,6 @@ label.choice {
     scroll-behavior: auto;
   }
 }
-
-/* Work. */
 
 .jobs {
   display: grid;
@@ -1119,8 +1094,6 @@ label.choice {
   color: var(--ink-3);
 }
 
-/* The welcome: what an empty library sees first. */
-
 .welcome {
   display: grid;
   gap: var(--s6);
@@ -1175,7 +1148,6 @@ label.choice {
   color: var(--ink-3);
 }
 
-/* The reader before a first game: what it is, why, and its download. */
 .ready {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1277,8 +1249,6 @@ label.choice {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-/* Finding a game: a search box and what the store answers. */
 
 .searchbox {
   position: relative;
@@ -1385,7 +1355,6 @@ label.choice {
   font-size: var(--t-sm);
 }
 
-/* A game's picture, the store's wide header, shown at whatever size the place needs. */
 .art {
   position: relative;
   display: block;
@@ -1452,8 +1421,6 @@ label.choice {
 .finder form {
   max-width: 640px;
 }
-
-/* The cockpit. */
 
 /* The work runs across the page's whole width above the rest, so a long queue makes the page no
    taller than a row of jobs and one line of what waits, and the panels below keep their places
@@ -1581,7 +1548,6 @@ label.choice {
   container-type: inline-size;
 }
 
-/* What moved reads in two columns wherever a lane is wide enough, half as long. */
 @container (min-width: 680px) {
   .moves {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1597,8 +1563,6 @@ label.choice {
   }
 }
 
-/* What the library holds and what this computer reads with, in two lines over everything else:
-   figures a person glances at, not ones worth a tile each. */
 .band {
   display: grid;
   gap: var(--s2);
@@ -1661,7 +1625,6 @@ label.choice {
   color: var(--ink-3);
 }
 
-/* Only the models still to come or with a newer release, at the page's foot. */
 .models-panel {
   margin-top: var(--s5);
 }
@@ -1840,7 +1803,6 @@ label.choice {
   color: var(--good);
 }
 
-/* Since you last looked: a game per row, what moved in its new reviews beneath it. */
 .since-when {
   font-size: var(--t-xs);
   color: var(--ink-4);
@@ -2021,8 +1983,6 @@ label.choice {
   background: var(--sunken);
   border-radius: var(--r-md);
 }
-
-/* The library. */
 
 .group-bar {
   display: flex;
@@ -2325,8 +2285,6 @@ table.games td:last-child {
   color: var(--ink);
 }
 
-/* A game's page. */
-
 .back {
   display: inline-flex;
   gap: var(--s1);
@@ -2469,8 +2427,6 @@ table.games td:last-child {
   gap: var(--s5);
 }
 
-/* What players praise and complain about beside the table that counts them, and the two
-   closing sections beside each other, once both of a pair fit. Either alone takes the width. */
 .topics-split,
 .topics-figures,
 .topics-pair {
@@ -2492,7 +2448,6 @@ table.games td:last-child {
   display: none;
 }
 
-/* The heading and the way to take its figures away share a line, and part in a narrow window. */
 .topics-head {
   display: flex;
   flex-wrap: wrap;
@@ -2527,7 +2482,6 @@ table.games td:last-child {
   margin-left: var(--s1);
 }
 
-/* The game's verdict in a sentence, set as the section's lead rather than boxed. */
 .in-short {
   max-width: 62ch;
   font-size: var(--t-xl);
@@ -2901,9 +2855,6 @@ figure.timeline .update-line.chosen {
   font-size: var(--t-sm);
 }
 
-/* Who wrote them: a sentence with two choices in it, what the choice shows, and where the kinds
-   of reviewer differ. */
-
 .who {
   display: grid;
   gap: var(--s3);
@@ -3176,8 +3127,6 @@ figure.timeline .update-line.chosen {
   cursor: pointer;
 }
 
-/* The evidence behind a rate. */
-
 .evidence h2 {
   margin-bottom: var(--s2);
   font-size: var(--t-2xl);
@@ -3384,8 +3333,6 @@ a.accuracy-link {
   opacity: 0.85;
 }
 
-/* Comparing games. */
-
 table.compared th.subject {
   font-weight: 650;
   white-space: nowrap;
@@ -3480,8 +3427,6 @@ table.compared td small {
   margin-top: var(--s4);
 }
 
-/* A group's figures. */
-
 :where(.group) .options {
   margin-bottom: var(--s3);
 }
@@ -3544,7 +3489,6 @@ table.across td small {
   outline-offset: 2px;
 }
 
-/* The interval is drawn over the bar, with ticks at its ends, on the same scale. */
 .interval-track {
   position: relative;
   display: block;
@@ -3581,8 +3525,6 @@ table.across td small {
   gap: var(--s3);
   align-items: baseline;
 }
-
-/* Settings: what each one is on the left, the control on the right. */
 
 /* Panels that read in any order flow down as many columns as the window has room for, each
    wide enough for a setting's sentence beside its control, so a wide screen is used across
@@ -3653,7 +3595,6 @@ legend + .setting {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Something to paste elsewhere: shown whole, wrapped anywhere, with its copy button beside it. */
 .copyable {
   display: flex;
   flex-wrap: wrap;
@@ -3775,9 +3716,6 @@ label.option:has(input:focus-visible) {
   white-space: pre-line;
 }
 
-/* The reader: what this computer is and why it is recommended one size, then each size as a card
-   to choose, a size this card cannot hold shown but not offered. */
-
 .reader-machine {
   padding: 0 var(--s6) var(--s3);
   font-size: var(--t-sm);
@@ -3858,7 +3796,7 @@ label.option:has(input:focus-visible) {
 }
 
 /* Storage. Each part has its own colour, the same in the drive bar, the legend and every game's
-   bar. A part is a kind of file, not good or bad news, so none of them is green or red. */
+   bar. A part is a kind of file, not good or bad news. */
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -4171,12 +4109,8 @@ label.option:has(input:focus-visible) {
   gap: var(--s1);
 }
 
-/* Narrow windows: one column, less air. */
-
-/* When the library's seven columns do not fit its frame, each game becomes a card: its name and
-   pills on top, its figures labelled beneath, and what moved across the foot. Whether they fit
-   is measured, not guessed from the window's width, because the same columns are wider in one
-   system's fonts than another's. */
+/* Whether the seven columns fit is measured, not guessed from the window's width, because the
+   same columns are wider in one system's fonts than another's. */
 table.games.cards,
 table.games.cards thead,
 table.games.cards tbody {
