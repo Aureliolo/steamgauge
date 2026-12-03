@@ -1,9 +1,8 @@
 //! A game's own announcements on Steam, and which of them are updates.
 //!
-//! Only the developer's own posts are asked for, since the same API carries press articles about a
-//! game. Of each post the title, time, id and patch-notes flag are kept, and its text is never
-//! asked for beyond the single character the API will not go below. Kept beside the reviews so
-//! pages show updates offline.
+//! Only the developer's own posts are asked for, since the same API carries press articles. Of each
+//! post the title, time, id and patch-notes flag are kept, and no text beyond its first character.
+//! Kept beside the reviews so pages show updates offline.
 
 use std::path::Path;
 
@@ -45,7 +44,7 @@ pub struct Announcement {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Announcements {
-    /// Unix seconds.
+    /// When Steam was asked, in Unix seconds.
     pub asked: i64,
     /// Oldest first.
     pub posts: Vec<Announcement>,
@@ -213,10 +212,11 @@ fn has_version(title: &str) -> bool {
         })
 }
 
-/// How many posts of any kind the page listed says whether an older page is there to ask for.
+/// The posts kept from one page of Steam's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub posts: Vec<Announcement>,
+    /// Posts of any kind the page held, which says whether an older page may be there.
     pub listed: usize,
 }
 

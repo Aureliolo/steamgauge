@@ -31,8 +31,8 @@ struct Seed {
 }
 
 fn seeds() -> Vec<Seed> {
-    // Deliberately includes a repeated text, a blank one, and a review whose votes make it
-    // the top of the pile while being about something the corpus barely discusses.
+    // Deliberately includes a repeated text, a blank one, and two reviews whose votes put them
+    // at the top of the pile.
     vec![
         Seed {
             id: "1",
@@ -273,8 +273,8 @@ fn reading_json(given: &serde_json::Value) -> Vec<u8> {
     serde_json::to_vec_pretty(&fields).unwrap()
 }
 
-/// Every review makes one claim, the only shape that lets a test assert exact counts without
-/// asserting how the splitter cuts prose. This file tests the joins, not the arithmetic.
+/// Every review with text is read as one claim, its first, the only shape that lets a test assert
+/// exact counts without asserting how the splitter cuts prose. This tests the joins, not the sums.
 fn write_readings(snapshot: &Path) {
     let schema = readings_schema();
 
@@ -434,8 +434,8 @@ fn a_capture_becomes_a_page_without_a_model_or_a_network() {
     );
     assert_eq!(by_id("performance").mention_reviews, 1);
 
-    // The top of the pile is two reviews, and the 900-vote crash report is one of them, so
-    // bugs are far more of the top than of the corpus.
+    // The top of the pile is the two crash reports, so bugs are far more of the top than of the
+    // corpus.
     assert_eq!(app.reading.top_helpful, 2);
     assert!(app.bias(by_id("bugs")).unwrap() > 1.0);
 
@@ -558,7 +558,7 @@ fn write_two_declines(snapshot: &Path) {
     );
 }
 
-/// The reading rows for the two-review corpus, spans and all, so a test can write a row that
+/// Replaces the reading rows of the two-review corpus with `rows`, so a test can write one that
 /// names bytes no claim covers and watch it go unasked.
 fn write_declines(snapshot: &Path, rows: &[(&str, usize, usize, Option<&str>)]) {
     let reading_schema = readings_schema();

@@ -56,7 +56,7 @@ pub struct WriterModel {
     assets: [Asset; 3],
 }
 
-// The pins are of the files `export_writer.py` wrote and that are to be published.
+// The pins are of the files `export_writer.py` wrote.
 pub const WRITER: WriterModel = WriterModel {
     name: "writer",
     repository: "Aureliolo/steamgauge-writer",
@@ -151,8 +151,8 @@ const POINTS_TOLD: usize = 8;
 
 const ALSO_TOLD: usize = 3;
 
-/// About how long one paragraph takes: 35 seconds for the eight points of each side on a
-/// desktop processor of sixteen cores, and longer on a laptop's.
+/// What a player is told one paragraph takes: rounded up from 35 seconds for the eight points of
+/// each side on a sixteen-core desktop processor, since a laptop's is slower.
 pub const SECONDS: f64 = 60.0;
 
 pub struct Writer {
@@ -375,8 +375,8 @@ pub fn brief(game: &str, reviews: u64, themes: &Themes) -> Option<Brief> {
     })
 }
 
-/// Text compared as a reader compares it: case and runs of spaces aside, and curly quotation
-/// marks the same as straight ones.
+/// Text compared as a reader compares it: case and runs of spaces aside, and curly apostrophes
+/// the same as straight ones.
 fn plain(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
@@ -521,8 +521,8 @@ fn british(text: &str) -> String {
 
 /// Drops any sentence giving a number it was not told or quoting words no label or quote holds.
 ///
-/// `None` where nothing is left, because one surviving clause reads as the whole of what players
-/// say. Text outside quotations is British spelling.
+/// `None` where fewer than [`FEWEST_SENTENCES`] are left, because one surviving clause reads as
+/// the whole of what players say. Text outside quotations is British spelling.
 #[must_use]
 pub fn checked(paragraph: &str, brief: &Brief) -> Option<String> {
     let told = plain(&brief.told);

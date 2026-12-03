@@ -98,8 +98,7 @@ const HOUR: u32 = 60;
 /// writer could still take back with the game.
 pub const REFUND_WINDOW: u32 = 2 * HOUR;
 
-/// A split's answers together and in order. The time bands are the refund window, then four of
-/// roughly a fifth of reviewers each, at round numbers.
+/// A split's answers sit together and in order, the time bands from shortest to longest.
 pub const SEGMENTS: [Segment; 11] = [
     Segment {
         id: "under-2-hours",
@@ -260,8 +259,8 @@ impl SegmentCount {
         }
     }
 
-    /// Another kind's reviews added to these, which is how "everyone else" is made. The kinds
-    /// of one split never share a review, so nothing is counted twice.
+    /// Another kind's counts added to these, which is how "everyone else" is made. The kinds of
+    /// one split never share a review, so nothing is counted twice. Months are not added.
     fn add(&mut self, other: &Self) {
         self.reviews += other.reviews;
         self.positive += other.positive;
@@ -375,7 +374,7 @@ pub const ENOUGH: u64 = 100;
 /// What moved tests some fifty shares a game at three.
 ///
 /// A game's kinds of reviewer test some four hundred, so at three one would clear by chance on
-/// every game. At four, fewer than one game in thirty shows one chance made.
+/// most games. At four, fewer than one game in thirty shows one chance made.
 pub const CLEAR: f64 = 4.0;
 
 #[expect(
@@ -572,9 +571,9 @@ pub struct Comparison {
 ///
 /// # Errors
 ///
-/// Refused where a kind is unknown or the reading holds no count of it, where the two are answers
-/// to different facts and so share reviews, and where either side holds fewer than [`ENOUGH`]
-/// reviews.
+/// Refused where a kind is unknown or the first has no count in the reading, where the two are one
+/// kind or answers to different facts and so share reviews, and where either side holds fewer than
+/// [`ENOUGH`] reviews.
 pub fn compare(
     report: &ReadReport,
     these: &str,

@@ -1,9 +1,8 @@
 //! The claims on one side of one subject, grouped by what they mean.
 //!
-//! Vectors are the search encoder's, so no model runs here. Verdicts, remarks about something else
-//! and themes made only of review templates are left out. A subject with more claims than
-//! [`SAMPLE`] is grouped on a sample, then every claim is counted under its nearest theme, so
-//! counts cover all reviews.
+//! Vectors are the search encoder's, so no model runs here. Verdicts, off-topic remarks and
+//! review templates are left out. A subject with more claims than [`SAMPLE`] is grouped on a
+//! sample, then each claim alike enough is counted under its nearest theme.
 
 use std::{
     cmp::Reverse,
@@ -81,7 +80,7 @@ pub struct SubjectThemes {
 pub struct Theme {
     /// A short claim near the theme's centre, as a reviewer put it.
     pub label: String,
-    /// The claim nearest the centre, whole or cut at a word.
+    /// The claim nearest the centre that reads as words, cut at a word if long.
     pub quote: Quote,
     /// Reviews saying it at least once.
     pub reviews: u64,
@@ -550,7 +549,7 @@ impl Said {
                     keys: Vec::new(),
                 });
             }
-            // The sample's vectors are not wanted again. Another group may share a few.
+            // Put back, since another group may share some of these claims.
             for (key, point) in keys.into_iter().zip(held) {
                 points.insert(key, point);
             }
@@ -865,8 +864,8 @@ mod tests {
 
     #[test]
     fn a_claim_already_in_a_theme_does_not_start_another() {
-        // Round a circle: the claim at 50 degrees is alike the one at 20 and the two past it, so
-        // the theme around 20 takes it, and the two left are too few for a theme of their own.
+        // Round a circle: the claim at 50 degrees is alike the two past it, but the theme around 20
+        // has taken it, and the two left are too few for a theme of their own.
         let points = vec![at(-10.0), at(0.0), at(20.0), at(50.0), at(75.0), at(85.0)];
         assert_eq!(
             communities(&points, Closeness::USED.alike),
