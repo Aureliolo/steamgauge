@@ -1,7 +1,5 @@
-//! Each subject before and after one of a game's updates: the four weeks either side, compared by
-//! the rules of what moved lately ([`crate::moves`]).
-//!
-//! A change found here happened across the update. Nothing here says the update is why.
+//! Each subject in the four weeks either side of an update, compared as in [`crate::moves`]. A
+//! change found here happened across the update. Nothing here says the update is why.
 
 use std::{collections::HashMap, path::Path};
 
