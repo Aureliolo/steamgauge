@@ -1,11 +1,10 @@
-//! Splits a review into the separate points it makes, because one vector for a multi-topic review
-//! is an average that sits nearest to none of them.
+//! Splits a review into the separate points it makes.
 //!
-//! The split is deliberately mechanical: sentence terminators and nothing else, no grammar, no
-//! model, no language detection. A wrong split costs one claim in the wrong category, which is
-//! measurable.
+//! One vector for a multi-topic review is an average nearest to none of them. The split is
+//! mechanical: sentence terminators and nothing else, no grammar, model or language detection. A
+//! wrong split costs one claim in the wrong category, which is measurable.
 
-/// Template marks: hollow boxes and checks. A lone cross is deliberately absent. It is a
+/// Marks a template offers as options, ticked or blank. A lone cross is deliberately absent. It is a
 /// rejected option in one template and a listed fault in the next, so any reading of it is
 /// wrong as often as right.
 const BALLOT_BOXES: [char; 10] = [
@@ -39,8 +38,8 @@ pub(crate) fn same_words(marked: &str, plain: &str) -> bool {
     }) && plain.next().is_none()
 }
 
-/// Both in characters. A reader who holds the words and not the kept text puts the marks back
-/// from these.
+/// Each run's first character and length, both counted in characters. A reader who holds the
+/// words and not the kept text puts the marks back from these.
 pub(crate) fn censored_runs(text: &str) -> Vec<(u32, u32)> {
     let mut runs: Vec<(usize, usize)> = Vec::new();
     for (at, _) in text.chars().enumerate().filter(|(_, ch)| *ch == CENSORED) {
@@ -58,18 +57,19 @@ pub(crate) fn censored_runs(text: &str) -> Vec<(u32, u32)> {
 const BOXES_OF_A_TEMPLATE: usize = 3;
 
 /// "Stunning visual, calm music, epic story" is three parts of weight fifteen and under. "The
-/// combat, which took a while to click, is superb" has a middle twice that and stays one
-/// thought.
+/// combat, which took a while to click, is superb" has a middle of weight twenty-seven and stays
+/// one thought.
 const SHORT_PART: usize = 18;
 
-/// A part names a thing and says something about it, which is two words.
+/// "Yes, yes, yes." is no list. A part must also be two words, a thing and something said of it.
 const LEAST_PART: usize = 6;
 
 /// "Top left of the screen." answers "Want to see your objectives?". A paragraph after a
 /// question is a point of its own.
 const SHORT_ANSWER: usize = 30;
 
-/// "Yes." and "10/10." are the tail of a point and join what they qualify.
+/// Below this a piece is a fragment: "Yes." and "10/10." join a neighbour rather than count as
+/// points.
 const MIN_CLAIM_WEIGHT: usize = 12;
 
 /// Weight of one character of a script written without spaces, against a Latin one. A Japanese
@@ -103,8 +103,8 @@ pub fn spans(text: &str) -> Vec<std::ops::Range<usize>> {
 /// which rules cut it.
 pub type Span = (u32, u32);
 
-/// Both together, because computing them separately invites them to disagree and label the
-/// wrong span.
+/// Every claim as its byte range and its text with markup removed. Both together, because
+/// computing them separately invites them to disagree and label the wrong span.
 #[must_use]
 pub fn claims_of(text: &str) -> Vec<(std::ops::Range<usize>, std::borrow::Cow<'_, str>)> {
     let mut pieces: Vec<(usize, usize)> = Vec::new();
@@ -241,8 +241,9 @@ fn without_the_declined(piece: String) -> String {
         .join("\n")
 }
 
-/// The span runs from the heading to a ticked option over the declined options between, and any
-/// ticked ones that have a piece of their own. Neither is inside what this claim says.
+/// Keeps the heading and the last ticked option. The span also passes over the declined options
+/// between, and any ticked ones that have a piece of their own. Neither is inside what this claim
+/// says.
 fn the_heading_and_its_answer(piece: &str) -> String {
     let lines: Vec<&str> = piece.lines().collect();
     let answer = lines
@@ -363,8 +364,7 @@ pub fn is_not_a_claim(text: &str) -> bool {
 
 /// Digits survive, since `9/10` is a verdict. Needs two alphanumerics anywhere, not two in a
 /// row, which would drop `5/5` and `N/A`, or one in a script that writes a word per character.
-/// Counting marks against words was tried: it deletes "It is GREAT !!!!!!!!" along with the
-/// drawings.
+/// Counting marks against words would delete "It is GREAT !!!!!!!!" along with the drawings.
 fn carries_no_proposition(claim: &str) -> bool {
     let (mut words, mut whole_word) = (0_usize, false);
     for ch in claim.chars().filter(|c| *c != CENSORED) {
@@ -419,8 +419,9 @@ fn is_a_drawn_line(line: &str) -> bool {
 }
 
 /// Runs the boundary at `end` out over further terminators, whitespace and a following
-/// emoticon: "Wait... what?!" is one boundary, and ":D" colours the sentence before it. Not
-/// past a line break, where a dash is the next bullet. The boundary itself may be that break.
+/// emoticon: "Wait... what?!" is one boundary, and ":D" colours the sentence before it. An
+/// emoticon is not taken past a line break, where a dash is the next bullet. The boundary itself
+/// may be that break.
 fn run_out(
     text: &str,
     chars: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
@@ -481,8 +482,8 @@ fn ends_on_a_comma(piece: &str) -> bool {
 }
 
 /// Three or more short parts is a list, not prose. Left alone where the piece holds a quotation
-/// or bracket. A part must be two words: weight alone cut "The gameplay, however, is
-/// rudimentary" into three. Runs after fragments are joined, since a list's parts are shorter
+/// or bracket. A part must be two words, or a character of a script written without
+/// spaces: weight alone cut "The gameplay, however, is rudimentary" into three. Runs after fragments are joined, since a list's parts are shorter
 /// than a claim on purpose.
 fn listed_points(text: &str, (from, to): (usize, usize)) -> Vec<(usize, usize)> {
     let piece = &text[from..to];
@@ -639,7 +640,7 @@ const fn quote_state(ch: char, quoted: bool) -> Option<bool> {
 /// Strips whitespace, list marks and markup so the span names words: a label pointing at `[*]`
 /// is a label on a tag.
 ///
-/// Public because a label made against an older cut may carry the tag, and the join brings it
+/// Public because a label made against an older cut may carry the tag, and [`words_at`] brings it
 /// through here.
 #[must_use]
 pub fn tidied(text: &str, from: usize, to: usize) -> Option<std::ops::Range<usize>> {
@@ -682,8 +683,8 @@ pub fn tidied(text: &str, from: usize, to: usize) -> Option<std::ops::Range<usiz
     loop {
         let trimmed = text[start..end].trim_end();
         let stripped = trimmed.trim_end_matches(MARKERS).trim_end();
-        // Only where something is left: a claim that is nothing but dashes is a divider,
-        // and stripping it to nothing is the correct reading of one.
+        // Only where something is left: a claim of nothing but dashes is a divider, kept whole
+        // for the no-proposition check to drop.
         let mut next = start
             + if stripped.is_empty() {
                 trimmed.len()
@@ -702,7 +703,7 @@ pub fn tidied(text: &str, from: usize, to: usize) -> Option<std::ops::Range<usiz
     (start < end).then_some(start..end)
 }
 
-/// Not where a digit follows the mark: "9.5/10" and "1:30" would lose their first digit, and a
+/// The length of a list number such as "1." or "2)" in front of a point. Not where a digit follows the mark: "9.5/10" and "1:30" would lose their first digit, and a
 /// score that changes is the worst thing a claim can lose.
 fn numbering(piece: &str) -> Option<usize> {
     let digits = piece.bytes().take_while(u8::is_ascii_digit).count();
@@ -740,9 +741,9 @@ fn numbers_a_list(so_far: &str) -> bool {
     !trimmed.is_empty() && trimmed.len() <= 3 && trimmed.chars().all(|ch| ch.is_ascii_digit())
 }
 
-/// A heading tag used as emphasis is not a heading, so "The Good [/h1]\n1." is a piece holding
-/// a title and a number. Left alone, the point it introduces would be a claim with no sign of
-/// which half of the review it is in.
+/// Whether the last line is a bare list marker such as "1." or "a)". "The Good [/h1]\n1." is a
+/// title and a number, and left alone the point after it would carry no sign of which half of
+/// the review it is in.
 fn ends_on_a_list_marker(written: &str) -> bool {
     let line = written.trim_end().rsplit(['\n', '\r']).next().unwrap_or("");
     let trimmed = line.trim();
@@ -873,17 +874,15 @@ fn continues_a_number(text: &str, at: usize) -> bool {
     before && after
 }
 
-/// Inside a word or number ("example.com", "v1.2b", "9.5/10") rather than between sentences
-/// typed without a space ("great game.Would recommend"). A capital straight after the stop is
-/// the second kind, a digit never is.
-/// A lowercase letter after a stop and a space is not a reason to keep going, except an
-/// ellipsis ([`trails_off`]): it ran every reviewer who skips shift into one claim.
-/// A tag straight after the stop is markup closing around the sentence, so what follows the tag
-/// decides.
+/// Inside a word or number ("example.com", "v1.2b") rather than between sentences typed without
+/// a space ("great game.Would recommend"): a capital straight after the stop is the second
+/// kind. After a space only an ellipsis ([`trails_off`]) continues. A tag after the stop is skipped.
 fn continues_a_word(text: &str, at: usize) -> bool {
     let rest = past_markup(text, at + 1);
     let mut before = text[..at].chars().rev();
     let glued = rest.len() == rest.trim_start().len();
+    // A lowercase word after a stop and a space starts a sentence, or every reviewer who skips
+    // shift would be one claim.
     if !glued {
         return before.next() == Some('.') && trails_off(rest);
     }
@@ -948,8 +947,8 @@ pub const fn writes_without_spaces(ch: char) -> bool {
 }
 
 /// Joins forward, since a short opener is nearly always a verdict on what follows ("Yes. Buy it
-/// while it is on sale"). Backward for a short answer after a question and for an emoticon,
-/// which colours the sentence it follows.
+/// while it is on sale"). Backward for a short answer after a question, an emoticon and a short
+/// last piece.
 fn join_the_fragments(text: &str, pieces: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
     let mut joined: Vec<(usize, usize)> = Vec::with_capacity(pieces.len());
     let mut held: Option<(usize, usize)> = None;
@@ -1022,10 +1021,9 @@ fn asks_a_question(so_far: &str) -> bool {
     so_far.trim_end().ends_with(['?', '\u{FF1F}'])
 }
 
-/// One letter at most: "D:" is an emoticon and "ok" is a verdict, and never a letter alone,
-/// since "A" after a full stop starts a sentence.
-/// A bracket opened before a letter and not closed is an aside, not a face: "(Я" in "(Я
-/// ненавижу свою жизнь)".
+/// One letter at most, and never a letter alone: "D:" is an emoticon, "ok" a verdict, and "A"
+/// after a full stop starts a sentence. "xD" is the one two-letter exception. A bracket opened
+/// before a letter and not closed is an aside: "(Я" in "(Я ненавижу свою жизнь)".
 fn is_an_emoticon(token: &str) -> bool {
     let length = token.chars().count();
     let letters = token.chars().filter(|ch| ch.is_alphanumeric()).count();
@@ -1356,8 +1354,8 @@ mod tests {
         );
     }
 
-    /// The commonest template uses square buttons and heavy checks, not the ballot-box
-    /// characters.
+    /// The commonest template uses square buttons and heavy checks, not the typographic ballot
+    /// boxes.
     #[test]
     fn a_template_drawn_with_square_buttons_is_still_a_template() {
         let claims = split(
@@ -1614,8 +1612,6 @@ mod tests {
         assert_eq!(claims.len(), 1, "got {claims:?}");
     }
 
-    /// Reviews are full of non-breaking spaces, and stepping over one by a single byte lands
-    /// in the middle of a character.
     #[test]
     fn a_semicolon_joins_rather_than_ends() {
         let claims = split("It is not just a game; it is an experience worth having twice.");
@@ -1950,6 +1946,8 @@ mod tests {
         assert_eq!(claims.len(), 1, "got {claims:?}");
     }
 
+    /// Reviews are full of non-breaking spaces, and stepping over one by a single byte lands
+    /// in the middle of a character.
     #[test]
     fn a_multi_byte_space_before_a_boundary_does_not_panic() {
         let claims =
