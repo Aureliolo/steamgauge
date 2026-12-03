@@ -354,7 +354,7 @@ pub fn crawl_facts(out_dir: &Path, app_id: u32) -> Result<CrawlFacts> {
     read_json(&snapshot.join("crawl.json"))
 }
 
-/// Per review, every subject any of its claims names, not only the one it is chiefly about, so a
+/// For each review, every subject any of its claims names, not only the one it is chiefly about, so a
 /// claim sits next to the rest of its author's point.
 fn raised_by(snapshot: &Path, wanted: &HashSet<String>) -> Result<HashMap<String, Vec<String>>> {
     let mut raised: HashMap<String, Vec<String>> = HashMap::new();

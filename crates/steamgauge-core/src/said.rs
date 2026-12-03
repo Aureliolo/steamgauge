@@ -1,6 +1,6 @@
 //! The terms that turn up in a subject's complaints far more than in its praise, and the reverse.
 //!
-//! Each is counted once per review and compared within each language, then pooled, so a language
+//! Each is counted once in each review and compared within each language, then pooled, so a language
 //! leaning one way cannot make its words distinctive.
 //! A negation that is not next to what it negates is missed, so every term opens onto its claims.
 

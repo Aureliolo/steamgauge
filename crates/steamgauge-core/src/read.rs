@@ -2,7 +2,7 @@
 //!
 //! Every distinct claim is asked once, since "Great game." is one claim written a thousand times.
 //! Counts come in three shapes: mention rate (reviews raising a subject, the headline), polarity
-//! (per review and subject) and claim share (verbosity-weighted, never a headline).
+//! (for each review and subject) and claim share (verbosity-weighted, never a headline).
 
 use std::{
     collections::HashMap,
