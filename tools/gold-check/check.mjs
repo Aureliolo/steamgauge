@@ -157,7 +157,7 @@ const PROBE = `(function () {
 
   // An exported answer has to say which sheet it answered. A gold label is the only thing here
   // that cannot be recomputed, so one whose wording nobody can name can never be checked against
-  // anything again, and 39 answers were already lost to exactly that.
+  // anything again.
   var data = JSON.parse(document.getElementById('data').textContent);
   var out = window.__exportForCheck ? window.__exportForCheck() : null;
   check('the page will not hand its answers over for checking', out !== null);
