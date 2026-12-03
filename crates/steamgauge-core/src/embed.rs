@@ -1,7 +1,8 @@
 //! Turning captured review text into vectors, locally.
 //!
-//! Vectors are stored once per *distinct* review text, not once per review, so repeated
-//! reviews cost nothing to embed twice. Rows join back to the capture on `sha256(review)`.
+//! Vectors are stored once per *distinct* text (a review, or a claim of one), not once per
+//! occurrence, so repeats cost nothing to embed twice. Rows join back to the capture on
+//! `sha256(text)`.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -536,8 +537,8 @@ fn text_counts(
     Ok((counts, reviews))
 }
 
-/// Streams every stored vector one at a time: a million reviews hold about 1.8 GB of vectors, too
-/// much to read into a map.
+/// Streams every stored vector one at a time: a million distinct texts hold 1.5 to 3 GB of vectors,
+/// too much to read into a map.
 ///
 /// # Errors
 ///
@@ -581,8 +582,8 @@ pub(crate) fn for_each_vector(
 
 /// The mean of every distinct review vector.
 ///
-/// A dot product is linear, so an anchor's mean similarity to every review equals its similarity to
-/// this mean. Distinct texts, so a copypasta posted five hundred times counts once.
+/// A dot product is linear, so an anchor's mean similarity to every distinct text equals its
+/// similarity to this mean. A copypasta posted five hundred times counts once.
 ///
 /// # Errors
 ///
@@ -736,8 +737,8 @@ fn crawled_and_found_nothing(app_dir: &Path) -> bool {
     })
 }
 
-/// The file must be non-empty: a crawl creates each shard file before fetching its first page, so
-/// an interrupted one leaves zero-byte shards.
+/// Whether the snapshot holds a non-empty shard file: a crawl creates each one before fetching its
+/// first page, so an interrupted crawl leaves zero-byte shards.
 pub(crate) fn holds_a_shard(snapshot: &Path) -> bool {
     std::fs::read_dir(snapshot).is_ok_and(|entries| {
         entries.filter_map(std::result::Result::ok).any(|entry| {

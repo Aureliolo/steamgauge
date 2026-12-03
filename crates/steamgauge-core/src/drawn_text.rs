@@ -1,7 +1,8 @@
 //! A kept review put back to the text its labels were drawn on.
 //!
 //! A label names bytes, but the kept text can differ from the text drawn from: censor marks over
-//! plain words, or a later edit. The draw's text is rebuilt from the samples and the kept text.
+//! plain words, or a later edit. The draw's text is rebuilt from the samples and the kept text,
+//! since no capture from the day of a draw is left.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -162,8 +163,9 @@ pub(crate) fn label_files(game: &Path) -> Result<Vec<LabelFile>> {
 
 /// The `facts` of the reviews `game` keeps text for, ordered by review id as text.
 ///
-/// `other_words` are the bytes of labels [`reads_at`] refuses. `tidied` are labels taken at other
-/// bytes than drawn, with the words' own bytes: the training export writes those.
+/// `other_words` are the bytes of labels [`reads_at`] refuses. `tidied` are labels it takes at other
+/// bytes than drawn, with the words' own bytes: the training export writes those words, so a
+/// published label should cut them.
 ///
 /// # Errors
 ///
@@ -235,7 +237,7 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
 
 /// Puts every review of `game` whose kept text does not hold its claims back to its drawn text.
 /// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
-/// finishes.
+/// finishes. A second run changes nothing.
 ///
 /// # Errors
 ///

@@ -1,5 +1,4 @@
-//! A read game's figures and points as `<name>.csv` and `<name>.json` in a new folder, with a
-//! `README.txt`.
+//! A read game's figures and points as `<name>.csv` and `<name>.json` in a new folder.
 //!
 //! The figures are the game page's, counted by its rules: one the page will not show is left empty.
 //! In the CSV a text starting with one of `FORMULA_STARTS` carries a `'`, since a spreadsheet runs
