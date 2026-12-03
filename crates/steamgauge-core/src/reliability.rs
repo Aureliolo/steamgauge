@@ -1,17 +1,7 @@
-//! Two labellers on the same claims, and how far apart they are.
-//!
-//! Every figure this tool reports rests on labels one model wrote, and a set labelled once
-//! cannot say anything about its own reliability. A tenth of it is labelled a second time by a
-//! different labeller, and this is what reads the two together.
-//!
-//! Raw agreement is not enough on its own. A corpus is mostly `verdict` and `offtopic`, so two
-//! labellers who never read a claim would still agree most of the time by landing on the
-//! commonest subject. Cohen's kappa subtracts that: it asks how much of the agreement is more
-//! than the two labellers' own habits would produce by chance.
-//!
-//! The fields are reported apart from each other because they fail differently. Subject is a
-//! judgement about the claim; `ambiguous` is a judgement about the taxonomy, and the labelled
-//! sets so far disagree about it far more than they disagree about anything else.
+//! Two labellers on the same claims, and how far apart they are. Raw agreement is not enough
+//! on its own, since most claims share one subject and habit alone would agree often: Cohen's
+//! kappa subtracts that. Fields are reported apart because they fail differently, and `ambiguous`
+//! is a judgement about the taxonomy.
 
 use std::{
     cmp::Reverse,
@@ -22,17 +12,14 @@ use serde::Serialize;
 
 use crate::{Result, claimset::ClaimLabel};
 
-/// How two labellers compare on one field.
 #[derive(Debug, Clone, Serialize)]
 pub struct FieldAgreement {
     pub field: &'static str,
     pub compared: u64,
     pub agreed: u64,
-    /// What the two agreed on beyond what their own habits would produce by chance. Below
-    /// zero means they agree less than two labellers picking at random from their own
-    /// distributions, which is worse than it sounds and worth seeing.
+    /// Agreement beyond chance. Below zero means less agreement than two labellers drawing at
+    /// random from their own distributions.
     pub kappa: Option<f64>,
-    /// The disagreement they make most often, as the two values and how many times.
     pub commonest_split: Option<(String, String, u64)>,
 }
 
@@ -43,18 +30,16 @@ impl FieldAgreement {
         (self.compared > 0).then(|| self.agreed as f64 / self.compared as f64)
     }
 
-    /// The range the rate is entitled to claim, given how few claims it rests on.
     #[must_use]
     pub fn interval(&self) -> Option<(f64, f64)> {
         crate::measure::wilson(self.agreed, self.compared)
     }
 }
 
-/// How two labellings of the same claims compare, field by field.
 #[derive(Debug, Clone, Serialize)]
 pub struct Reliability {
-    /// Claims both labellers judged. A claim only one of them reached says nothing about
-    /// either of them and is counted here rather than scored.
+    /// Claims both labellers judged. A claim only one reached is counted in `only_first` or
+    /// `only_second`, never scored.
     pub overlap: u64,
     pub only_first: u64,
     pub only_second: u64,
@@ -63,14 +48,12 @@ pub struct Reliability {
 }
 
 impl Reliability {
-    /// The subject figure, which is the one worth quoting.
     #[must_use]
     pub fn subject(&self) -> Option<&FieldAgreement> {
         self.fields.iter().find(|field| field.field == "subject")
     }
 }
 
-/// Two labellings joined claim by claim, with how many claims each had that the other did not.
 #[derive(Debug, Clone, Default)]
 pub struct Paired {
     pub both: Vec<(ClaimLabel, ClaimLabel)>,
@@ -79,7 +62,6 @@ pub struct Paired {
 }
 
 impl Paired {
-    /// Adds another game's pairs to these, so several games can be read as one set.
     pub fn extend(&mut self, other: Self) {
         self.both.extend(other.both);
         self.only_first += other.only_first;
@@ -87,8 +69,6 @@ impl Paired {
     }
 }
 
-/// The claims two labellings share, joined by review id and the bytes each label names.
-///
 /// # Errors
 ///
 /// Fails if either file is missing or is not a list of labels.
@@ -123,8 +103,6 @@ pub fn paired(first: &std::path::Path, second: &std::path::Path) -> Result<Paire
     Ok(found)
 }
 
-/// Compares two labellings of the same claims.
-///
 /// # Errors
 ///
 /// Fails if either file is missing or is not a list of labels.
@@ -132,14 +110,10 @@ pub fn compare(first: &std::path::Path, second: &std::path::Path) -> Result<Reli
     Ok(over(&paired(first, second)?))
 }
 
-/// A field's name and the way to read it from a label.
 type Field = (&'static str, fn(&ClaimLabel) -> String);
 
-/// The same comparison over claims already paired, so several games can be pooled.
-///
-/// Pooled by adding the claims rather than averaging the games, for the same reason the
-/// model's agreement is: a game with twenty-five claims read twice should not weigh as much as
-/// one with eighty-seven.
+/// Pooled by adding claims, not averaging games, so a game with few claims weighs less than one
+/// with many.
 #[must_use]
 pub fn over(paired: &Paired) -> Reliability {
     let pairs: Vec<(&ClaimLabel, &ClaimLabel)> = paired.both.iter().map(|(a, b)| (a, b)).collect();
@@ -164,17 +138,11 @@ pub fn over(paired: &Paired) -> Reliability {
     }
 }
 
-/// Whether `ambiguous` means what the sheet says it means.
-///
-/// The sheet defines it as a property of the claim and the taxonomy: two subjects fit and the
-/// rules do not settle which. If that is what labellers are recording, then a claim neither of
-/// them called contested is one the rules do settle, and they should agree on its subject
-/// almost always. If they do not, the field is recording something else, most likely how the
-/// labeller felt, and it cannot be read the way the reports read it.
+/// Whether `ambiguous` means what the sheet says: if so, a claim neither labeller flagged is one
+/// the rules settle, and its subject should almost always agree. If not, the field records
+/// something else and cannot be read the way the reports read it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Contested {
-    /// How often each labeller reached for the flag. Two labellers reading the same
-    /// definition should reach for it at roughly the same rate.
     pub first_share: Option<f64>,
     pub second_share: Option<f64>,
     /// Claims neither labeller called contested, and how often they agreed on the subject.
@@ -272,11 +240,8 @@ fn commonest(splits: HashMap<(String, String), u64>) -> Option<(String, String, 
         .map(|((a, b), count)| (a, b, count))
 }
 
-/// Cohen's kappa: agreement beyond what these two labellers' own habits would give by chance.
-///
-/// 1 is perfect, 0 is what two labellers drawing from their own distributions would manage
-/// without reading anything, and below 0 is worse than that. `None` when the two agree on
-/// everything and always would, where the statistic is undefined rather than perfect.
+/// 1 is perfect and 0 is no better than chance. `None` when undefined, which is when the two agree
+/// on everything and always would.
 #[must_use]
 #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
 fn kappa(

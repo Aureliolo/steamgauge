@@ -11,9 +11,8 @@
   --accent: #c43e0b;
   --accent-soft: #fcede5;
   --over: #be123c;
-  /* Lighter than the shade it looks like it should be: the only thing drawn on it is the
-     chip that marks a review as one Steam ranks near the top, at 12px, and 4.4:1 is not
-     enough to read twelve pixels of anything against. */
+  /* Lighter than it looks it should be: the only thing drawn on it is the 12px chip for a top-ranked
+     review, and 4.4:1 is not enough to read at that size. */
   --over-soft: #fdecf0;
   --under: #1f6f6b;
   --warn-bg: #fdf6e3;
@@ -21,17 +20,14 @@
 
   --radius: 10px;
 
-  /* How wide prose is allowed to get: the width of the page, less its padding, capped at the
-     measure long text is comfortably read at. Reviews appear both inside a table that scrolls
-     sideways and outside one, and they are the same thing to read in both places. */
+  /* Page width less its padding, capped at a comfortable reading measure. Reviews appear both inside
+     a table that scrolls sideways and outside one. */
   --measure: min(52rem, calc(min(68rem, 100vw) - 3rem));
   color-scheme: light dark;
 }
 
-/* Screens only, both of them. Paper is white whatever the reader's machine prefers, and a
-   palette built for a backlit panel prints as solid blocks of ink under black text. Scoping
-   the dark values here leaves the light ones above standing when the page is printed, which
-   is the whole of what the print stylesheet has to do about colour. */
+/* Screens only. Paper is white whatever the machine prefers, and a palette built for a backlit panel
+   prints as solid blocks of ink. Scoping the dark values here leaves the light ones standing in print. */
 @media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --ink: #f3eee6;
@@ -121,19 +117,16 @@ h3 {
   font-size: 1.3rem;
 }
 
-/* Narrowed away by the filter. Distinct from the hidden attribute, which on these same rows
-   means folded shut, and which printing opens. */
+/* Distinct from the hidden attribute, which on these same rows means folded shut and which printing opens. */
 .filtered-out {
   /* biome-ignore lint/complexity/noImportantStyles: it must beat every display rule on the table rows it hides, and any lower-specificity declaration would lose to them. */
   display: none !important;
 }
 
-/* Carried by the accessibility tree and by nothing else. Used where a glyph says something
-   to the eye that it does not say to a screen reader. */
-/* Read aloud, never drawn, and deliberately left in the flow. Positioned hidden text keeps
-   its static position, and half of these sit in cells of a table that scrolls sideways: a
-   thousand pixels right of a phone screen, absolutely positioned against the page rather
-   than against anything that clips it, which made the whole page pan sideways. */
+/* Carried by the accessibility tree and nothing else, for a glyph that says something to the eye alone. */
+/* Left in the flow deliberately: positioned hidden text keeps its static position, and half of these
+   sit in cells of a table that scrolls sideways, so absolute positioning made the whole page pan
+   sideways. */
 .read-aloud {
   display: inline-block;
   width: 1px;
@@ -145,8 +138,7 @@ h3 {
   clip-path: inset(50%);
 }
 
-/* Present for a keyboard, out of the way for everyone else, and never a trap: it becomes
-   visible the moment it is focused. */
+/* Never a trap: it becomes visible the moment it is focused. */
 .skip {
   position: absolute;
   top: 0;
@@ -222,8 +214,7 @@ form.filter input:hover {
   color: var(--ink-faint);
 }
 
-/* Deliberately not sticky: the table headers below are, and two sticky bars fighting for
-   the same edge is worse than one. */
+/* Deliberately not sticky: the table headers below are, and two sticky bars fighting for one edge is worse than one. */
 nav.contents {
   background: var(--card);
   border-bottom: 1px solid var(--line);
@@ -293,8 +284,7 @@ table.corpora :where(thead) th {
   border-bottom: 1px solid var(--line-strong);
 }
 
-/* A Steam title is long and this table is only four columns wide, so the name wraps and the
-   three figures beside it stay on the screen rather than off the side of a phone. */
+/* A Steam title is long and this table is four columns wide, so the name wraps and the figures stay on screen. */
 table.corpora :where(tbody) th {
   font-weight: 600;
   white-space: normal;
@@ -313,8 +303,7 @@ table.matrix td {
   border-bottom: 1px solid var(--line);
 }
 
-/* A Steam title runs to forty characters and the columns are being compared with each other,
-   so one long name wraps rather than taking a third of the table from the games beside it. */
+/* One long name wraps rather than taking a third of the table from the games beside it. */
 table.matrix thead th.num {
   min-width: 6rem;
   max-width: 9rem;
@@ -343,9 +332,8 @@ table.matrix .num {
   text-align: right;
 }
 
-/* The summary of a row, so it is read before the grid rather than found in it. The rate comes
-   first so that every one of them sits at the same place down the column. A Steam title runs
-   to forty characters and wraps after it, for the same reason the column headings do. */
+/* The rate comes first so every one sits at the same place down the column. A Steam title runs to forty
+   characters and wraps after it. */
 table.matrix .leader {
   min-width: 12rem;
   max-width: 14rem;
@@ -409,8 +397,7 @@ section.game {
   font-variant-numeric: tabular-nums;
 }
 
-/* One entry per induced subject: a name, a sentence, and the reviews folded under it. Laid
-   out as a list rather than a table because these rows have no numbers to line up. */
+/* Laid out as a list rather than a table because these rows have no numbers to line up. */
 dl.induced {
   max-width: var(--measure);
   margin: 0 0 1.5rem;
@@ -452,7 +439,6 @@ dl.induced summary {
   border-radius: var(--radius);
 }
 
-/* Prose, so it reads as prose: no box, and the measure a paragraph wants. */
 .in-short {
   max-width: 52rem;
   margin: 0.75rem 0 1.25rem;
@@ -485,8 +471,7 @@ dl.induced summary {
   list-style: none;
 }
 
-/* The side's colour on the edge rather than behind the text, which keeps every line at full
-   contrast in both themes. */
+/* The side's colour on the edge rather than behind the text keeps every line at full contrast in both themes. */
 .said-list li {
   display: grid;
   gap: 0.15rem;
@@ -656,8 +641,6 @@ ol.updates-list {
   list-style: none;
 }
 
-/* A date column beside the title where there is room for one, the date over the title where
-   there is not. */
 ol.updates-list li {
   display: grid;
   grid-template-columns: 10rem minmax(0, 1fr);
@@ -712,9 +695,8 @@ table.categories :where(thead) th {
   border-bottom: 1px solid var(--line-strong);
 }
 
-/* Six columns do not fit on a phone, and scrolling right to read the last of them is no use
-   at all once the name of the row has gone off the left. The matrix keeps its first column
-   for the same reason. */
+/* Six columns do not fit on a phone, and scrolling right is no use once the row's name has gone off the
+   left. The matrix keeps its first column for the same reason. */
 table.categories :where(tbody) th {
   position: sticky;
   left: 0;
@@ -767,7 +749,6 @@ html:not(.js) .arrow {
   display: none;
 }
 
-/* Only once the script has built the control that makes a row worth pointing at. */
 .js tr.row[data-expands] {
   cursor: pointer;
 }
@@ -812,8 +793,7 @@ button.disclose:focus-visible {
   transition: transform 0.15s ease;
 }
 
-/* Nothing to open without scripting, where every row is already open, so nothing should look
-   openable. The same reason the sort arrows go. */
+/* Nothing to open without scripting, where every row is already open. */
 html:not(.js) .chevron {
   display: none;
 }
@@ -827,9 +807,8 @@ button.disclose[aria-expanded="true"] .chevron {
   min-width: 11rem;
 }
 
-/* Scoped to the two places a bar is a box in the page. A bare `.bar` also reaches the rects
-   in the timeline, and `height` is geometry on an SVG shape, so it would flatten every month
-   in the chart to the same three pixels and leave only their position saying anything. */
+/* Scoped to the two places a bar is a box in the page: a bare `.bar` also reaches the timeline's rects,
+   where `height` is geometry and would flatten every month to the same three pixels. */
 .bar-cell .bar,
 :where(ul).languages .bar {
   background: var(--line);
@@ -873,8 +852,7 @@ ul.languages .bar::before {
   min-width: 12rem;
 }
 
-/* Three shares of one row of reviews, so they are drawn as one bar rather than three, and a
-   reader sees the split without reading three numbers and adding them up. */
+/* Three shares of one row of reviews drawn as one bar, so the split reads without adding three numbers up. */
 .said .mix {
   position: absolute;
   right: 0.9rem;
@@ -899,8 +877,7 @@ ul.languages .bar::before {
   background: var(--over);
 }
 
-/* Both at once is not halfway between the two, and a blend of their colours would read as
-   exactly that. Neutral, and distinct from the empty track behind it. */
+/* Both at once is not halfway between the two, and a blend of their colours would read as that. */
 .said .both {
   background: var(--line-strong);
 }
@@ -962,9 +939,8 @@ tr.panel > td {
   background: var(--paper);
 }
 
-/* The evidence under a row is read at the width of the screen, not at the width of a table
-   that scrolls sideways. On a phone the table is twice the viewport, and every line of every
-   review ran off the side of it. */
+/* The evidence under a row is read at screen width, not at the width of a table that scrolls sideways:
+   on a phone the table is twice the viewport. */
 tr.panel > td > * {
   max-width: var(--measure);
 }
@@ -1049,8 +1025,7 @@ figure.spark polyline {
   vector-effect: non-scaling-stroke;
 }
 
-/* The line covers only the months big enough to carry a rate, and without something running
-   the whole width a line that stops halfway reads as a subject that stopped being raised. */
+/* Something must run the whole width, or a line that stops halfway reads as a subject that stopped being raised. */
 figure.spark .axis {
   stroke: var(--line);
   stroke-width: 1;
@@ -1073,8 +1048,6 @@ ol.reviews {
   list-style: none;
 }
 
-/* One heading per side of a subject, coloured the way the bar above it is, so the list reads
-   as the bar opened up rather than as a second thing. */
 h4.side {
   margin: 1rem 0 0.5rem;
   font-size: 1.05rem;
@@ -1100,8 +1073,7 @@ h4.side .count {
   color: var(--ink-faint);
 }
 
-/* The words one side uses and the other does not, as a row of small chips under the heading.
-   Each carries its reviewer count, so a term is a number a reader can weigh, not a word cloud. */
+/* Each carries its reviewer count, so a term is a number a reader can weigh, not a word cloud. */
 .stands-out {
   display: flex;
   flex-wrap: wrap;
@@ -1166,8 +1138,7 @@ li.review {
   white-space: pre-wrap;
 }
 
-/* Folding is a scripting nicety. Without it the whole review stays on the page rather than
-   being clipped with no way to unclip it. */
+/* Folding needs scripting. Without it the whole review stays on the page rather than being clipped with no way to unclip it. */
 .js .text.long p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1253,7 +1224,6 @@ button.more:hover {
   color: var(--over);
 }
 
-/* A frame as wide as the three columns inside it, rather than the page's width around them. */
 .scroll.fits {
   width: fit-content;
   max-width: 100%;
@@ -1441,8 +1411,8 @@ footer.page li {
     background: #fff;
   }
 
-  /* Sticky positioning has nowhere to stick on a page, and leaves the header floating over
-     the rows it belongs to. A repeated header group is the printed equivalent. */
+  /* Sticky positioning has nowhere to stick on a page and leaves the header floating over its rows. A repeated
+     header group is the printed equivalent. */
   table.categories thead th,
   table.categories tbody th,
   table.matrix tbody th {
