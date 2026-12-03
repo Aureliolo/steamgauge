@@ -19,7 +19,7 @@ use steamgauge_stand_ins::{
 };
 
 #[cfg(debug_assertions)]
-use crate::tiny::{CAPTURED, as_steam_serves, captured};
+use crate::tiny::{CAPTURED, as_steam_serves, captured, reader};
 
 fn text(path: &Path) -> &str {
     path.to_str().unwrap()
@@ -142,6 +142,7 @@ fn sweep_fetches_the_review_written_since() {
         "{}",
         done.out
     );
+    assert!(!done.out.contains("  stopped "), "{}", done.out);
     assert!(
         has_line(
             &done.out,
@@ -216,6 +217,50 @@ fn store_facts_keeps_the_stores_answer_beside_the_game() {
         done.err
     );
     assert!(!facts.exists());
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn sweep_says_nothing_of_the_readings_when_no_review_arrived() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let steam = Server::new(edits(5, CAPTURED, Vec::new(), 5));
+    let done = ran_with(
+        dir.path(),
+        &["sweep", "5", "--out", text(&library), "--pace-ms", "0"],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(has_line(&done.out, "app 5"), "{}", done.out);
+    assert!(!done.out.contains("The readings describe"), "{}", done.out);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn read_asks_the_store_about_a_game_it_holds_no_answer_for() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let model = reader(dir.path());
+    let facts = library.join("appid=5").join(steamgauge_core::facts::FILE);
+    std::fs::remove_file(&facts).unwrap();
+    let steam = store_answering(json!([{"id": 54, "description": "VR Only"}]));
+    let done = ran_with(
+        dir.path(),
+        &[
+            "read",
+            "5",
+            "--out",
+            text(&library),
+            "--model",
+            text(&model),
+            "--reader",
+            "small",
+        ],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let kept = steamgauge_core::facts::Facts::load(&library.join("appid=5")).unwrap();
+    assert!(kept.headset_only);
 }
 
 #[cfg(debug_assertions)]

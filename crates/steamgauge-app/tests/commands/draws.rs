@@ -76,7 +76,13 @@ fn sample_claims_draws_every_review_of_a_small_game() {
         "{}",
         done.out
     );
-    for line in ["drawn        5 reviews", "languages    english 5"] {
+    let batches = format!("batches      1 under {}", reference.display());
+    for line in [
+        "drawn        5 reviews",
+        "claims       5",
+        batches.as_str(),
+        "languages    english 5",
+    ] {
         assert!(has_line(&done.out, line), "{line}\n{}", done.out);
     }
     assert_eq!(
@@ -175,6 +181,47 @@ fn assert_held_back(done: &crate::Ran, written: &Path) {
     assert!(!written.exists(), "{}", written.display());
 }
 
+/// The neighbour draw loads an encoder, so its refusals come first and need none.
+#[test]
+fn rare_claims_by_neighbour_refuses_a_held_out_game_before_it_loads_an_encoder() {
+    let dir = Dir::new();
+    let library = read_library(dir.path());
+    let held = dir.path().join("held");
+    let done = ran(
+        dir.path(),
+        &[
+            "rare-claims",
+            "5",
+            "27",
+            "--by-neighbour",
+            "--out",
+            text(&library),
+            "--reference",
+            text(&held),
+        ],
+    );
+    assert_held_back(&done, &held);
+}
+
+#[test]
+fn distinct_names_the_game_whose_vectors_are_missing() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let to = dir.path().join("handout.json");
+    let done = ran(
+        dir.path(),
+        &["distinct", "5", "--out", text(&library), "--to", text(&to)],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(!to.exists());
+    assert!(
+        done.err.contains("no embeddings found")
+            && done.err.contains("run `steamgauge embed` first"),
+        "{}",
+        done.err
+    );
+}
+
 #[test]
 fn rare_claims_draws_by_the_words_of_the_subject_named() {
     let dir = Dir::new();
@@ -195,6 +242,14 @@ fn rare_claims_draws_by_the_words_of_the_subject_named() {
     );
     assert_eq!(done.code, 0, "{}", done.err);
     assert!(has_fields(&done.out, &["licensing", "1"]), "{}", done.out);
+    assert!(
+        has_fields(
+            &done.out,
+            &["drawn", "1", "reviews", "1", "claims", "1", "batches"]
+        ),
+        "{}",
+        done.out
+    );
     assert_eq!(
         drawn(&reference.join("5").join("keyword").join("sample.json")),
         all_as(&["505"], "keyword")
@@ -312,6 +367,35 @@ fn second_opinion_writes_the_set_again_without_its_labels() {
     assert_eq!(done.code, 0, "{}", done.err);
     let half = drawn(&reference.join("5").join("half").join("sample.json"));
     assert_eq!(half.len(), 2, "half of the four labelled reviews: {half:?}");
+}
+
+#[test]
+fn second_opinion_refuses_a_draw_that_leaves_out_reviews_the_set_already_holds_labels_for() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let second = reference.join("5").join("second");
+    let before = std::fs::read(second.join("labels.json")).unwrap();
+    let done = ran(
+        dir.path(),
+        &[
+            "second-opinion",
+            "5",
+            "--reference",
+            text(&reference),
+            "--share",
+            "0.5",
+            "--into",
+            "second",
+        ],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(
+        done.err
+            .contains("already holds 2 labelled reviews this draw leaves out"),
+        "{}",
+        done.err
+    );
+    assert_eq!(std::fs::read(second.join("labels.json")).unwrap(), before);
 }
 
 #[test]

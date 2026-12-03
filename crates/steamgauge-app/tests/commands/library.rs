@@ -5,7 +5,7 @@ use std::path::Path;
 use serde_json::Value;
 use steamgauge_stand_ins::tempdir::Dir;
 
-use crate::tiny::{CAPTURED, captured, read_library, reader};
+use crate::tiny::{CAPTURED, captured, read_library, reader, reader_with};
 use crate::{ran, tiny};
 
 fn text(path: &Path) -> &str {
@@ -108,6 +108,74 @@ fn read_counts_the_library_with_the_reader_it_is_handed() {
         .unwrap_or_else(|| panic!("no row for {label}\n{}", done.out));
     let fields: Vec<&str> = row[label.len()..].split_whitespace().collect();
     assert_eq!(fields, ["2", "40%", "0", "2", "0"], "{row}");
+    assert!(
+        has_line(&done.out, "where reviewers differ"),
+        "{}",
+        done.out
+    );
+    assert!(has_line(&done.err, "run          run-1"), "{}", done.err);
+    assert!(
+        !done.err.lines().any(|line| line.starts_with("depth")),
+        "{}",
+        done.err
+    );
+}
+
+#[test]
+fn read_says_a_shallow_depth_and_leaves_out_a_run_the_reader_does_not_name() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let model = reader_with(dir.path(), &serde_json::json!({ "run_id": "" }));
+    let done = ran(
+        dir.path(),
+        &[
+            "read",
+            "5",
+            "--out",
+            text(&library),
+            "--model",
+            text(&model),
+            "--reader",
+            "small",
+            "--depth",
+            "shallow",
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        done.err
+            .lines()
+            .any(|line| line.starts_with("depth        shallow: each review is one point")),
+        "{}",
+        done.err
+    );
+    assert!(
+        !done.err.lines().any(|line| line.starts_with("run ")),
+        "{}",
+        done.err
+    );
+}
+
+#[test]
+fn a_library_in_an_earlier_format_is_brought_forward_before_a_command_reads_it() {
+    let dir = Dir::new();
+    let library = read_library(dir.path());
+    let file = snapshot(&library, 5).join("reading.json");
+    let mut earlier = reading(&library, 5);
+    earlier.as_object_mut().unwrap().remove("read_unix");
+    std::fs::write(&file, serde_json::to_vec(&earlier).unwrap()).unwrap();
+    let page = dir.path().join("page.html");
+    let done = ran(
+        dir.path(),
+        &["report", "5", "--out", text(&library), "--to", text(&page)],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let said = format!(
+        "{}: reading given the day it was read",
+        snapshot(&library, 5).display()
+    );
+    assert!(has_line(&done.err, &said), "{said}\n{}", done.err);
+    assert!(reading(&library, 5)["read_unix"].as_i64().unwrap() > 0);
 }
 
 #[test]
@@ -146,6 +214,39 @@ fn recount_needs_the_record_and_no_graph() {
         done.out
     );
     assert_eq!(subject(&reading(&library, 5), "bugs")["mention_reviews"], 2);
+    assert!(
+        has_line(&done.out, "where reviewers differ"),
+        "{}",
+        done.out
+    );
+    assert!(has_line(&done.err, "run          run-1"), "{}", done.err);
+
+    // A reader that names no run says none.
+    let mut record: Value =
+        serde_json::from_slice(&std::fs::read(model.join("reader.json")).unwrap()).unwrap();
+    record["run_id"] = Value::from("");
+    std::fs::write(
+        model.join("reader.json"),
+        serde_json::to_vec(&record).unwrap(),
+    )
+    .unwrap();
+    let again = ran(
+        dir.path(),
+        &[
+            "recount",
+            "5",
+            "--out",
+            text(&library),
+            "--model",
+            text(&model),
+        ],
+    );
+    assert_eq!(again.code, 0, "{}", again.err);
+    assert!(
+        !again.err.lines().any(|line| line.starts_with("run ")),
+        "{}",
+        again.err
+    );
 }
 
 #[test]
