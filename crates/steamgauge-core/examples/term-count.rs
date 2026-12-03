@@ -1,9 +1,7 @@
 //! How many reviews use a term on each side of each subject, by the cut the page counts with.
 //!
-//! A term that stands out is chosen by comparing its count on one side of a subject with the
-//! other side and with everywhere else, and when a term drops off a page after a change to
-//! the cut, the counts are what say whether it was the cut or a bar. Each review counts once
-//! per side of a subject, as the page counts it.
+//! When a term drops off a page after a change to the cut, these counts say whether it was the cut
+//! or a bar. Each review counts once per side of a subject, as the page counts it.
 //!
 //!     cargo run --release -p steamgauge-core --example term-count -- <app id> <term>...
 
@@ -11,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 
 use steamgauge_core::figure_text::thousands;
 
-/// One filed claim: where it sits in its review, its subject and its polarity.
 type Filed = ((u32, u32), String, String);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

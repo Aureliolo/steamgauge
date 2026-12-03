@@ -1,17 +1,10 @@
 //! Does this corpus say a particular thing, how often, and in which language?
 //!
-//! A rate per subject answers "what do players talk about". It cannot answer "do they say this",
-//! and that is the question a reader of a report reaches for the moment a number surprises them.
-//! A subject is twenty-six buckets. A phrase is what somebody actually wrote.
-//!
-//! Counted by reviewer as well as by claim, because one person saying a thing nine times is one
-//! person, which is the same distortion the headline rate exists to avoid.
+//! Counted by reviewer as well as by claim. Matching is by substring, lowercased: blunt on purpose,
+//! since a stemmer needs a language and the corpora this is pointed at are not in one.
 //!
 //!     cargo run --release -p steamgauge-core --example find-claims -- 3553210 "too easy" "no content"
 //!     LANGUAGE=japanese SHOW=6 cargo run --release -p steamgauge-core --example find-claims -- 3553210 飽き
-//!
-//! Matching is by substring, lowercased. That is blunt on purpose: a stemmer would need a
-//! language, and the corpora this is pointed at are not in one.
 
 use std::collections::{HashMap, HashSet};
 

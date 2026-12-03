@@ -1,10 +1,6 @@
-//! Renders a report from invented counts, so the page can be opened and driven without a
-//! corpus, a model or a network.
-//!
-//! The scripting on that page depends on the shape of the markup and not on what the numbers
-//! mean, so a fixture is enough to exercise all of it. Several games, because the cross-game
-//! table only exists when there is something to compare, and one measured game and one
-//! unmeasured, because they render differently.
+//! Renders a report from invented counts, so the page can be driven without a corpus, a model or
+//! a network. Several games, measured and not, because the cross-game table and the two kinds of
+//! game render differently.
 //!
 //! ```text
 //! cargo run -p steamgauge-core --example sample-report -- page.html
@@ -28,8 +24,7 @@ use steamgauge_core::{
     who::{SEGMENTS, SegmentCount, SegmentMonth},
 };
 
-/// Four, because a table of two fits on a phone and a real one does not, and what happens to
-/// a table wider than the screen it is read on is the whole question.
+/// Four, because a table of two fits on a phone and a real one does not.
 const DEFAULT_GAMES: usize = 4;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,8 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .cloned()
         .unwrap_or_else(|| "sample-report.html".to_owned())
         .into();
-    // A report of one game has no cross-game table and no contents, and is a different page
-    // to drive. Both shapes ship, so both are worth being able to render.
+    // A report of one game has no cross-game table and no contents, and is a different page.
     let alone = arguments.iter().any(|argument| argument == "--one-game");
     let wanted = match arguments
         .iter()
@@ -57,9 +51,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         apps.push(game(11, "An Unmeasured Game", false));
         apps.push(game(13, "A Third Game With A Rather Long Name", true));
         apps.push(game(17, "A Fourth Game", true));
-        // Beyond the four distinctive ones, filler: a census of a whole genre runs to dozens
-        // of games, and every part of the page that grows with the number of them has to be
-        // read at that size rather than at the size that fits in a screenshot.
+        // Filler beyond the four distinctive games: a census of a genre runs to dozens, and every
+        // part of the page that grows with the game count has to be read at that size.
         for extra in apps.len()..wanted {
             let id = 100 + u32::try_from(extra)?;
             apps.push(game(id, &format!("Filler Game {extra}"), true));
@@ -74,7 +67,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// One point made in `reviews` reviews, quoted where the quote says more than the label.
 fn theme(label: &str, quote: Option<&str>, reviews: u64, also_in: &[(&str, usize)]) -> Theme {
     Theme {
         label: label.to_owned(),
@@ -152,9 +144,8 @@ fn themes() -> Themes {
 }
 
 fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
-    // Corpora differ in size by more than an order of magnitude in any real set, which is the
-    // whole reason the page compares the games and not only the subjects, and the reason its
-    // table can be reordered on any of its columns.
+    // Corpora differ in size by more than an order of magnitude, which is why the page compares
+    // games and lets its table be reordered on any column.
     let reviews = 2_000 + u64::from(app_id % 11) * 900;
     let positive = reviews * 7 / 10;
     let subjects = subjects(app_id, reviews);
@@ -185,8 +176,8 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
             batch_size: steamgauge_core::read::DEFAULT_READ_BATCH,
             claims: reviews * 3,
             forward_passes: reviews * 2,
-            // Over half, as every real reading currently is, so the page renders the caveat
-            // it puts above the table rather than the footnote it puts below.
+            // Over half, as every real reading is, so the page renders the caveat above the table
+            // rather than the footnote below.
             unclassified_claims: reviews * 3 * 3 / 5,
             silent_reviews: reviews / 50,
             claimless_reviews: 0,
@@ -218,11 +209,10 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
                 ("russian".to_owned(), reviews / 10),
                 ("indonesian".to_owned(), reviews / 50),
             ],
-            // A language the reference set barely covers, so the sample page shows the sentence
-            // that explains a decline the rest of the page would otherwise leave unexplained.
+            // A language the reference set barely covers, so the page shows the sentence explaining
+            // the decline.
             unread_languages: vec![("indonesian".to_owned(), reviews / 50)],
-            // The larger of the two causes, so the sample page shows both sentences and the
-            // check can see that they say different things about the same decline.
+            // The larger of the two causes, so both sentences show and the check sees they differ.
             strict_languages: vec![
                 ("schinese".to_owned(), reviews * 3 / 10),
                 ("russian".to_owned(), reviews / 10),
@@ -245,8 +235,7 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
         } else {
             Measurement::Unlabelled
         },
-        // A measured game whose set has been read twice, which is what the held-out games are,
-        // so the page's ceiling paragraph is in the fixture a browser checks.
+        // A measured game read twice, as the held-out games are, so the ceiling paragraph shows.
         ceiling: measured.then_some(steamgauge_core::measure::Ceiling {
             compared: 420,
             labellers_agreed: 387,
@@ -260,34 +249,28 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
         }),
         induced: induced(app_id),
         updates: updates(app_id),
-        // An unmeasured game was not prepared for search by meaning either, so the page is
-        // driven both with the section and without it.
+        // An unmeasured game was not prepared for search by meaning either, so the page is driven
+        // both with the section and without it.
         themes: measured.then(themes),
         paragraph: measured.then(|| PARAGRAPH.to_owned()),
     }
 }
 
-/// A measured game's paragraph, as the writer puts what its themes say.
 const PARAGRAPH: &str = "Players love mixing two factions every run, which 410 reviews praise, \
      and many find the combat tight. The clearest complaint is a black screen on startup, raised \
      in 48 reviews and tied to performance as well. Others say it \"stutters in big fights\".";
 
-/// Every subject counted over one game.
 fn subjects(app_id: u32, reviews: u64) -> Vec<SubjectCount> {
     SHEET
         .iter()
         .enumerate()
         .map(|(slot, category)| {
-            // Descending counts, so sorting has something to reorder and the widest bar is
-            // the first row rather than an accident. The last subject is raised by nobody,
-            // which every real report has and which is the only thing that puts a dash in
-            // the rightmost column of the table.
+            // Descending, so sorting has something to reorder. The last subject is raised by nobody,
+            // the only thing that puts a dash in the rightmost column.
             let quiet = slot + 1 == SHEET.len();
-            // Which game leads a subject is a claim the page only draws where one clears
-            // every other in the figures it prints, so a fixture where every game reports
-            // the same rate exercises none of it. The spread is distinct per game, except on
-            // one subject where every game lands together and the page has to leave the row
-            // unclaimed rather than outline a rounding difference.
+            // A game leads a subject only where it clears every other in the printed figures. The
+            // spread is distinct per game except on one subject where all land together, which the
+            // page must leave unclaimed rather than outline a rounding difference.
             let tied = slot == 5;
             let spread = if tied {
                 0
@@ -315,8 +298,7 @@ fn subjects(app_id: u32, reviews: u64) -> Vec<SubjectCount> {
         .collect()
 }
 
-/// Three quoted claims for every subject anybody raised. A subject nobody raised gets none,
-/// which is how a real report renders a row with a dash in it.
+/// Three quoted claims for every subject anybody raised, none for a subject nobody raised.
 fn examples(app_id: u32, subjects: &[SubjectCount]) -> Vec<(String, Vec<Example>)> {
     subjects
         .iter()
@@ -342,8 +324,6 @@ fn examples(app_id: u32, subjects: &[SubjectCount]) -> Vec<(String, Vec<Example>
         .collect()
 }
 
-/// The terms that separate praise from complaint on the first three subjects, which is what
-/// the page shows under each side and what a reader clicks to narrow the evidence.
 fn said_about(subjects: &[SubjectCount]) -> Vec<SaidAbout> {
     let term = |text: &str, reviews| Term {
         text: text.to_owned(),
@@ -366,8 +346,6 @@ fn said_about(subjects: &[SubjectCount]) -> Vec<SaidAbout> {
         .collect()
 }
 
-/// Two years of months, so the timeline has a line to draw, a quiet month that carries no
-/// rate, and a gap where nobody wrote anything at all.
 fn months(app_id: u32) -> Vec<Month> {
     (0..24)
         .filter(|which| *which != 7)
@@ -401,11 +379,8 @@ fn months(app_id: u32) -> Vec<Month> {
         .collect()
 }
 
-/// A quoted claim and the review it came from.
-///
-/// The review is longer than the claim and longer than the page clips at, because that is
-/// what a real one is: the claim is the one sentence in thirty that earned the count, and the
-/// rest of it is behind a control a reader has to be able to open.
+/// A quoted claim and the review it came from. The review is longer than the page clips at, so
+/// the rest sits behind a control a reader has to be able to open.
 fn example(app_id: u32, which: u16, text: &str, from_the_top: bool) -> Example {
     let whole = format!(
         "{text} {}",
@@ -439,8 +414,6 @@ fn example(app_id: u32, which: u16, text: &str, from_the_top: bool) -> Example {
     }
 }
 
-/// A game measured against a labelled set, including labels this build no longer cuts as
-/// they were labelled, which the page has to account for rather than quietly drop.
 fn agreement(app_id: u32) -> ClaimAgreement {
     let answered = 200 + u64::from(app_id % 5) * 30;
     let agreed = answered * 4 / 5;
@@ -469,8 +442,8 @@ fn agreement(app_id: u32) -> ClaimAgreement {
                     read: labelled + 3,
                     agreed: labelled * 2 / 3,
                     seen: labelled * 2,
-                    // A subject read as one particular other subject is a boundary the
-                    // taxonomy has not settled, and the page says so where it happens.
+                    // A subject read as one particular other subject is a boundary the taxonomy
+                    // has not settled, and the page says so.
                     mistaken_for: (slot == 2).then_some(("difficulty", 7)),
                 }
             })
@@ -484,11 +457,8 @@ fn agreement(app_id: u32) -> ClaimAgreement {
 }
 
 /// Every subject counted again for each kind of reviewer, in shares of the game's own counts.
-///
-/// Veterans complain about the amount of content and newcomers praise the tutorial far more than
-/// anybody else, so the page has findings to list. The Deck holds a dozen reviews, so it has a
-/// kind too small to say anything about. The unmeasured game was read before reviewers were told
-/// apart, which is a page that says so instead.
+/// The Deck has a kind too small to say anything about, and the unmeasured game was read before
+/// reviewers were told apart, which the page says instead.
 fn who(
     app_id: u32,
     reviews: u64,
@@ -501,7 +471,6 @@ fn who(
     let deck = 12;
     let free = reviews / 25;
     let early = reviews * 3 / 10;
-    // In thousandths of the game's reviews.
     let share = |id: &str| match id {
         "under-2-hours" => 110,
         "2-to-10-hours" | "30-to-100-hours" => 230,
@@ -558,8 +527,7 @@ fn who(
         .collect()
 }
 
-/// Subjects this game's own players raise that the sheet has no row for, with the reviews
-/// that earned each one. Only some games have them, and a page with none renders differently.
+/// Subjects this game's players raise that the sheet has no row for. Only some games have them.
 fn induced(app_id: u32) -> Vec<InducedEvidence> {
     if app_id.is_multiple_of(2) {
         return Vec::new();
@@ -589,16 +557,13 @@ fn induced(app_id: u32) -> Vec<InducedEvidence> {
     }]
 }
 
-/// Midnight on 1 January 2023, where the fixture's calendar starts.
 const NEW_YEAR_2023: i64 = 1_672_531_200;
 const DAY: i64 = 86_400;
 
-/// The first game's updates over the two years of its calendar, each with the four weeks either
-/// side counted from reviews made up for it. Between them they draw every way an update can
-/// read: one that moved a complaint and the share recommending the game, one that moved praise,
-/// one that moved nothing, two pairs posted days apart, one with too few reviews before it to
-/// compare, and one the capture holds only days after. The second game was never asked about,
-/// and the rest were asked and posted nothing that reads as an update.
+/// The first game's updates over its calendar, each with the four weeks either side counted from
+/// made-up reviews. Together they draw every way an update can read, including one with too few
+/// reviews before it and one the capture holds only days after. The second game was never asked
+/// about, and the rest posted nothing that reads as an update.
 fn updates(app_id: u32) -> Updates {
     match app_id {
         7 => {}
@@ -610,7 +575,6 @@ fn updates(app_id: u32) -> Updates {
             };
         }
     }
-    // (day of the calendar, title), each posted at three in the afternoon.
     let posted: [(i64, &str); 7] = [
         (72, "Patch 1.1"),
         (74, "Hotfix 1.1.1"),
@@ -644,7 +608,6 @@ fn updates(app_id: u32) -> Updates {
     };
     let (bugs, story, performance) = (slot("bugs"), slot("story"), slot("performance"));
 
-    // Eight reviews a day, none in August 2023, two a day that September.
     let mut reviews = Vec::new();
     for day in 0..731_i64 {
         let per_day = match day {

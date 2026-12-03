@@ -1,17 +1,9 @@
 //! Does a drawn handout still name the claims this build cuts?
 //!
-//! A draw is made once and labelled days later, and the splitter can move in between. A label
-//! carries the byte span of its claim, so a span this build still cuts as one claim finds its
-//! reading wherever that claim now sits. A span it no longer cuts is dropped from every
-//! measurement. That is safe and it is not free: a handout mostly made of spans this build no
-//! longer cuts is a labelling run whose answers cannot be scored, and the quota it costs is the
-//! scarcest thing in this project.
-//!
-//! So before spending one, ask. The spans are in each game's `sample.json`, which stays on the
-//! machine that drew it, and they are ranges into the review as captured, so they are checked
-//! against the capture. A game with no capture here falls back to the copy of the text in
-//! `batches/`, which is the claims rejoined rather than the review as written, and every
-//! markup-heavy review then reads as a claim that moved.
+//! A label carries the byte span of its claim. A span this build no longer cuts is dropped from
+//! every measurement, so a handout of such spans is a labelling run that cannot be scored. Spans
+//! are checked against the capture, not the `batches/` copy, whose claims are rejoined text and
+//! make every markup-heavy review look moved.
 //!
 //!     cargo run --release -p steamgauge-core --example check-draws -- reference/claims data
 
@@ -23,9 +15,8 @@ use steamgauge_core::{figure_text::thousands, read::Depth};
 struct Drawn {
     id: String,
     claims: Vec<Span>,
-    /// Which of the review's claims this draw actually asks about. A revisit hands a labeller
-    /// the whole review and a question about two claims of it, and the rest are along for the
-    /// context. Counting them would say a draw is at risk when nothing at risk is being asked.
+    /// Claims this draw asks about. A revisit hands over the whole review but asks about two of its
+    /// claims, and counting the rest would flag a draw that is not at risk.
     #[serde(default)]
     asked: Option<Vec<u16>>,
 }
@@ -50,9 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "reference/claims".to_owned());
     let library =
         std::path::PathBuf::from(std::env::args().nth(2).unwrap_or_else(|| "data".to_owned()));
-    // A game holds its random draw, and beneath it whatever subsets have been drawn since:
-    // the second reading, the claims the reader declined. Each is a handout somebody will be
-    // asked to label, so each is checked.
+    // The random draw and the subsets drawn since are each a handout to label, so each is checked.
     let mut games: Vec<std::path::PathBuf> = Vec::new();
     for game in std::fs::read_dir(&root)?.filter_map(|entry| entry.ok().map(|found| found.path())) {
         if !game.is_dir() {
@@ -77,8 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         let drawn: Vec<Drawn> = serde_json::from_slice(&std::fs::read(&sample)?)?;
-        // The capture rather than the handout beside it: a span is a range into the review as
-        // captured, and that is what the ingest resolves it against.
+        // The capture, not the handout beside it: spans are ranges into the review as captured.
         let wanted: std::collections::HashSet<&str> =
             drawn.iter().map(|review| review.id.as_str()).collect();
         let texts = match captured(&library, &game, &wanted) {
@@ -94,12 +82,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 missing += review.claims.len();
                 continue;
             };
-            // A drawn span is a byte range into the review as captured, which is what a label
-            // carries and what the ingest resolves against. The claim's text beside it is the
-            // tidied piece, which is the same words with markup and bullets taken out, so the
-            // span and the text are checked apart: a span this build no longer cuts is a label
-            // that cannot be scored, and a span it cuts whose text reads differently is only
-            // the tidying having changed.
+            // A span is a byte range into the captured review, which is what a label carries. The claim's
+            // text is the tidied piece, so the two are checked apart: a span no longer cut cannot be scored,
+            // a text that reads differently is only the tidying.
             let spans = Depth::Deep.spans_of(text);
             for claim in &review.claims {
                 if review
@@ -159,7 +144,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Which game a draw belongs to, whether it is the game's own or a subset beneath it.
 fn app_of(dir: &std::path::Path) -> Option<u32> {
     let named = |path: &std::path::Path| {
         let name = path.file_name().and_then(|name| name.to_str())?;
@@ -168,7 +152,6 @@ fn app_of(dir: &std::path::Path) -> Option<u32> {
     named(dir).or_else(|| dir.parent().and_then(named))
 }
 
-/// The reviews a draw names, as the capture holds them.
 fn captured(
     library: &std::path::Path,
     game: &std::path::Path,
@@ -198,7 +181,6 @@ fn captured(
     Ok(texts)
 }
 
-/// The review text each handed-out batch carries, by review id.
 fn handed_out(
     batches: &std::path::Path,
 ) -> Result<HashMap<String, String>, Box<dyn std::error::Error>> {

@@ -1,10 +1,8 @@
 //! What preparing a game for search costs on this machine: claims a second, and the longest the
-//! card is held by one batch, which every other window on the machine waits behind to be drawn.
+//! card is held by one batch. The snapshot's vectors are removed first, so each run prepares all.
 //!
 //!     cargo run --release -p steamgauge-core --features directml --example prepare-cost -- \
 //!         <a copy of a read game's snapshot, in a folder not named appid=<id>>
-//!
-//! The snapshot's vectors are removed first, so each run prepares all of it.
 
 use std::{
     sync::atomic::AtomicBool,
@@ -15,7 +13,6 @@ use steamgauge_core::{
     figure_text::thousands, meaning, model::default_cache_dir, search_models::SearchEncoder,
 };
 
-/// The name of the first parent folder spelt like a game's, `appid=` and digits in any case.
 fn in_a_game_folder(snapshot: &std::path::Path) -> Option<String> {
     snapshot
         .ancestors()
@@ -32,10 +29,8 @@ fn in_a_game_folder(snapshot: &std::path::Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Why the snapshot is refused, where it lies in a folder spelt like a game's.
-///
-/// A game's folder in the library holds parts the window may be preparing, and the path can
-/// reach it under another name: other letters, or a link.
+/// Why the snapshot is refused. A game's folder in the library holds parts the window may be
+/// preparing, and the path can reach it under another name: other letters, or a link.
 fn refusal(snapshot: &std::path::Path) -> std::io::Result<Option<String>> {
     for resolved in [
         std::path::absolute(snapshot)?,
@@ -61,7 +56,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(why) = refusal(&snapshot)? {
         return Err(why.into());
     }
-    // Where `meaning` keeps a snapshot's vectors.
     let _ = std::fs::remove_dir_all(snapshot.join("meaning"));
 
     let loading = Instant::now();

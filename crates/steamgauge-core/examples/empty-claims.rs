@@ -1,30 +1,19 @@
 //! What share of the claims this build emits say nothing a reader could judge.
 //!
-//! A claim the splitter produces is a question the reader must answer and, in a reference set,
-//! a question a labeller is paid to answer. One that carries no proposition costs exactly as
-//! much as a real one and returns noise: the labellers disagree on it because there is nothing
-//! to agree about, and that disagreement then reads as a hard boundary rather than as junk.
-//!
-//! Every cause below is a different reason a piece of a review is not a claim, counted apart
-//! because the fixes are different and because a total alone cannot say whether a rule landed.
+//! Such a claim costs as much as a real one and returns noise. Causes are counted apart because
+//! the fixes differ. Also reports repeated claims: a template phrase used 500 times is 500 votes.
 //!
 //!     cargo run --release -p steamgauge-core --example empty-claims -- 1091500 1222670
-//!
-//! Also reports the claims that repeat, which are a separate problem with the same source:
-//! boilerplate is real text and says something, but a phrase a template supplies five hundred
-//! times is five hundred votes cast by one author.
 
 use std::collections::HashMap;
 
 use steamgauge_core::figure_text::thousands;
 
-/// Steam's replacement for a word its filter objected to. Whatever the reviewer wrote is gone,
-/// and a claim made only of these is a claim whose content the platform deleted.
+/// Steam's replacement for a word its filter objected to, so the reviewer's own words are gone.
 const CENSORED: char = '\u{2665}';
 
-/// The marks a template offers, ticked or blank. Kept here rather than borrowed from the
-/// splitter so this stays a measurement of the splitter rather than a restatement of it: if
-/// the two lists ever disagree, this reports the difference instead of hiding it.
+/// The marks a template offers, ticked or blank. Kept apart from the splitter's list so this
+/// measures the splitter, and a disagreement between the two shows.
 const BOXES: [char; 10] = [
     '\u{2610}',
     '\u{2611}',
@@ -39,22 +28,15 @@ const BOXES: [char; 10] = [
 ];
 const BLANK: [char; 5] = ['\u{2610}', '\u{25A1}', '\u{1F532}', '\u{1F533}', '\u{2B1C}'];
 
-/// Why a claim carries nothing to judge. Ordered as the checks run, most specific first.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Empty {
-    /// An option the reviewer was offered and did not take. Its text means the opposite of
-    /// what it says, so no answer to it is right.
+    /// An option the reviewer was offered and did not take. Its text means the opposite of what it says.
     Declined,
-    /// An option the reviewer did take, cut away from the heading that says what it answers.
-    /// "Graphics" under "What I enjoy" is a claim; "Graphics" alone is a word.
+    /// An option taken, cut from the heading it answers. "Graphics" under "What I enjoy" is a claim, alone it is a word.
     Orphaned,
-    /// Only Steam's censorship hearts, so the content is deleted.
     Censored,
-    /// Markup the splitter was meant to strip and did not.
     Markup,
-    /// No letter and no digit anywhere: punctuation, emoji or a rule made of dashes.
     Wordless,
-    /// Digits and punctuation only, which is a score with nothing said about it.
     BareNumber,
 }
 
@@ -71,21 +53,18 @@ impl Empty {
     }
 }
 
-/// Whether the claim is a template option, and whether it was chosen.
 fn option(claim: &str) -> Option<bool> {
     let mut chars = claim.trim_start().chars();
     let first = chars.next()?;
-    // A bar of marks drawn to show a score out of ten, not a column of boxes to choose from.
+    // A bar of marks showing a score out of ten, not a column of boxes to choose from.
     if chars.next().is_some_and(|after| BOXES.contains(&after)) {
         return None;
     }
     BOXES.contains(&first).then(|| !BLANK.contains(&first))
 }
 
-/// Whether a ticked option brought its heading with it.
-///
-/// The heading is what supplies the polarity, and a template puts it on its own line above the
-/// group. A claim that holds only the option line has lost it.
+/// Whether a ticked option brought its heading, which supplies the polarity and sits on its own line
+/// above the group.
 fn kept_its_heading(claim: &str) -> bool {
     claim
         .lines()
@@ -107,8 +86,8 @@ fn why_empty(claim: &str) -> Option<Empty> {
         return Some(Empty::Censored);
     }
     let stripped = bare.trim();
-    // A tag, not a bracketed aside: Chinese writes without spaces, so "no space inside the
-    // brackets" alone called every bracketed Chinese sentence markup.
+    // A tag, not a bracketed aside: Chinese has no spaces, so "no space inside the brackets" alone
+    // called every bracketed Chinese sentence markup.
     let tag = stripped
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'));

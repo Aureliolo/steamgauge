@@ -1,9 +1,7 @@
-//! What the writer makes of a game's themes, and how long it takes on this machine's processor,
-//! so its paragraphs are read off real games and its time per game is measured, not guessed.
+//! What the writer makes of a game's themes, and how long it takes on this machine's processor.
 //!
-//! The game has to be prepared for search by meaning already (`themes-check` does that), and the
-//! writer has to be in the model cache. Prints the brief's length, what the writer wrote, what
-//! the check kept of it, and the seconds it took.
+//! The game has to be prepared for search by meaning already (`themes-check` does that) and the
+//! writer has to be in the model cache.
 //!
 //!     cargo run --release -p steamgauge-core --example paragraph-check -- \
 //!         <library> <app id>...
@@ -25,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: paragraph-check <library> <app id>...".into());
     };
     let root = std::path::Path::new(root);
-    // What an earlier release wrote is brought first, so the themes it found are read.
+    // An earlier release's themes are brought first, so the themes it found are read.
     steamgauge_core::current_format::bring_library(root)?;
     let started = std::time::Instant::now();
     let mut loaded = Writer::load(&default_cache_dir())?;

@@ -1,9 +1,7 @@
 //! What the processor half of a reading costs, and where inside it the time goes.
 //!
-//! A reading is a card and a processor taking turns: the card runs the graph, the processor
-//! finds each claim's window and turns the pair into token ids. Which of the two a reading is
-//! waiting on decides what is worth changing, and the answer has moved twice already, so it is
-//! measured here rather than argued about.
+//! A reading is a card running the graph and a processor finding each claim's window and making
+//! token ids. Which one a reading waits on decides what is worth changing, so it is measured.
 //!
 //!     cargo run --release -p steamgauge-core --example encoder-cost -- \
 //!         data models/game-review-reader 245170
@@ -17,7 +15,6 @@ use steamgauge_core::{
     reader::{Asked, ClaimReader},
 };
 
-/// One claim with the review it sits in, owned, as the reading pass queues them.
 struct Queued {
     claim: String,
     review: Arc<str>,
@@ -50,9 +47,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .is_some_and(|facts| facts.headset_only);
     let snapshot = steamgauge_core::embed::latest_snapshot(std::path::Path::new(&out), app_id)?;
 
-    // The same window the reading pass fills, taken from the front of the corpus, and sorted
-    // by length the way the pass sorts it: batches of claims of a size are what the card
-    // actually sees, and a batch of mixed lengths pads to its longest member.
+    // The window the reading pass fills, sorted by length as the pass sorts it: the card sees
+    // batches of claims of a size, and a mixed batch pads to its longest member.
     let mut queued: Vec<Queued> = Vec::with_capacity(wanted);
     steamgauge_core::capture::for_each_row(&snapshot, |row, text| {
         if queued.len() >= wanted {

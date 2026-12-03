@@ -1,15 +1,10 @@
-//! Draws a revisit, as `steamgauge revisit` does, without building the app, and with several
-//! questions at once.
-//!
-//! A round that revises several rules asks a different question of each: the remapping words
-//! under `controls` and `accessibility` everywhere, a headset's controllers only in headset
-//! games. The command asks one, and a second draw over the same game replaces the first.
+//! Draws a revisit as `steamgauge revisit` does, with several questions at once and no app build.
+//! The command asks one, and a second draw over the same game replaces the first. The questions
+//! file is a JSON array of `{"words": [...], "subjects": [...], "apps": [...]}`, each field
+//! optional, words or subjects required.
 //!
 //!     tools/cargo-beside-training.sh run -p steamgauge-core --example draw-revisit -- \
 //!         <questions.json> [reference dir] [reviews per batch]
-//!
-//! The questions file is a JSON array of `{"words": [...], "subjects": [...], "apps": [...]}`,
-//! each field optional, words or subjects required.
 
 use steamgauge_core::figure_text::thousands;
 
