@@ -262,8 +262,8 @@ fn after_package_manager(status: std::process::ExitStatus, path: &Path) -> Resul
     Ok(Then::Restart)
 }
 
-/// An app or an archive is not something a person installs that way, so it is left to be installed
-/// by hand.
+/// Hands the verified file to the installer its kind needs. Where it stays on disk for the person
+/// to install, the `Stop` names its path.
 fn put_in_place(
     install: &Install,
     path: &Path,

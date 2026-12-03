@@ -1,6 +1,6 @@
-//! Long jobs run on three lanes: downloads, which wait on Steam's pace, and reads and preparations,
-//! which hold the card. A lane runs one job at a time, and no job starts on a game another running
-//! job works on. The app's own jobs never run beside the person's: they wait, and a running one is
+//! Long jobs run on three lanes: Steam (downloads, updates, checks, model fetches), the card (reads
+//! and preparations) and files (exports and recounts). A lane runs one job at a time, and no job
+//! starts on a game another running job works on. The app's own jobs never run beside the person's: they wait, and a running one is
 //! stopped and waits again.
 
 use std::{
@@ -33,8 +33,7 @@ pub(super) enum Task {
         app_id: u32,
         language: Option<String>,
     },
-    /// Counts a read game again from its saved readings, without the reader. Takes about a
-    /// minute.
+    /// Counts a read game again from its saved readings, without the reader.
     Recount { app_id: u32 },
     /// A read game made searchable by meaning.
     Prepare { app_id: u32 },
@@ -58,7 +57,7 @@ pub(super) enum Task {
 enum Lane {
     Network,
     Machine,
-    /// Writing pages from what is on disk, which waits on neither Steam nor the card.
+    /// Work from what is on disk, which waits on neither Steam nor the card.
     Files,
 }
 
@@ -927,8 +926,8 @@ async fn refresh_updates(
     }
 }
 
-/// The card decides where one is reached, and the person's choice counts where the machine reads on
-/// its processor.
+/// The person's choice counts where it fits the card or the machine reads on its processor. Else
+/// it is the largest size the card fits.
 pub(super) fn reader_here(settings: &Settings) -> &'static steamgauge_core::reader::Size {
     use steamgauge_core::reader::{Size, fits};
 
@@ -1485,7 +1484,8 @@ async fn prepare(
     .map_err(text)?
 }
 
-/// The writer is fetched once somebody has asked for paragraphs.
+/// The search models are fetched where missing. The writer is fetched only once somebody has asked
+/// for paragraphs.
 async fn fetch_for_prepare(app: &AppHandle, id: u64, writing: bool) -> Result<(), String> {
     use steamgauge_core::{
         search_models::{ENCODER, RERANKER},
@@ -1570,7 +1570,7 @@ fn write_paragraph(
     let Some(written) = loaded.answer(&brief.prompt, stop).map_err(text)? else {
         return Err("stopped".to_owned());
     };
-    // A paragraph the check leaves nothing of is kept as none, so the page does not offer to write
+    // A paragraph the check leaves nothing of is kept empty, so the page does not offer to write
     // one again for the same points.
     let kept = writer::checked(&written, &brief).unwrap_or_default();
     writer::Paragraph::new(kept, snapshot)
@@ -1600,8 +1600,8 @@ async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
         if let Ok(summary) = client.summary(game.app_id).await {
             totals.games.insert(game.app_id, summary.total_reviews);
         }
-        // A game downloaded before the crawler asked for names is listed by its number until
-        // somebody asks. The store is being asked about it anyway.
+        // A game listed by its number was downloaded before names were kept, so the store is asked
+        // for it here.
         if game.name.starts_with("App ") {
             let _ = steamgauge_core::crawl::name_where_missing(&client, &dir, game.app_id).await;
         }

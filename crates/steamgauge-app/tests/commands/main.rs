@@ -128,7 +128,7 @@ const UNTESTED: &[(&str, &str)] = &[(
     "its encoder is a pinned download checked by hash, and the core tests `embed_corpus` on a tiny graph",
 )];
 
-/// The literal has no whitespace.
+/// Takes source with its whitespace removed, and reads the first literal of each call's slice.
 fn started_commands(source: &str) -> Vec<&str> {
     let mut found = Vec::new();
     for call in ["ran(", "ran_with(", "started("] {
