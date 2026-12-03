@@ -1,7 +1,7 @@
 //! Prints each label whose span this build no longer cuts, beside the claims it cuts there now.
 //! A count cannot say whether the move was right: a ballot answer now carrying its heading is a
-//! repair, a sentence now cut in two is a regression. Grouped by joined or split, which are
-//! different findings.
+//! repair, a sentence now cut in two is a regression. Grouped as inside a larger claim or cut into
+//! several, which are different findings.
 //!
 //!     cargo run --release -p steamgauge-core --example unjoined-labels -- 774361
 //!     SHOW=20 cargo run --release -p steamgauge-core --example unjoined-labels -- 774361

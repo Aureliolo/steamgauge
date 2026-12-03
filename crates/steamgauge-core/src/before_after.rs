@@ -50,7 +50,7 @@ pub fn written_by(reviews: &[Dated], kind: usize) -> Vec<Dated> {
         .collect()
 }
 
-/// Every review a game's reading counted, oldest first. Splits at the second an update was posted.
+/// Every review a game's reading counted, oldest first.
 /// A review praises a subject where any of its claims does, chiefly or beside another.
 ///
 /// # Errors
@@ -741,7 +741,7 @@ mod tests {
                 .unwrap()
                 .complaint
         };
-        // 20 of 200 against 30 of 200 is 1.8 standard errors: chance could do it.
+        // 20 of 200 against 30 of 200 is 1.5 standard errors: chance could do it.
         let noise = with((20, 200), (30, 200));
         assert!(noise.z.abs() < CLEAR && !noise.change);
         // 50,000 reviews either side make a point and a half significant, and it is still not

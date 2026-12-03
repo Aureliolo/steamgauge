@@ -16,8 +16,8 @@ pub(crate) fn rank(seed: u64, purpose: &str, id: &str) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// Smallest rather than largest because every caller ranks by a hash, where either is arbitrary
-/// but fixed. A caller wanting the largest can offer a reversed key.
+/// Smallest rather than largest because most callers rank by a hash, where either is arbitrary
+/// but fixed. A caller wanting the largest offers a reversed key.
 pub(crate) struct Smallest<K: Ord, T> {
     limit: usize,
     kept: Vec<(K, T)>,
@@ -55,7 +55,7 @@ impl<K: Ord, T> Smallest<K, T> {
             .collect()
     }
 
-    /// The kept items with their keys, to order against items from another pass.
+    /// The kept items with their keys, smallest first.
     pub(crate) fn take_with_keys(mut self) -> Vec<(K, T)> {
         self.prune();
         self.kept

@@ -1745,7 +1745,7 @@ mod tests {
         }
 
         proptest! {
-            // Each case writes up to five files and every mutant reruns the suite, so this
+            // Each case writes up to four files and every mutant reruns the suite, so this
             // property draws fewer cases than the one above.
             #![proptest_config(ProptestConfig::with_cases(32))]
 
