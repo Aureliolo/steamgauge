@@ -17,8 +17,8 @@ pub struct Staging {
 }
 
 impl Staging {
-    /// Named by a counter, since two stagings can start within one clock tick. A folder a killed
-    /// run left under that name is skipped.
+    /// Named by process id and a counter, so two stagings in one process never share a name. A
+    /// folder a killed run left under that name is skipped.
     fn new(beside: &Path) -> io::Result<Self> {
         static STARTED: AtomicU64 = AtomicU64::new(0);
         Self::first_free(
@@ -104,7 +104,7 @@ pub struct StagedApp {
 }
 
 impl StagedApp {
-    /// The new bundle, until [`swap`] puts it in place. The previous one is here after.
+    /// The new bundle, until [`swap`] puts it in place. After an exchange the previous one is here.
     #[must_use]
     pub fn app(&self) -> &Path {
         &self.app

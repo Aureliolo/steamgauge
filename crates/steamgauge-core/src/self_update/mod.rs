@@ -20,12 +20,11 @@ pub use verify::{Arrived, Builder, RELEASE_BUILD, Refusal, verify};
 pub use semver::Version;
 use sigstore_verify::trust_root::TrustedRoot;
 
-/// The refusal given is the last bundle's, since the first is the release's own and the rest are
-/// GitHub's copies.
+/// The refusal given is the last bundle's, or [`Refusal::NoProvenance`] where there is none.
 ///
 /// # Errors
 ///
-/// Refuses a release no newer than `running` before reading any bundle.
+/// Refuses a release no newer than `running` at once, whatever the other bundles say.
 pub fn verify_any(
     bundles: &[String],
     arrived: &Arrived<'_>,

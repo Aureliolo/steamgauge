@@ -184,8 +184,9 @@ fn hex(bytes: &[u8]) -> String {
         })
 }
 
-/// One given only as a link to a compressed blob is passed over: the release asset is where a
-/// bundle is read from, and the API is only asked where that is missing.
+/// An attestation given only as a link to a compressed blob is passed over: the release asset is
+/// where a bundle is read from, and the API is only asked where that is missing.
+///
 /// # Errors
 ///
 /// Fails on an answer that is not the API's JSON.

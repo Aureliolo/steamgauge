@@ -1,9 +1,7 @@
-//! Whether a downloaded file was built by this repository's release workflow for the release being
-//! installed.
+//! Whether a downloaded file was built by this repository's release workflow for that release.
 //!
-//! The workflow attests SLSA provenance through keyless Sigstore, so no key is held. Checked: who
-//! the certificate was issued to, at which tag, from which repository, and that the signed
-//! statement names this file with the digest it arrived with.
+//! Keyless Sigstore provenance is checked for who the certificate was issued to, at which tag and
+//! from which repository, and that the statement names this file with the digest it arrived with.
 
 use semver::Version;
 use serde::Deserialize;
