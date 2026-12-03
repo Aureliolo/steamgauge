@@ -19,7 +19,7 @@ import shutil
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 import numpy as np
 import torch
@@ -99,6 +99,7 @@ class LengthFree(torch.nn.Module):
         super().__init__()
         self.trunk = trunk
 
+    @override
     def forward(
         self, input_ids: torch.Tensor, attention_mask: torch.Tensor
     ) -> BaseModelOutputWithPast:
@@ -175,6 +176,7 @@ class InFullPrecisionOut(torch.nn.Module):
         super().__init__()
         self.inner = inner
 
+    @override
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> tuple[Any, ...]:
         return tuple(read.float() for read in self.inner(input_ids, attention_mask))
 
@@ -299,14 +301,14 @@ class _Widener:
 
 
 def load_graph(path: Path, *, weights: bool) -> ModelProto:
-    import onnx  # noqa: PLC0415 heavy optional dependency, loaded only when a graph is read
+    import onnx  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only when a graph is read
 
     # onnx annotates its path parameter as a bare PathLike.
     return onnx.load(str(path), load_external_data=weights)  # pyright: ignore[reportUnknownMemberType]
 
 
 def save_graph(model: ModelProto, path: Path) -> None:
-    import onnx  # noqa: PLC0415 heavy optional dependency, loaded only when a graph is written
+    import onnx  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only when a graph is written
 
     # onnx annotates its path parameter as a bare PathLike.
     onnx.save(model, str(path))  # pyright: ignore[reportUnknownMemberType]
@@ -419,8 +421,8 @@ def gather_weights(traced: Path, graph: Path) -> None:
 
     Loading every weight to save them again as one would hold them in memory a second time.
     """
-    import onnx  # noqa: PLC0415 heavy optional dependency, loaded only when a graph is written
-    from onnx.external_data_helper import ExternalDataInfo  # noqa: PLC0415 same dependency
+    import onnx  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only when a graph is written
+    from onnx.external_data_helper import ExternalDataInfo  # ruff: ignore[import-outside-top-level] same dependency
 
     model = load_graph(traced / "model.onnx", weights=False)
     at = 0
@@ -756,7 +758,7 @@ def abstention_lines(
     this export's, so a mismatch cannot silence the wrong subject unseen.
     """
     # confidence imports ONNX Runtime at module start, so it loads only when lines are fitted.
-    from confidence import most_coverage, pooled_folds, softmax  # noqa: PLC0415
+    from confidence import most_coverage, pooled_folds, softmax  # ruff: ignore[import-outside-top-level]
 
     logits, truth, app_ids, theirs = pooled_folds(Path(oof).glob("*.npz"))
     if sorted(theirs) != sorted(subjects):
@@ -918,7 +920,7 @@ def _answers_on(
 ) -> npt.NDArray[np.float32]:
     # Loaded after the tracing process has ended, so its memory is not held beside the parity
     # session's.
-    import onnxruntime  # noqa: PLC0415 heavy optional dependency, loaded after the build ends
+    import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded after the build ends
 
     session = onnxruntime.InferenceSession(str(graph), providers=[provider])
     # ONNX Runtime accepts a provider it does not have and quietly runs somewhere else, so

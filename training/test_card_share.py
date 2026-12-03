@@ -7,6 +7,7 @@ python -m pytest test_card_share.py
 from __future__ import annotations
 
 import time
+from typing import override
 
 import pytest
 import torch
@@ -28,8 +29,9 @@ class Rows(Dataset[Item]):
     def __len__(self) -> int:
         return self.count
 
-    def __getitem__(self, at: int) -> Item:
-        return {"row": torch.tensor(at)}
+    @override
+    def __getitem__(self, index: int) -> Item:
+        return {"row": torch.tensor(index)}
 
 
 def held(monkeypatch: pytest.MonkeyPatch, gigabytes: float | None, device: str) -> list[float]:

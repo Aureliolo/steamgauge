@@ -1,0 +1,11 @@
+[environment]
+extra-paths = [".", "typings"]
+
+[rules]
+all = "error"
+# Torch and transformers return Any, and a cast at each site would only restate the annotation.
+unsound-assignment = "ignore"
+unsound-return = "ignore"
+unsound-yield = "ignore"
+# These tests and reports treat None and an empty value alike, and `is None` would change what they do.
+truthiness-test-of-none-union = "ignore"

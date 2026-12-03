@@ -31,18 +31,15 @@ HERE = Path(__file__).resolve().parent
 class Recorder:
     """Stands in for a transformers class: answers with what it was asked for."""
 
-    name: str | Path
-    options: dict[str, object]
-    init_kwargs: dict[str, object]
+    def __init__(self, name: str | Path, options: dict[str, object]) -> None:
+        self.name = name
+        self.options = options
+        self.init_kwargs = dict(options)
 
     @classmethod
     def from_pretrained(cls, name: str | Path, /, **options: object) -> Self:
         """Return an instance that remembers the name and options it was given."""
-        loaded = cls()
-        loaded.name = name
-        loaded.options = options
-        loaded.init_kwargs = dict(options)
-        return loaded
+        return cls(name, options)
 
 
 def test_a_name_missing_from_the_table_is_refused_and_told_how_to_add_it() -> None:

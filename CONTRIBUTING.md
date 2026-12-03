@@ -20,6 +20,7 @@ cargo test --locked --workspace
 pipx run ruff==0.17.6 check training && pipx run ruff==0.17.6 format --check training
 bash -c "cd training && python -m pytest -q"
 bash -c "cd training && pipx run pyright==1.1.414 --pythonpath .venv/Scripts/python.exe ."
+bash -c "cd training && pipx run ty==1.0.0 check --python .venv ."
 node --test tools/release/release.test.mjs
 bash tools/release/winget-submit-test.sh
 ```

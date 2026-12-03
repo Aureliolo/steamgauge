@@ -97,10 +97,11 @@ def test_a_model_is_scored_against_both_labellers_where_there_are_two() -> None:
     found = scored_twice(predicted, truth, claims, index_of)
     assert "claims" in found
     assert found["claims"] == 2
-    assert found["against_first"] == 0.5
-    assert found["against_second"] == 1.0
-    assert found["against_either"] == 1.0
-    assert found["where_both_agree"] == {"claims": 1, "accuracy": 1.0}
+    # ty narrows `in` on the empty Nothing to a TypedDict without the other keys.
+    assert found["against_first"] == 0.5  # ty: ignore[invalid-typed-dict-key]
+    assert found["against_second"] == 1.0  # ty: ignore[invalid-typed-dict-key]
+    assert found["against_either"] == 1.0  # ty: ignore[invalid-typed-dict-key]
+    assert found["where_both_agree"] == {"claims": 1, "accuracy": 1.0}  # ty: ignore[invalid-typed-dict-key]
     assert scored_twice(predicted, truth, [claim(1, 2)], index_of) == {}
 
 

@@ -672,7 +672,7 @@ def _stage_readers(
 
     # export imports torch and transformers, which a dry run of the search and dataset
     # repositories does not otherwise need.
-    import export  # noqa: PLC0415 heavy optional dependency, loaded only when a reader is staged
+    import export  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only when a reader is staged
 
     for size in sizes.load()["sizes"]:
         if not size["ships"]:
@@ -763,7 +763,7 @@ def _stage_writer(
 
 def _upload(owner: str, tag: str, uploads: Uploads) -> dict[str, str]:
     # A dry run needs no Hugging Face client, or the token it reads.
-    from huggingface_hub import CommitOperationAdd, HfApi  # noqa: PLC0415 loaded only to upload
+    from huggingface_hub import CommitOperationAdd, HfApi  # ruff: ignore[import-outside-top-level] loaded only to upload
 
     api = HfApi()
     commits: dict[str, str] = {}

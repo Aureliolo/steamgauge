@@ -85,7 +85,8 @@ def test_a_page_is_asked_of_the_web_api_with_its_arguments_as_one_json_value(
         ) -> Literal[False]:
             return False
 
-        def read(self) -> bytes:
+        @staticmethod
+        def read() -> bytes:
             return json.dumps({"response": {"reviews": [], "cursor": "c+/="}}).encode()
 
     def urlopen(request: urllib.request.Request, **_: object) -> Answer:

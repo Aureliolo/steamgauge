@@ -1,0 +1,20 @@
+# Only pyright reads this file. Ruff, pytest and ty have their own.
+[tool.pyright]
+include = ["."]
+exclude = [".venv", "runs"]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "strict"
+reportMissingModuleSource = "error"
+reportImplicitOverride = "error"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportImportCycles = "error"
+reportUninitializedInstanceVariable = "error"
+reportPropertyTypeMismatch = "error"
+reportCallInDefaultInitializer = "error"
+# A discarded result is the normal case, and an ignored coroutine is caught by reportUnusedCoroutine.
+reportUnusedCallResult = "none"
+# It demands super().__init__() on classes whose only base is object.
+reportMissingSuperCall = "none"
+# Ruff's explicit-string-concatenation rule forbids the `+` form this one would push wrapped strings to.
+reportImplicitStringConcatenation = "none"

@@ -1,8 +1,0 @@
-{
-  "include": ["."],
-  "exclude": [".venv", "runs"],
-  "venvPath": ".",
-  "venv": ".venv",
-  "typeCheckingMode": "strict",
-  "reportMissingModuleSource": "error"
-}

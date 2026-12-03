@@ -19,6 +19,7 @@ import argparse
 import itertools
 import json
 import math
+import operator
 import re
 import shutil
 import subprocess
@@ -112,7 +113,7 @@ class TextTokenizer(Protocol):
         text: str,
         pair: str | None = None,
         /,
-        **kwargs: Any,  # noqa: ANN401 mirrors transformers' open keyword set
+        **kwargs: Any,  # ruff: ignore[any-type] mirrors transformers' open keyword set
     ) -> Mapping[str, Any]: ...
 
 
@@ -667,6 +668,7 @@ class ClaimReader(torch.nn.Module):
         self.polarity = torch.nn.Linear(width, len(POLARITIES))
         self.aspects = torch.nn.Linear(width, subjects * ASPECT_ANSWERS) if aspects else None
 
+    @override
     def forward(
         self, input_ids: torch.Tensor, attention_mask: torch.Tensor
     ) -> tuple[torch.Tensor, ...]:
@@ -724,6 +726,7 @@ class Passes(torch.nn.Module):
         )
         return (p for p in super().parameters(recurse) if id(p) not in unread)
 
+    @override
     def forward(
         self, input_ids: torch.Tensor, attention_mask: torch.Tensor
     ) -> tuple[torch.Tensor, ...]:
@@ -783,7 +786,7 @@ def adapt(model: ClaimReader, rank: int) -> None:
 
     For a backbone too large to fine-tune whole here, so a teacher only. The heads stay trainable.
     """
-    from peft import LoraConfig, get_peft_model  # noqa: PLC0415 peft is needed only for LoRA runs
+    from peft import LoraConfig, get_peft_model  # ruff: ignore[import-outside-top-level] peft is needed only for LoRA runs
 
     model.trunk.gradient_checkpointing_enable(
         gradient_checkpointing_kwargs={"use_reentrant": False}
@@ -899,7 +902,7 @@ def risk_coverage(
 
     meeting = [point for point in curve if point["accuracy"] >= min_accuracy]
     if meeting:
-        best = max(meeting, key=lambda point: point["coverage"])
+        best = max(meeting, key=operator.itemgetter("coverage"))
         return curve, {
             "threshold": best["threshold"],
             "coverage": best["coverage"],
@@ -911,7 +914,7 @@ def risk_coverage(
     # `met` flag is what stops it being read as though it had cleared it.
     if not curve:
         return curve, {"threshold": 1.0, "coverage": 0.0, "accuracy": None, "met": False}
-    best = max(curve, key=lambda point: point["accuracy"])
+    best = max(curve, key=operator.itemgetter("accuracy"))
     return curve, {
         "threshold": best["threshold"],
         "coverage": best["coverage"],
@@ -1258,7 +1261,7 @@ def git_sha() -> str:
     if git is None:
         return "unknown"
     try:
-        return subprocess.check_output([git, "rev-parse", "HEAD"], text=True).strip()  # noqa: S603 fixed arguments to the resolved git
+        return subprocess.check_output([git, "rev-parse", "HEAD"], text=True).strip()  # ruff: ignore[subprocess-without-shell-equals-true] fixed arguments to the resolved git
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
@@ -1740,9 +1743,10 @@ def report_epoch(metrics: Metrics, epoch: int, min_accuracy: float) -> None:
     )
     aspect_report = metrics["aspects"]
     if aspect_report is not None and "all" in aspect_report:
-        beyond = aspect_report["beyond_the_first"]
+        # ty narrows `in` on the empty Nothing to a TypedDict without the other keys.
+        beyond = aspect_report["beyond_the_first"]  # ty: ignore[invalid-typed-dict-key]
         print(
-            f"  aspects: F1 {aspect_report['all']['f1']:.3f}, beyond the first subject "
+            f"  aspects: F1 {aspect_report['all']['f1']:.3f}, beyond the first subject "  # ty: ignore[not-subscriptable]
             f"F1 {beyond['f1'] or 0:.3f} on {beyond['covered']:,} covered"
         )
     answers = (
@@ -1764,11 +1768,11 @@ def report_read_twice(twice: ReadTwice | Nothing) -> None:
     if "claims" in twice:
         print(
             f"  on the {twice['claims']:,} held-out claims read twice: "
-            f"{twice['against_first']:.3f} against the first labeller, "
-            f"{twice['against_second']:.3f} against the second, "
-            f"{twice['against_either']:.3f} against either, "
-            f"{twice['where_both_agree']['accuracy'] or 0:.3f} on the "
-            f"{twice['where_both_agree']['claims']:,} they agree on"
+            f"{twice['against_first']:.3f} against the first labeller, "  # ty: ignore[invalid-typed-dict-key]
+            f"{twice['against_second']:.3f} against the second, "  # ty: ignore[invalid-typed-dict-key]
+            f"{twice['against_either']:.3f} against either, "  # ty: ignore[invalid-typed-dict-key]
+            f"{twice['where_both_agree']['accuracy'] or 0:.3f} on the "  # ty: ignore[invalid-typed-dict-key]
+            f"{twice['where_both_agree']['claims']:,} they agree on"  # ty: ignore[invalid-typed-dict-key]
         )
 
 
@@ -1928,7 +1932,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     # identical settings land apart. Comparing configurations means separating
     # that from the difference being measured, which means being able to repeat a run.
     manual_seed(args.seed)
-    np.random.seed(args.seed)  # noqa: NPY002 seeds the global generator that library code draws from
+    np.random.seed(args.seed)  # ruff: ignore[numpy-legacy-random] seeds the global generator that library code draws from
 
     data = labelled(args)
     micro = micro_batch(args)
@@ -1991,7 +1995,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     # The averaged weights are the run's weights from here on: what is scored below, what the
     # held-out games are read with, and what is saved.
     if optimisation.averaged is not None:
-        averaged_module: torch.nn.Module = optimisation.averaged.module  # pyright: ignore[reportUnknownMemberType]  # AveragedModel.module is unannotated in torch
+        averaged_module: torch.nn.Module = (
+            optimisation.averaged.module
+        )  # AveragedModel.module is unannotated in torch
         model.load_state_dict(averaged_module.state_dict())
 
     # Scored once more outside the loop, so what `run.json` reports is measured from the same
