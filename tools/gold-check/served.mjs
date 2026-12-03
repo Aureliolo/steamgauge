@@ -54,7 +54,9 @@ const server = createServer((request, reply) => {
   }
   reply.writeHead(404).end();
 });
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+await new Promise((ok) => {
+  server.listen(0, '127.0.0.1', ok);
+});
 const served = `http://127.0.0.1:${server.address().port}/`;
 
 // Returns the subject picked, so the answer the server receives can be checked against it.

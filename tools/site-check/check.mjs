@@ -43,7 +43,9 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end();
   }
 });
-await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+await new Promise((ready) => {
+  server.listen(0, '127.0.0.1', ready);
+});
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 const pages = (await readdir(folder))

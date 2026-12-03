@@ -16,7 +16,7 @@ on:
   # Every pull request, whatever it targets, so that one stacked on another is checked too.
   pull_request:
   schedule:
-    - cron: "43 2 * * 1"
+    - cron: 43 2 * * 1
   workflow_dispatch:
 
 permissions: {}

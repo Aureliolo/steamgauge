@@ -4,7 +4,7 @@
 # lock file cataloger is the one that reads it; it is named so that a change to syft's defaults
 # cannot quietly leave it out.
 select-catalogers:
-  - '+rust-cargo-lock-cataloger'
+  - +rust-cargo-lock-cataloger
 
 # Every file that ships, with its digest, so a consumer can check the archive against the SBOM
 # member by member rather than only as a whole.

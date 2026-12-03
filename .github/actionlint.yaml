@@ -5,4 +5,4 @@
 paths:
   .github/workflows/**/*.{yml,yaml}:
     ignore:
-      - 'specifying action "\$/\.github/actions/[^"]+" in invalid format because ref is missing'
+      - specifying action "\$/\.github/actions/[^"]+" in invalid format because ref is missing

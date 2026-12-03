@@ -131,7 +131,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       kinds: [
         splitKind('under-2-hours', 'Under 2 hours', 1650, gap(0.62, 0.87, -14.2)),
         splitKind('2-to-10-hours', '2 to 10 hours', 3450, gap(0.83, 0.86, -2.1)),
-        splitKind('10-to-30-hours', '10 to 30 hours', 3750, gap(0.88, 0.84, 3.0)),
+        splitKind('10-to-30-hours', '10 to 30 hours', 3750, gap(0.88, 0.84, 3)),
         splitKind('30-to-100-hours', '30 to 100 hours', 3450, gap(0.9, 0.84, 5.3)),
         splitKind('100-hours-or-more', '100 hours or more', 2700, gap(0.91, 0.84, 6.1)),
       ],
@@ -744,7 +744,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
           }),
           others_corrected: null,
           praise: gap(0.107, 0.07, 3.1),
-          raised: gap(0.37, 0.24, 13.0),
+          raised: gap(0.37, 0.24, 13),
           these: narrowed(
             first,
             figures({
@@ -1073,7 +1073,9 @@ const STUB_DELTA_SEARCH = /delta/iu;
       fill.addColorStop(1, `hsl(${(hue + 50) % 360} 60% 55%)`);
       paint.fillStyle = fill;
       paint.fillRect(0, 0, 460, 215);
-      const picture = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+      const picture = await new Promise((done) => {
+        canvas.toBlob(done, 'image/png');
+      });
       return picture.arrayBuffer();
     },
     before_after: ({ appId, gid, kind }) => beforeAfter(appId, gid, kind),

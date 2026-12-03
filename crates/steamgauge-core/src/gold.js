@@ -285,7 +285,7 @@
     const seen = {};
     const letters = own(category);
     for (const ch of letters) {
-      if (Alphabet.indexOf(ch) >= 0 && !spent[ch] && !seen[ch]) {
+      if (Alphabet.includes(ch) && !spent[ch] && !seen[ch]) {
         seen[ch] = true;
         count += 1;
       }
@@ -301,7 +301,7 @@
     const category = waiting.shift();
     const tried = `${own(category)} ${Alphabet}`;
     for (const ch of tried) {
-      if (Alphabet.indexOf(ch) >= 0 && !spent[ch]) {
+      if (Alphabet.includes(ch) && !spent[ch]) {
         spent[ch] = true;
         keys[category.id] = ch;
         break;
@@ -420,7 +420,7 @@
     const named = [question.was.subject].concat((question.shown || []).map((said) => said.subject));
     html.push('<div class="rules">');
     for (const category of categories) {
-      if (named.indexOf(category.id) === -1) {
+      if (!named.includes(category.id)) {
         continue;
       }
       html.push(

@@ -659,7 +659,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: tools
       - name: Check
-        run: npx --prefix tools biome ci .
+        run: npx --prefix tools biome ci --error-on-warnings .
 
   # The PowerShell scripts, with PSScriptAnalyzer's optional rules on (PSScriptAnalyzerSettings.psd1).
   powershell:

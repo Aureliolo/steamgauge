@@ -14,10 +14,11 @@ function sizeAbout(option, lines) {
   if (option.agreement === undefined) {
     return [lines.join(' ')];
   }
-  const said = [option.name === 'small' ? 'Faster.' : '', ...lines];
-  said.push(
+  const said = [
+    option.name === 'small' ? 'Faster.' : '',
+    ...lines,
     `${share.format(option.agreement)} agreement at 80% coverage on ${option.agreement_games} held-out games.`,
-  );
+  ];
   return [said.filter(Boolean).join(' '), ' ', accuracyLink()];
 }
 

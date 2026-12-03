@@ -24,7 +24,7 @@ on:
   # lines too: the diff is taken from the base it targets.
   pull_request:
   schedule:
-    - cron: "17 4 * * 2"
+    - cron: 17 4 * * 2
   # The weekly run, started by hand.
   workflow_dispatch:
 

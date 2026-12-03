@@ -27,5 +27,14 @@ rules:
     forbid-undeclared-aliases: true
     forbid-duplicated-anchors: true
     forbid-unused-anchors: true
+  # GitHub's schemas fix the order that reads best (name, then uses or run, then with), and
+  # alphabetical order would put `steps` before `name` and `run` before `name`.
   key-ordering: disable
-  quoted-strings: disable
+  quoted-strings:
+    quote-type: any
+    required: only-when-needed
+  empty-values:
+    # A trigger with no options is written `pull_request:`.
+    forbid-in-block-mappings: false
+    forbid-in-flow-mappings: true
+    forbid-in-block-sequences: true
