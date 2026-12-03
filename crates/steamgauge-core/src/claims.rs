@@ -1,7 +1,9 @@
-//! Splits a review into the separate points it makes, because one vector for a multi-topic
-//! review is an average that sits nearest to none of them. The split is deliberately
-//! mechanical: sentence terminators and nothing else, no grammar, no model, no language
-//! detection. A wrong split costs one claim in the wrong category, which is measurable.
+//! Splits a review into the separate points it makes, because one vector for a multi-topic review
+//! is an average that sits nearest to none of them.
+//!
+//! The split is deliberately mechanical: sentence terminators and nothing else, no grammar, no
+//! model, no language detection. A wrong split costs one claim in the wrong category, which is
+//! measurable.
 
 /// Template marks: hollow boxes and checks. A lone cross is deliberately absent. It is a
 /// rejected option in one template and a listed fault in the next, so any reading of it is

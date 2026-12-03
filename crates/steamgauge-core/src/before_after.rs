@@ -1,6 +1,7 @@
 //! Each subject before and after one of a game's updates: the four weeks either side, compared by
-//! the rules of what moved lately ([`crate::moves`]). A change found here happened across the
-//! update. Nothing here says the update is why.
+//! the rules of what moved lately ([`crate::moves`]).
+//!
+//! A change found here happened across the update. Nothing here says the update is why.
 
 use std::{collections::HashMap, path::Path};
 
@@ -332,9 +333,10 @@ pub fn of_game(out_dir: &Path, snapshot: &Path, reading: &ReadReport) -> Result<
     })
 }
 
-/// The updates the most reviews followed, up to `how_many`, oldest first. Updates with too few
-/// reviews either side, or within four weeks of one taken, are skipped, so a launch and its
-/// hotfixes are one moment.
+/// The updates the most reviews followed, up to `how_many`, oldest first.
+///
+/// Updates with too few reviews either side, or within four weeks of one taken, are skipped, so a
+/// launch and its hotfixes are one moment.
 #[must_use]
 pub fn biggest(arounds: &[Around], how_many: usize) -> Vec<&Around> {
     let mut ranked: Vec<&Around> = arounds.iter().filter(|one| one.enough).collect();
@@ -356,8 +358,10 @@ pub fn biggest(arounds: &[Around], how_many: usize) -> Vec<&Around> {
 }
 
 /// Where a moment falls on a timeline of `months` (oldest first, a column each), in columns from
-/// its left edge. A month with no reviews has no column, so a moment in one sits where the next
-/// column starts. None outside the months drawn.
+/// its left edge.
+///
+/// A month with no reviews has no column, so a moment in one sits where the next column starts.
+/// None outside the months drawn.
 #[must_use]
 pub fn position(at: i64, months: &[Month]) -> Option<f64> {
     let label = crate::time::year_month(at);

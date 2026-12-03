@@ -1,6 +1,8 @@
-//! Splits a corpus into date windows small enough to crawl independently. Valve honours
-//! `start_date`/`end_date`, so windows are halved by count until each holds few enough reviews.
-//! Equal time spans would not work, because reviews cluster hard around release and sales.
+//! Splits a corpus into date windows small enough to crawl independently.
+//!
+//! Valve honours `start_date`/`end_date`, so windows are halved by count until each holds few
+//! enough reviews. Equal time spans would not work, because reviews cluster hard around release and
+//! sales.
 
 use crate::{Result, api::SteamClient};
 

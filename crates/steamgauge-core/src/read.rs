@@ -537,8 +537,10 @@ fn read_with(
 }
 
 /// Counts a corpus again from the readings already written, without the model, so a change to the
-/// counting (which words stand out, how a month is cut) costs no re-read. The provenance must be
-/// the reader that answered, since its language lines are part of the counting.
+/// counting (which words stand out, how a month is cut) costs no re-read.
+///
+/// The provenance must be the reader that answered, since its language lines are part of the
+/// counting.
 ///
 /// # Errors
 ///

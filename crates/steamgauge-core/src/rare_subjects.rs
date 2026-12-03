@@ -1,7 +1,9 @@
 //! Finding claims about the subjects the labelled set has fewest labels for, by keyword or by
-//! neighbours. A keyword list says where claims tend to be found, not what a subject means, so a
-//! loose one costs only a labelled claim. Aim a draw at games that could hold the subject:
-//! `licensing` and `vr` otherwise find film comparisons and "has no VR".
+//! neighbours.
+//!
+//! A keyword list says where claims tend to be found, not what a subject means, so a loose one
+//! costs only a labelled claim. Aim a draw at games that could hold the subject: `licensing` and
+//! `vr` otherwise find film comparisons and "has no VR".
 
 use std::path::Path;
 
@@ -437,10 +439,11 @@ const fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-/// Every labelled claim is a query, not a centroid: `policy` spans DRM, region locks and
-/// delistings, and their mean is near none of them. The common subjects' claims are queries too, or
-/// one short query pulls in every short claim. A nearest-neighbour vote, with every labelled claim
-/// voting.
+/// Every labelled claim is a query, not a centroid:
+///
+/// `policy` spans DRM, region locks and delistings, and their mean is near none of them. The common
+/// subjects' claims are queries too, or one short query pulls in every short claim. A
+/// nearest-neighbour vote, with every labelled claim voting.
 #[derive(Debug)]
 pub struct Neighbours {
     /// In [`KEYWORDS`] order.
@@ -592,9 +595,11 @@ pub struct Retrieved {
 }
 
 /// Embeds the corpus as it goes, because a stored vector file cut by another splitter names claims
-/// this one does not. There is deliberately no floor on the margin: [`Retrieved::by_subject`] says
-/// whether a subject was worth drawing. Every review carries `subset: "retrieved"`, and no
-/// prevalence figure may count one.
+/// this one does not.
+///
+/// There is deliberately no floor on the margin: [`Retrieved::by_subject`] says whether a subject
+/// was worth drawing. Every review carries `subset: "retrieved"`, and no prevalence figure may
+/// count one.
 ///
 /// # Errors
 ///

@@ -1,7 +1,9 @@
 //! Whether a downloaded file was built by this repository's release workflow for the release being
-//! installed. The workflow attests SLSA provenance through keyless Sigstore, so no key is held.
-//! Checked: who the certificate was issued to, at which tag, from which repository, and that the
-//! signed statement names this file with the digest it arrived with.
+//! installed.
+//!
+//! The workflow attests SLSA provenance through keyless Sigstore, so no key is held. Checked: who
+//! the certificate was issued to, at which tag, from which repository, and that the signed
+//! statement names this file with the digest it arrived with.
 
 use semver::Version;
 use serde::Deserialize;
@@ -100,8 +102,10 @@ struct Subject {
 }
 
 /// Sigstore checks the certificate chain, timestamp, transparency log, envelope signature and that
-/// the statement lists the file's digest. This checks what Sigstore leaves to the caller: identity,
-/// issuer, build claims, statement type and that the subject carrying the digest is this file.
+/// the statement lists the file's digest.
+///
+/// This checks what Sigstore leaves to the caller: identity, issuer, build claims, statement type
+/// and that the subject carrying the digest is this file.
 ///
 /// # Errors
 ///

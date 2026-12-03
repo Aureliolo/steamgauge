@@ -1,6 +1,8 @@
 //! Models small enough to write out in a test: an ONNX graph of a few tables and a tokenizer of a
-//! few words. The graph is written as protobuf field by field, needing only std. Each output is a
-//! table looked up by token id and optionally summed, so a test's assertions follow by arithmetic.
+//! few words.
+//!
+//! The graph is written as protobuf field by field, needing only std. Each output is a table looked
+//! up by token id and optionally summed, so a test's assertions follow by arithmetic.
 
 use std::path::Path;
 

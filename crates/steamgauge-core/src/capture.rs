@@ -1,7 +1,8 @@
-//! Immutable Parquet capture of what Valve served. Every row carries `raw_json`, as it arrived,
-//! beside the typed columns, because a corpus is expensive to rebuild and Valve may add fields.
-//! Append-only: a sweep writes beside the original rows, and [`Newest`] decides once which
-//! version counts.
+//! Immutable Parquet capture of what Valve served.
+//!
+//! Every row carries `raw_json`, as it arrived, beside the typed columns, because a corpus is
+//! expensive to rebuild and Valve may add fields. Append-only: a sweep writes beside the original
+//! rows, and [`Newest`] decides once which version counts.
 
 use std::{collections::HashMap, fs::File, path::Path, sync::Arc};
 
@@ -23,9 +24,10 @@ use serde_json::Value;
 
 use crate::{Error, Result};
 
-/// The newest copy of every id a sweep has written, by last-edit time then sweep. A row counts only
-/// if it is that copy or its id is not here. One entry per swept review, so it fits in memory, and
-/// it is built from the sweep files at every pass.
+/// The newest copy of every id a sweep has written, by last-edit time then sweep.
+///
+/// A row counts only if it is that copy or its id is not here. One entry per swept review, so it
+/// fits in memory, and it is built from the sweep files at every pass.
 #[derive(Debug, Default)]
 pub struct Newest {
     /// Id to the last-edit time of the copy that counts and the sweep holding it.
@@ -911,8 +913,9 @@ pub fn reviews_for<S: std::hash::BuildHasher + Sync>(
 }
 
 /// Everything Steam shows about a review except its words and author, which are not ours to
-/// publish, plus a fingerprint of the labelled words. It tells a fetcher whether an edit since may
-/// have moved the byte offsets a label names.
+/// publish, plus a fingerprint of the labelled words.
+///
+/// It tells a fetcher whether an edit since may have moved the byte offsets a label names.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[expect(
     clippy::struct_excessive_bools,

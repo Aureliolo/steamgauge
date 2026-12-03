@@ -1,4 +1,5 @@
 //! Reading one claim with the trained model, which abstains below the threshold recorded beside it.
+//!
 //! A claim that gets no subject is counted as unclassified, never filed under whatever scored
 //! highest: without abstention a rate is one of nearest matches, not of mentions, and a review
 //! reading "gfg" would come back as graphics and art.
@@ -421,8 +422,10 @@ pub const SIZES: &[Size] = &[
 ];
 
 /// The largest size that fits, leaving room for what else uses the card: two gigabytes of its own
-/// card, or half of a card shared with the processor. The smallest where no card is reached, which
-/// is where a reading starts on a processor, not where it has to stay: see [`on_the_processor`].
+/// card, or half of a card shared with the processor.
+///
+/// The smallest where no card is reached, which is where a reading starts on a processor, not where
+/// it has to stay: see [`on_the_processor`].
 #[must_use]
 pub fn fits(card: Option<crate::card::Card>, reaches_a_card: bool) -> &'static Size {
     let smallest = &SIZES[0];
@@ -620,9 +623,8 @@ impl ClaimReader {
         let mut tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
             .map_err(|e| Error::Tokenizer(e.to_string()))?;
         // Offsets come from a tokenizer that cuts nothing and the pair from one that cuts to the
-        // budget. A trainer-saved tokenizer carries padding and truncation, so its offsets would be
-        // one entry per budget token whatever the review says, and the claim would not be found
-        // among them.
+        // budget. A trainer-saved tokenizer pads and truncates, so its offsets would be one entry
+        // per budget token whatever the review says, and the claim would not be found among them.
         let mut whole = tokenizer.clone();
         whole.with_padding(None);
         whole
@@ -634,10 +636,9 @@ impl ClaimReader {
             .with_truncation(Some(crate::model::cut_at(provenance.max_tokens)))
             .map_err(|e| Error::Tokenizer(e.to_string()))?;
 
-        // Proved once rather than trusted: a tokenizer that pads or truncates hands back offsets
-        // that do not describe the text, and every answer still looks like an answer. The probe is
-        // short because padding shows only on text under the budget, and long enough to be several
-        // tokens.
+        // Proved once rather than trusted: a tokenizer that pads or truncates hands back offsets that
+        // do not describe the text, and every answer still looks like one. The probe is short since
+        // padding shows only on text under the budget, yet several tokens long.
         let probe = "the quick brown fox jumps over the lazy dog";
         let covered = whole
             .encode(probe, false)
@@ -1327,10 +1328,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reader_whose_languages_all_declined_says_nothing_rather_than_everything() {
-        // No map at all is a reader exported before the axis existed, and it reads as it always
-        // did. An empty map is a reader that found no language it could keep a promise in, and
-        // answering anyway is the failure the axis exists to stop. It costs every answer, and that
-        // is wanted.
+        // No map at all is a reader exported before the axis existed, and it reads as it always did.
+        // An empty map is a reader that found no language it could keep a promise in. Answering
+        // anyway is the failure the axis exists to stop, so it costs every answer, as wanted.
         let silent = speaking(&[Some(0.55)], serde_json::json!({}));
         assert!(silent.bar(0, "english").is_infinite());
 
@@ -1340,10 +1340,9 @@ pub(crate) mod tests {
 
     #[test]
     fn offsets_that_do_not_describe_the_review_give_a_window_of_nothing() {
-        // A warning about where offsets must come from: a trainer-saved tokenizer pads and
-        // truncates, so a review read through it gives exactly `max_tokens` entries, the tail
-        // padding at (0, 0). The claim is then looked for among offsets that describe nothing, and
-        // the window still comes back a string.
+        // A trainer-saved tokenizer pads and truncates, so a review read through it gives exactly
+        // `max_tokens` entries, the tail padding at (0, 0). The claim is then looked for among
+        // offsets that describe nothing, and the window still comes back a string.
         let real: Vec<(usize, usize)> = (0..10).map(|token| (token * 5, token * 5 + 4)).collect();
         let padded: Vec<(usize, usize)> = real
             .iter()

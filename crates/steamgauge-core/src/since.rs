@@ -1,7 +1,10 @@
-//! What moved in a game since a person last looked at it: the reviews read in between, held
-//! against the twelve months before the capture that was seen, with the `moves` module's floors and
-//! two-proportion test. This holds only where both readings share reader, lines, language and
-//! depth. The bar is four standard errors, since every look at every game tests about fifty shares.
+//! What moved in a game since a person last looked at it.
+//!
+//! The reviews read in between are held against the twelve months before the capture that was
+//! seen, with the `moves` module's floors and two-proportion test.
+//!
+//! This holds only where both readings share reader, lines, language and depth. The bar is four
+//! standard errors, since every look at every game tests about fifty shares.
 
 use std::{collections::BTreeMap, path::Path};
 

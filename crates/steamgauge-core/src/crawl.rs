@@ -612,10 +612,11 @@ impl SweepReport {
 /// time says.
 const SWEEP_SLACK: i64 = 24 * 60 * 60;
 
-/// One walk in last-edit order finds edits and arrivals alike and stops at the watermark. Rows land
-/// in a sweep file of their own, so nothing captured is touched. `stop` is checked between pages,
-/// and a stopped sweep returns [`crate::Error::Stopped`] leaving an unfinished file no reader looks
-/// for.
+/// One walk in last-edit order finds edits and arrivals alike and stops at the watermark.
+///
+/// Rows land in a sweep file of their own, so nothing captured is touched. `stop` is checked
+/// between pages, and a stopped sweep returns [`crate::Error::Stopped`] leaving an unfinished file
+/// no reader looks for.
 ///
 /// # Errors
 ///

@@ -1,7 +1,8 @@
-//! Two labellers on the same claims, and how far apart they are. Raw agreement is not enough
-//! on its own, since most claims share one subject and habit alone would agree often: Cohen's
-//! kappa subtracts that. Fields are reported apart because they fail differently, and `ambiguous`
-//! is a judgement about the taxonomy.
+//! Two labellers on the same claims, and how far apart they are.
+//!
+//! Raw agreement is not enough on its own, since most claims share one subject and habit alone
+//! would agree often: Cohen's kappa subtracts that. Fields are reported apart because they fail
+//! differently, and `ambiguous` is a judgement about the taxonomy.
 
 use std::{
     cmp::Reverse,
@@ -139,8 +140,9 @@ pub fn over(paired: &Paired) -> Reliability {
 }
 
 /// Whether `ambiguous` means what the sheet says: if so, a claim neither labeller flagged is one
-/// the rules settle, and its subject should almost always agree. If not, the field records
-/// something else and cannot be read the way the reports read it.
+/// the rules settle, and its subject should almost always agree.
+///
+/// If not, the field records something else and cannot be read the way the reports read it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Contested {
     pub first_share: Option<f64>,

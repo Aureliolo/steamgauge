@@ -1,7 +1,8 @@
-//! Drawing claims to be labelled, and handing them out as batches. A batch is a review with its
-//! claims numbered, because a claim alone is often unreadable ("it doesn't"). Selection is by hash
-//! of the review id, so a growing corpus does not renumber labelled reviews and a seed draws the
-//! same sample on any machine.
+//! Drawing claims to be labelled, and handing them out as batches.
+//!
+//! A batch is a review with its claims numbered, because a claim alone is often unreadable ("it
+//! doesn't"). Selection is by hash of the review id, so a growing corpus does not renumber labelled
+//! reviews and a seed draws the same sample on any machine.
 
 use std::path::Path;
 
@@ -469,8 +470,10 @@ impl ClaimIngest {
 }
 
 /// A set labelled once says nothing of its own reliability, so a tenth is labelled again by a
-/// different labeller. Drawn by hash, so a redrawn set asks about the same reviews. The purpose
-/// string differs from the original draw's, so this is not that draw's front.
+/// different labeller.
+///
+/// Drawn by hash, so a redrawn set asks about the same reviews. The purpose string differs from the
+/// original draw's, so this is not that draw's front.
 ///
 /// # Errors
 ///
@@ -509,9 +512,11 @@ pub fn draw_second(dir: &Path, share: f64, seed: u64) -> Result<Vec<DrawnReview>
 }
 
 /// A revision moves boundaries, and only claims near a moved one can change, so a question finds
-/// them by what they say. Words use the report's word cut ("mod" finds "mods", not "modern").
-/// Subjects narrow it to claims filed there, and with no words every claim under them is asked,
-/// for a rule that narrows a whole row. Games narrow it likewise.
+/// them by what they say.
+///
+/// Words use the report's word cut ("mod" finds "mods", not "modern"). Subjects narrow it to claims
+/// filed there, and with no words every claim under them is asked, for a rule that narrows a whole
+/// row. Games narrow it likewise.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Question {
     #[serde(default)]
@@ -580,9 +585,10 @@ impl Question {
     }
 }
 
-/// Only claims the reader could be handed are asked, by the training export's two tests: text
-/// that is a claim, and a span this build still cuts, from `cut`. An older cut's blank option or
-/// fragment would pay for a label the export throws away.
+/// Only claims the reader could be handed are asked, by the training export's two tests: text that
+/// is a claim, and a span this build still cuts, from `cut`.
+///
+/// An older cut's blank option or fragment would pay for a label the export throws away.
 ///
 /// # Errors
 ///
@@ -675,9 +681,11 @@ pub struct RevisitDraw {
     pub cleared: usize,
 }
 
-/// Every set of a game is asked, not only its random draw, since teaching sets are labelled
-/// against the same sheet. Where a question covers every game, the draw owns every set's
-/// handout and removes stale ones, which look like work to hand out.
+/// Every set of a game is asked, not only its random draw, since teaching sets are labelled against
+/// the same sheet.
+///
+/// Where a question covers every game, the draw owns every set's handout and removes stale ones,
+/// which look like work to hand out.
 ///
 /// # Errors
 ///
@@ -764,9 +772,11 @@ pub const TEACHING_SETS: &[&str] = &["declined", "keyword", "retrieved", "multil
 /// the first one holding a claim answers it. Both are blind readings of the same batches.
 pub const SECOND_LABELS: &[&str] = &["second", "opus"];
 
-/// A teaching draw of the claims the reader abstains on, marked `subset: "declined"`, which keeps
-/// it out of prevalence figures and the validation and held-out games. Drawn uniformly, not by
-/// least confidence, whose bottom is mostly empty text that teaches `offtopic`.
+/// A teaching draw of the claims the reader abstains on, marked `subset: "declined"`.
+///
+/// The mark keeps it out of prevalence figures and the validation and held-out games.
+/// Drawn uniformly, not by least confidence, whose bottom is mostly empty text that teaches
+/// `offtopic`.
 ///
 /// # Errors
 ///
@@ -834,9 +844,11 @@ impl Cut {
 
 pub type CutSpans = std::collections::HashMap<String, Cut>;
 
-/// Keeps the text of every review drawn from a game. A label names bytes and a review can be
-/// edited, which moves every offset after the edit. One JSON object a line, in review id order.
-/// A review drawn before its text was kept is rebuilt from its samples ([`crate::drawn_text`]).
+/// Keeps the text of every review drawn from a game.
+///
+/// A label names bytes and a review can be edited, which moves every offset after the edit. One
+/// JSON object a line, in review id order. A review drawn before its text was kept is rebuilt from
+/// its samples ([`crate::drawn_text`]).
 pub const REVIEWS: &str = "reviews.jsonl";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -956,8 +968,9 @@ pub(crate) type Picks = std::collections::HashMap<String, Vec<crate::claims::Spa
 pub(crate) type Found = Vec<(String, crate::claims::Span)>;
 
 /// For joining a reference label to a reading of the same capture, through [`claim_in_capture`].
-/// Only the named reviews are split, since splitting a game of millions of claims for a few
-/// hundred labels is not cheap.
+///
+/// Only the named reviews are split, since splitting a game of millions of claims for a few hundred
+/// labels is not cheap.
 ///
 /// # Errors
 ///
@@ -987,9 +1000,11 @@ pub fn cut_at(cut: &CutSpans, label: &ClaimLabel) -> Option<crate::claims::Span>
     review.spans.contains(&words).then_some(words)
 }
 
-/// False where the review has no kept text. Words are compared as a labeller was handed them:
-/// markup skipped, a censor mark standing for any one character. A claim drawn at other bytes is
-/// read against the label's words without an older cut's end marks, and must hold all of them.
+/// False where the review has no kept text.
+///
+/// Words are compared as a labeller was handed them: markup skipped, a censor mark standing for any
+/// one character. A claim drawn at other bytes is read against the label's words without an older
+/// cut's end marks, and must hold all of them.
 #[must_use]
 pub fn reads_at(
     cut: &CutSpans,
@@ -1015,8 +1030,10 @@ pub fn claim_span(cut: &CutSpans, label: &ClaimLabel) -> crate::claims::Span {
 }
 
 /// Where the game keeps no text, or keeps the capture's byte for byte, the label is read at its own
-/// bytes. Otherwise it belongs to the claim whose words are the kept words at its span. No such
-/// claim, or two, gives nothing: a pick between two would score one under a label for the other.
+/// bytes.
+///
+/// Otherwise it belongs to the claim whose words are the kept words at its span. No such claim, or
+/// two, gives nothing: a pick between two would score one under a label for the other.
 #[must_use]
 pub fn claim_in_capture(
     kept: &CutSpans,
@@ -1042,9 +1059,10 @@ pub fn claim_in_capture(
 }
 
 /// The reader's opinion is worthless on the rarest subjects, so claims are found by words:
+///
 /// [`crate::rare_subjects::KEYWORDS`]. A claim goes to the first subject it matches and the quota
-/// is filled round-robin. Nothing here is a sample: every review carries `subset: "keyword"`,
-/// kept out of prevalence figures, for training only.
+/// is filled round-robin. Nothing here is a sample: every review carries `subset: "keyword"`, kept
+/// out of prevalence figures, for training only.
 ///
 /// # Errors
 ///
@@ -1667,11 +1685,13 @@ fn read_once(
     kept
 }
 
-/// The file holds review text and never leaves the machine: the published label set carries
-/// ids and offsets only. Each review is cut again from its kept text ([`REVIEWS`]), because the
-/// sets were cut by several splitters, and a row whose span this build cuts no claim at is
-/// not a label of any claim the reader will be handed. A row is written only where the kept
-/// text reads the labeller's words at the label's bytes.
+/// The file holds review text and never leaves the machine: the published label set carries ids and
+/// offsets only.
+///
+/// Each review is cut again from its kept text ([`REVIEWS`]), because the sets were cut by several
+/// splitters, and a row whose span this build cuts no claim at is not a label of any claim the
+/// reader will be handed. A row is written only where the kept text reads the labeller's words at
+/// the label's bytes.
 ///
 /// # Errors
 ///
@@ -1802,9 +1822,10 @@ fn reviews_in_sets(game: &Path) -> Result<std::collections::HashSet<String>> {
 }
 
 /// What a pool adds is claims nobody has read, for a student to learn a teacher's answers on.
-/// Rows hold review text, so the file never leaves the machine. The caller keeps the draw to
-/// games the model trains on: a held-out game's reviews would carry the teacher's knowledge of
-/// it into the student.
+///
+/// Rows hold review text, so the file never leaves the machine. The caller keeps the draw to games
+/// the model trains on: a held-out game's reviews would carry the teacher's knowledge of it into
+/// the student.
 ///
 /// # Errors
 ///

@@ -1,8 +1,10 @@
-//! The terms that turn up in a subject's complaints far more than in its praise, and the other way
-//! round, counted once per review and compared within each language, then pooled, so a language
-//! leaning one way cannot make its words distinctive. A negation that is not next to what it
-//! negates ("I never ran into any performance issues") is missed, so every term opens onto its
-//! claims.
+//! The terms that turn up in a subject's complaints far more than in its praise, and the reverse.
+//!
+//! Each is counted once per review and compared within each language, then pooled, so a language
+//! leaning one way cannot make its words distinctive.
+//!
+//! A negation that is not next to what it negates ("I never ran into any performance issues") is
+//! missed, so every term opens onto its claims.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -286,10 +288,9 @@ fn distinctive(
         if shown.len() == TERMS_SHOWN {
             break;
         }
-        // "full price" and "full" say one thing, and the phrase takes the word's place unless it
-        // was noticeably rarer. A phrase a modifier turns takes it at half: "no microtransactions"
-        // said by half those who said "microtransactions" in praise is what the word meant, and "no
-        // micro transactions" takes "no micro" the same way.
+        // "full price" and "full" say one thing, so the phrase takes the word's place unless clearly
+        // rarer. A phrase a modifier turns takes it at half: "no microtransactions" said by half of
+        // those praising "microtransactions" is what the word meant. "no micro" goes the same way.
         if let Some(at) = shown
             .iter()
             .position(|kept| shares_a_word(&kept.text, term))
@@ -405,9 +406,11 @@ fn shares_a_word(left: &str, right: &str) -> bool {
 /// plural in -ies is the one pair allowed to differ on both sides.
 const ENDINGS: &[&str] = &["", "s", "es", "ed", "ing"];
 
-/// The shared beginning has to be a word's worth of characters: "mode" and "mods" share "mod" and
-/// are two findings. Public so a diagnostic can ask the same question of every page that has been
-/// counted, which is how the rule is checked at the size it has to hold at.
+/// The shared beginning has to be a word's worth of characters:
+///
+/// "mode" and "mods" share "mod" and are two findings. Public so a diagnostic can ask the same
+/// question of every page that has been counted, which is how the rule is checked at the size it
+/// has to hold at.
 #[must_use]
 pub fn one_word_inflected(left: &str, right: &str) -> bool {
     if left == right {
@@ -768,10 +771,9 @@ impl Terms {
                     previous.clear();
                     continue;
                 }
-                // A lone character is heard in the pair it makes with what came before it, not
-                // alone. Two lone characters in a row are a word the dictionary lacks (掉帧), so they
-                // pair. A lone character before a whole word is the tail of something (手 out of 上手
-                // before 难度) and leads no pair.
+                // A lone character is heard in the pair it makes with the one before it. Two in a
+                // row are a word the dictionary lacks (掉帧), so they pair. One before a whole word
+                // is the tail of something (手 out of 上手 before 难度) and leads no pair.
                 let whole = word.chars().count() >= 2;
                 if whole {
                     visit(word);

@@ -1,6 +1,7 @@
 //! Fetches a release's file, its build provenance and the root Sigstore checks signatures against.
-//! Nothing fetched is trusted for where it came from: the file is trusted once
-//! [`super::verify()`] says so, and the provenance and root carry their own signatures.
+//!
+//! Nothing fetched is trusted for where it came from: the file is trusted once [`super::verify()`]
+//! says so, and the provenance and root carry their own signatures.
 
 use std::{io::Write, path::Path, time::Duration};
 

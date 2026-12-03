@@ -1,7 +1,9 @@
-//! A game's own announcements on Steam, and which of them are updates. Only the developer's own
-//! posts are asked for, since the same API carries press articles about a game. Of each post the
-//! title, time, id and patch-notes flag are kept, and its text is never asked for beyond the single
-//! character the API will not go below. Kept beside the reviews so pages show updates offline.
+//! A game's own announcements on Steam, and which of them are updates.
+//!
+//! Only the developer's own posts are asked for, since the same API carries press articles about a
+//! game. Of each post the title, time, id and patch-notes flag are kept, and its text is never
+//! asked for beyond the single character the API will not go below. Kept beside the reviews so
+//! pages show updates offline.
 
 use std::path::Path;
 
@@ -166,9 +168,10 @@ const RELEASE: [&[&str]; 8] = [
     &["release", "notes"],
 ];
 
-/// A post is an update if its developer marked it patch notes or its title names a patch, hotfix,
-/// update, changelog, release notes or version number, unless the title says it is not live yet or
-/// is another kind of post.
+/// Marked as patch notes by its developer, or titled as a patch, hotfix, update or version.
+///
+/// A title naming a changelog or release notes counts too. One saying the post is not live yet
+/// or is another kind of post overrides all of these.
 #[must_use]
 pub fn is_update(title: &str, patch_notes: bool) -> bool {
     let lower = title.to_lowercase();

@@ -18,8 +18,9 @@ const EVERY_PURCHASE: u8 = 1;
 pub const MAX_PER_PAGE: u16 = 100;
 
 /// Valve's helpfulness ordering is deliberately absent: it stalls after a handful of pages, because
-/// Valve widens its own day range until it finds something. Only the date-ordered modes walk a
-/// corpus to exhaustion.
+/// Valve widens its own day range until it finds something.
+///
+/// Only the date-ordered modes walk a corpus to exhaustion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortOrder {
     #[default]

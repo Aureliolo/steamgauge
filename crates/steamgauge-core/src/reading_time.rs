@@ -1,6 +1,8 @@
-//! Reading times on this machine's processor, per size and language, so a choice between sizes
-//! can say what each costs here. A published figure cannot say how fast this processor is, and a
-//! one-language reading takes only a share of the whole capture's time.
+//! Reading times on this machine's processor, per size and language, so a choice between sizes can
+//! say what each costs here.
+//!
+//! A published figure cannot say how fast this processor is, and a one-language reading takes only
+//! a share of the whole capture's time.
 
 use std::path::Path;
 

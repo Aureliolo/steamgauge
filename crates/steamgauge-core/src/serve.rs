@@ -1,7 +1,8 @@
 //! A local page that writes each answer to a file as it is made, so the only copy is never in
-//! `localStorage`, which a cleared cache, a private window or a second machine loses. It binds to
-//! the loopback address, answers three routes and knows nothing about the page it serves. The page
-//! reads the file back when it opens.
+//! `localStorage`, which a cleared cache, a private window or a second machine loses.
+//!
+//! It binds to the loopback address, answers three routes and knows nothing about the page it
+//! serves. The page reads the file back when it opens.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};

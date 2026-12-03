@@ -11,8 +11,9 @@ mod ui;
 mod update;
 
 /// Every subcommand and argument is a nested builder call, so an unoptimised build overflows the
-/// default Windows main-thread stack before reaching any command. Reserved address space only.
-/// Anything calling `reference::command()` needs it too.
+/// default Windows main-thread stack before reaching any command.
+///
+/// Reserved address space only. Anything calling `reference::command()` needs it too.
 pub const CLI_STACK: usize = 32 * 1024 * 1024;
 
 #[must_use]

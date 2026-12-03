@@ -1,7 +1,8 @@
-//! Who wrote a game's reviews. Steam records playtime at writing, Steam Deck use, early access and
-//! free copies. A reading counts every subject again for each kind of reviewer those facts make, so
-//! a page can compare two kinds and say where a difference is wider than the reviews behind it can
-//! explain.
+//! Who wrote a game's reviews.
+//!
+//! Steam records playtime at writing, Steam Deck use, early access and free copies. A reading
+//! counts every subject again for each kind of reviewer those facts make, so a page can compare two
+//! kinds and say where a difference is wider than the reviews behind it can explain.
 
 use std::collections::BTreeMap;
 
@@ -371,9 +372,10 @@ impl Tally {
 /// Below this a handful of reviews moves a share by whole points.
 pub const ENOUGH: u64 = 100;
 
-/// What moved tests some fifty shares a game at three. A game's kinds of reviewer test some four
-/// hundred, so at three one would clear by chance on every game. At four, fewer than one game in
-/// thirty shows one chance made.
+/// What moved tests some fifty shares a game at three.
+///
+/// A game's kinds of reviewer test some four hundred, so at three one would clear by chance on
+/// every game. At four, fewer than one game in thirty shows one chance made.
 pub const CLEAR: f64 = 4.0;
 
 #[expect(

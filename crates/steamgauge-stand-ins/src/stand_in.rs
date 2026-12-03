@@ -1,6 +1,8 @@
 //! A server on 127.0.0.1 standing in for Steam, GitHub or the Hugging Face Hub, so no test reaches
-//! the network. Plain HTTP/1.1, one request per connection, every answer closing it: the least a
-//! client has to agree with to be served.
+//! the network.
+//!
+//! Plain HTTP/1.1, one request per connection, every answer closing it: the least a client has to
+//! agree with to be served.
 
 use std::{
     fmt::Write as _,

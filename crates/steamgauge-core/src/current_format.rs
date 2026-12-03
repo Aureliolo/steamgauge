@@ -1,7 +1,8 @@
-//! Rewrites a library written by an earlier release into the format this build reads. Each step
-//! recognises its file by shape, not by version stamp, so a second pass changes nothing. A
-//! rewritten file keeps its write time, which vectors and themes are recorded by. What the current
-//! format cannot express is removed, which leaves its game downloaded and unread.
+//! Rewrites a library written by an earlier release into the format this build reads.
+//!
+//! Each step recognises its file by shape, not by version stamp, so a second pass changes nothing.
+//! A rewritten file keeps its write time, which vectors and themes are recorded by. What the
+//! current format cannot express is removed, which leaves its game downloaded and unread.
 
 use std::path::{Path, PathBuf};
 

@@ -1,7 +1,8 @@
-//! Updates this copy of `SteamGauge` to a newer release, with no signing key anywhere. A file is
-//! installed only when Sigstore build provenance proves this repository's release workflow built it
-//! at the tag of a newer release, under that file's name and with the digest it arrived with.
-//! The window decides when and shows progress.
+//! Updates this copy of `SteamGauge` to a newer release, with no signing key anywhere.
+//!
+//! A file is installed only when Sigstore build provenance proves this repository's release
+//! workflow built it at the tag of a newer release, under that file's name and with the digest it
+//! arrived with. The window decides when and shows progress.
 
 pub mod fetch;
 pub mod install;

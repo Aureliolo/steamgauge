@@ -1,7 +1,9 @@
-//! Samples a corpus so that each review says something the others do not, rather than
-//! resembling the corpus. Farthest-point traversal over a bounded pool of candidates drawn by
-//! hash, so the same corpus and seed give the same draw. The exact traversal is quadratic in
-//! the corpus, which is too slow for a million reviews.
+//! Samples a corpus so that each review says something the others do not, rather than resembling
+//! the corpus.
+//!
+//! Farthest-point traversal over a bounded pool of candidates drawn by hash, so the same corpus and
+//! seed give the same draw. The exact traversal is quadratic in the corpus, which is too slow for a
+//! million reviews.
 
 use std::path::Path;
 

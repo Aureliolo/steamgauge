@@ -1,8 +1,9 @@
-//! The claims a person adjudicates, and the page they do it on. A blind draw of held-out claims,
-//! with no answer shown, gives an accuracy figure. A split draw of claims the labellers answered
-//! differently settles a boundary. The page fetches and sends nothing and holds review text, so it
-//! is never committed. Each person's answers live in `gold/<name>` inside a set, so two people's
-//! are kept.
+//! The claims a person adjudicates, and the page they do it on.
+//!
+//! A blind draw of held-out claims, with no answer shown, gives an accuracy figure. A split draw of
+//! claims the labellers answered differently settles a boundary. The page fetches and sends nothing
+//! and holds review text, so it is never committed. Each person's answers live in `gold/<name>`
+//! inside a set, so two people's are kept.
 
 use std::path::{Path, PathBuf};
 
@@ -491,9 +492,11 @@ fn by_claim<'a>(
 }
 
 /// Draws every gold answer that differs from the first labeller's, to be judged with the sheet's
-/// rule in view. Keyed by the same claim, so it replaces the first answer at ingest, and the page
-/// marks it `rejudged` to tell the two apart. Shown as [`draw`] shows a claim, where this build
-/// still cuts it.
+/// rule in view.
+///
+/// Keyed by the same claim, so it replaces the first answer at ingest, and the page marks it
+/// `rejudged` to tell the two apart. Shown as [`draw`] shows a claim, where this build still cuts
+/// it.
 ///
 /// # Errors
 ///

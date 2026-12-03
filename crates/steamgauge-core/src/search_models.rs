@@ -1,7 +1,8 @@
-//! The two models search by meaning runs: an encoder that puts a game's claims and a search in
-//! one space, and a reranker that reads the search and each claim near it together. Both are
-//! this project's own exports (`training/export_search.py`), pinned by hash and fetched from
-//! where they are published. Until then a cached copy that matches its pin is used.
+//! The two models search by meaning runs: an encoder that puts a game's claims and a search in one
+//! space, and a reranker that reads the search and each claim near it together.
+//!
+//! Both are this project's own exports (`training/export_search.py`), pinned by hash and fetched
+//! from where they are published. Until then a cached copy that matches its pin is used.
 
 use std::path::{Path, PathBuf};
 

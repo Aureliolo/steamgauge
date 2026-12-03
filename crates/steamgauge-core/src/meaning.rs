@@ -1,7 +1,9 @@
 //! Finds claims near a query in meaning, across languages, ranked by the reranker in
-//! [`crate::search_models`]. It never counts: ranking by meaning has no line where "says this"
-//! ends. Claim vectors are prepared only on request (minutes on a card, hours on a processor),
-//! in parts small enough that stopping loses little.
+//! [`crate::search_models`].
+//!
+//! It never counts: ranking by meaning has no line where "says this" ends. Claim vectors are
+//! prepared only on request (minutes on a card, hours on a processor), in parts small enough that
+//! stopping loses little.
 
 use std::{
     cmp::Ordering,

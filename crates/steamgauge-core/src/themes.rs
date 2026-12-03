@@ -1,7 +1,9 @@
-//! The claims on one side of one subject, grouped by what they mean. Vectors are the search
-//! encoder's, so no model runs here. Verdicts, remarks about something else and themes made only of
-//! review templates are left out. A subject with more claims than [`SAMPLE`] is grouped on a
-//! sample, then every claim is counted under its nearest theme, so counts cover all reviews.
+//! The claims on one side of one subject, grouped by what they mean.
+//!
+//! Vectors are the search encoder's, so no model runs here. Verdicts, remarks about something else
+//! and themes made only of review templates are left out. A subject with more claims than
+//! [`SAMPLE`] is grouped on a sample, then every claim is counted under its nearest theme, so
+//! counts cover all reviews.
 
 use std::{
     cmp::Reverse,

@@ -1,6 +1,8 @@
 //! What changed lately in what a game's reviewers say: the last three months of a capture against
-//! the twelve before them. A change is reported only where both windows hold enough reviews and
-//! the gap is wider than those reviews can explain, so a quiet game does not lead with noise.
+//! the twelve before them.
+//!
+//! A change is reported only where both windows hold enough reviews and the gap is wider than those
+//! reviews can explain, so a quiet game does not lead with noise.
 
 use serde::Serialize;
 

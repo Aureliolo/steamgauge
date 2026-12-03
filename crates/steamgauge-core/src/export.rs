@@ -1,7 +1,9 @@
 //! A read game's figures and points as `<name>.csv` and `<name>.json` in a new folder, with a
-//! `README.txt`. The figures are the game page's, counted by its rules: one the page will not show
-//! is left empty. In the CSV a text starting with one of `FORMULA_STARTS` carries a `'`, since a
-//! spreadsheet runs it as a formula. The JSON holds every text as written.
+//! `README.txt`.
+//!
+//! The figures are the game page's, counted by its rules: one the page will not show is left empty.
+//! In the CSV a text starting with one of `FORMULA_STARTS` carries a `'`, since a spreadsheet runs
+//! it as a formula. The JSON holds every text as written.
 
 use std::{
     borrow::Cow,

@@ -1,7 +1,9 @@
 //! The fixed sheet of categories, the same across every game so numbers from different corpora
-//! compare. Descriptions read the way a review would say it, since embedding models place "the
-//! frame rate tanks in cities" nearer to stuttering than to "performance". Boundary rules are for
-//! labellers and never embedded: instructions would pull anchors away from review vocabulary.
+//! compare.
+//!
+//! Descriptions read the way a review would say it, since embedding models place "the frame rate
+//! tanks in cities" nearer to stuttering than to "performance". Boundary rules are for labellers
+//! and never embedded: instructions would pull anchors away from review vocabulary.
 
 /// One category in the taxonomy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,8 +78,10 @@ pub fn categories_differ(was: &[String]) -> String {
 }
 
 /// Hashes the whole brief a labeller is handed, boundary rules included, so it moves whenever any
-/// of that wording does. It is how `revisit` knows which labels predate a clarification. Computed
-/// rather than hand-versioned.
+/// of that wording does.
+///
+/// It is how `revisit` knows which labels predate a clarification. Computed rather than
+/// hand-versioned.
 #[must_use]
 pub fn sheet() -> String {
     use sha2::{Digest as _, Sha256};

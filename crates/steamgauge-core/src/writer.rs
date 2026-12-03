@@ -1,5 +1,6 @@
-//! The model that writes a game's paragraph from what its players praise and complain about. It is
-//! decoded a token at a time, always taking the likeliest, so the same themes give the same
+//! The model that writes a game's paragraph from what its players praise and complain about.
+//!
+//! It is decoded a token at a time, always taking the likeliest, so the same themes give the same
 //! paragraph. A sentence with a number or quotation the themes do not hold is left out
 //! ([`checked`]). It runs on the processor: `DirectML` is a third as fast and writes nonsense.
 
@@ -519,6 +520,7 @@ fn british(text: &str) -> String {
 }
 
 /// Drops any sentence giving a number it was not told or quoting words no label or quote holds.
+///
 /// `None` where nothing is left, because one surviving clause reads as the whole of what players
 /// say. Text outside quotations is British spelling.
 #[must_use]

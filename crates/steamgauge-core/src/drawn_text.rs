@@ -64,9 +64,11 @@ fn runs_written(claims: &[DrawnClaim]) -> Option<Vec<(usize, String)>> {
         .collect()
 }
 
-/// The review as it read when `claims` were drawn: every claim's words at its bytes, the kept
-/// text elsewhere. Nothing is searched for: the kept text is read in step, a censor mark standing
-/// for any one character. `None` where a run does not fit or a claim is not held at its span.
+/// The review as it read when `claims` were drawn: every claim's words at its bytes, the kept text
+/// elsewhere.
+///
+/// Nothing is searched for: the kept text is read in step, a censor mark standing for any one
+/// character. `None` where a run does not fit or a claim is not held at its span.
 #[must_use]
 pub fn rebuilt(kept: &str, claims: &[DrawnClaim]) -> Option<String> {
     let runs = runs_written(claims)?;
@@ -159,6 +161,7 @@ pub(crate) fn label_files(game: &Path) -> Result<Vec<LabelFile>> {
 }
 
 /// The `facts` of the reviews `game` keeps text for, ordered by review id as text.
+///
 /// `other_words` are the bytes of labels [`reads_at`] refuses. `tidied` are labels taken at other
 /// bytes than drawn, with the words' own bytes: the training export writes those.
 ///

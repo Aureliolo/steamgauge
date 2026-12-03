@@ -1,6 +1,7 @@
-//! Fetches, verifies and loads the local embedding model. It is downloaded on first use so the
-//! installer stays small, and every file is checked against a pinned SHA-256: a silently
-//! different model would change every number the tool reports.
+//! Fetches, verifies and loads the local embedding model.
+//!
+//! It is downloaded on first use so the installer stays small, and every file is checked against a
+//! pinned SHA-256: a silently different model would change every number the tool reports.
 
 use std::{
     io::Read as _,
@@ -15,9 +16,10 @@ use crate::{Error, Result};
 /// Held equal across encoders so a comparison is about the encoder, not how much text each read.
 pub const MAX_TOKENS: usize = 512;
 
-/// Multilingual by necessity: most of a typical Steam corpus is not English. A corpus records
-/// which encoder made it, so changing this means re-embedding. Every file is pinned by SHA-256,
-/// so a third-party conversion cannot change under a corpus built from it.
+/// Multilingual by necessity: most of a typical Steam corpus is not English.
+///
+/// A corpus records which encoder made it, so changing this means re-embedding. Every file is
+/// pinned by SHA-256, so a third-party conversion cannot change under a corpus built from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Encoder {
     /// 118M parameters, 384 dimensions, MIT. The smallest and fastest.
@@ -236,9 +238,10 @@ pub(crate) fn pins(assets: &[Asset]) -> String {
         .join("+")
 }
 
-/// int8 is not offered: it was slower on a GPU and its vectors depended on what a review was
-/// embedded alongside, since activation scales are per tensor and a tensor spans the batch.
-/// fp16 is the default and fp32 is faster on CPU-only runs.
+/// int8 is not offered.
+///
+/// It was slower on a GPU and its vectors depended on what a review was embedded alongside,
+/// since activation scales are per tensor and a tensor spans the batch. fp16 is the default and fp32 is faster on CPU-only runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Precision {
     /// Indistinguishable from the full graph, and the fastest where a GPU exists.

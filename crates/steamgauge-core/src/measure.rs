@@ -1,7 +1,8 @@
-//! Compares stored readings with a claim reference set, per subject. Two things stay apart from
-//! the figure. Abstention: declined claims are counted, and agreement says over how many.
-//! Contest: claims a labeller marked ambiguous say as much about the taxonomy as the model, so
-//! they are reported apart, never averaged in.
+//! Compares stored readings with a claim reference set, per subject.
+//!
+//! Two things stay apart from the figure. Abstention: declined claims are counted, and agreement
+//! says over how many. Contest: claims a labeller marked ambiguous say as much about the taxonomy
+//! as the model, so they are reported apart, never averaged in.
 
 use std::{collections::HashMap, path::Path};
 
@@ -558,9 +559,11 @@ pub fn role(app_id: u32, seed: u64) -> Role {
 /// Changing it reassigns every game's role.
 pub const SPLIT_SEED: u64 = 1;
 
-/// A model cannot be more right than its labels: two labellers agree only so often, so what is
-/// left to win is the difference. Every count is over one set of claims: read twice, joined to a
-/// reading, and answered rather than declined.
+/// A model cannot be more right than its labels: two labellers agree only so often, so what is left
+/// to win is the difference.
+///
+/// Every count is over one set of claims: read twice, joined to a reading, and answered rather than
+/// declined.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Ceiling {
     pub compared: u64,

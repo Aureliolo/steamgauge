@@ -579,9 +579,10 @@ pub(crate) fn for_each_vector(
     Ok(())
 }
 
-/// The mean of every distinct review vector. A dot product is linear, so an anchor's mean
-/// similarity to every review equals its similarity to this mean. Distinct texts, so a copypasta
-/// posted five hundred times counts once.
+/// The mean of every distinct review vector.
+///
+/// A dot product is linear, so an anchor's mean similarity to every review equals its similarity to
+/// this mean. Distinct texts, so a copypasta posted five hundred times counts once.
 ///
 /// # Errors
 ///

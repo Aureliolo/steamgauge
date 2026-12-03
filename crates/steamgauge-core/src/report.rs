@@ -1,7 +1,9 @@
-//! Gathers what a readable report needs. Counts come from the sidecar the reading pass writes,
-//! so a report never recomputes a pass and cannot disagree with the run it describes. A bounded,
-//! deterministic handful of the claims behind every number is fetched from the capture so a reader
-//! can check it. Claims rather than whole reviews, because a claim is what the count is made of.
+//! Gathers what a readable report needs.
+//!
+//! Counts come from the sidecar the reading pass writes, so a report never recomputes a pass and
+//! cannot disagree with the run it describes. A bounded, deterministic handful of the claims behind
+//! every number is fetched from the capture so a reader can check it. Claims rather than whole
+//! reviews, because a claim is what the count is made of.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -156,8 +158,9 @@ pub struct InducedEvidence {
 }
 
 /// A game with a reference set that nothing could be scored against is not a game nobody has
-/// labelled, and saying so sends a reader to do work already done. A splitter that cuts none of
-/// the labelled claims, or missing readings, put a game here.
+/// labelled, and saying so sends a reader to do work already done.
+///
+/// A splitter that cuts none of the labelled claims, or missing readings, put a game here.
 #[derive(Debug, Clone, Default)]
 pub enum Measurement {
     #[default]
