@@ -1,8 +1,6 @@
-//! Updating this copy to a newer release: the release's file for the way this copy was installed
-//! is downloaded, hashed as it is written, installed once its build provenance verifies, and
-//! nothing is installed otherwise. The core decides which file and whether it may be installed.
-//! This runs it. The window's Update now and `steamgauge update` both come here, so the path a
-//! release is checked through is the path a person's update takes.
+//! The core decides which file and whether it may be installed, and this runs it. The window's
+//! Update now and `steamgauge update` both come here, so the path a release is checked through is
+//! the path a person's update takes. Nothing is installed unless the build provenance verifies.
 
 use std::{
     fs::File,
@@ -16,7 +14,6 @@ use steamgauge_core::self_update::{self, Arrived, Install, Origins, RELEASE_BUIL
 /// The identifier `tauri.conf.json` gives the app, which names its folders on every system.
 pub(crate) const IDENTIFIER: &str = "com.aureliolo.steamgauge";
 
-/// How far an update has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step {
     Downloading { done: u64, total: Option<u64> },
@@ -24,11 +21,9 @@ pub(crate) enum Step {
     Installing,
 }
 
-/// Why an update stopped before installing anything.
 #[derive(Debug)]
 pub(crate) struct Stop {
     pub why: String,
-    /// The verified file, where it is on disk for the person to install themselves.
     pub file: Option<PathBuf>,
 }
 
@@ -41,18 +36,15 @@ impl Stop {
     }
 }
 
-/// What follows once the new version is in place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Then {
-    /// The setup program is installing it and closes this copy, so this copy exits now.
     Exit,
-    /// It is installed. What is running is the old version until it starts again.
+    /// What is running is the old version until it starts again.
     Restart,
 }
 
-/// The release file an update verified before installing it: its build provenance names
-/// `SteamGauge`'s release workflow at the version's tag, and the digest is the one taken as it
-/// arrived. The version it installed reads it to say its own build was checked.
+/// Its build provenance names `SteamGauge`'s release workflow at the version's tag, and the digest
+/// is the one taken as it arrived.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub(crate) struct Verified {
     pub version: String,
@@ -61,7 +53,6 @@ pub(crate) struct Verified {
 }
 
 impl Verified {
-    /// What was kept, or none where nothing was or it cannot be read.
     #[must_use]
     pub(crate) fn load(path: &Path) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
@@ -71,7 +62,6 @@ impl Verified {
     /// Written beside its place and moved over it, so a record is never half written.
     ///
     /// # Errors
-    ///
     /// Fails where the folder cannot be made or written to.
     pub(crate) fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
@@ -81,14 +71,11 @@ impl Verified {
     }
 }
 
-/// Where an update keeps what it fetches, under the app's local data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Folders {
-    /// The release's file, removed before each update and when the app next opens.
+    /// Removed before each update and when the app next opens.
     pub download: PathBuf,
-    /// Sigstore's trusted root, as its TUF repository last served it.
     pub tuf: PathBuf,
-    /// What the last update verified, for the version it installed to show.
     pub verified: PathBuf,
 }
 
@@ -103,10 +90,9 @@ impl Folders {
     }
 }
 
-/// How this copy was installed, asked once: it does not change while the copy runs.
+/// Asked once: it does not change while the copy runs.
 ///
 /// # Errors
-///
 /// Says why this copy is not updated from inside itself.
 pub(crate) fn installed() -> Result<Install, String> {
     static FOUND: OnceLock<Result<Install, String>> = OnceLock::new();
@@ -155,8 +141,8 @@ fn on_this_system(_program: &Path) -> Result<Install, String> {
     Err("no release is built for this kind of computer".to_owned())
 }
 
-/// Opens the file a download is written to. On Windows nothing else may open it while it is
-/// written, so no other program can change what is being hashed.
+/// On Windows nothing else may open it while it is written, so no other program can change what is
+/// being hashed.
 fn for_download(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -168,9 +154,8 @@ fn for_download(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
-/// Opens the downloaded file to read, and on Windows holds it so that others may read it but
-/// nothing may write, rename or delete it until it is closed: from its hash to the setup
-/// program's start, the bytes are the bytes that were verified.
+/// On Windows others may read it but nothing may write, rename or delete it until it is closed, so
+/// from its hash to the setup program's start the bytes are the bytes that were verified.
 fn held(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -183,14 +168,10 @@ fn held(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
-/// Updates this copy to `version` and tells `tell` each step and the download's progress.
-/// `reopen` is whether the new version opens its window once a setup program has installed it,
-/// which is what a person updating from the window expects and a command line does not.
+/// `reopen` is whether the new version opens its window once a setup program has installed it.
 ///
 /// # Errors
-///
-/// Stops, having installed nothing, where the file cannot be fetched, does not verify, or cannot
-/// be put in place.
+/// Stops, having installed nothing, where the file cannot be fetched or verified.
 pub(crate) async fn run(
     folders: &Folders,
     version: &Version,
@@ -266,8 +247,7 @@ fn unchanged(on_disk: &str, downloaded: &str) -> Result<(), Stop> {
     }
 }
 
-/// What the package manager's exit means for the update. A failed install leaves the verified
-/// file at `path` to be installed by hand.
+/// A failed install leaves the verified file at `path` to be installed by hand.
 fn after_package_manager(status: std::process::ExitStatus, path: &Path) -> Result<Then, Stop> {
     let shown = |why: String| Stop {
         why,
@@ -282,9 +262,8 @@ fn after_package_manager(status: std::process::ExitStatus, path: &Path) -> Resul
     Ok(Then::Restart)
 }
 
-/// Installs the verified file `held` from `path` the way `install` says. Where a setup program
-/// or a package fails to install, the file is left to be installed by hand. An app or an archive
-/// is not something a person installs that way.
+/// An app or an archive is not something a person installs that way, so it is left to be installed
+/// by hand.
 fn put_in_place(
     install: &Install,
     path: &Path,
@@ -371,8 +350,7 @@ mod tests {
         assert_eq!(config["identifier"], IDENTIFIER);
     }
 
-    /// The setup program closes the window alone, by its class, leaving assistants' copies
-    /// running. A class it does not look for would leave the window open over the install.
+    /// A class it does not look for would leave the window open over the install.
     #[test]
     fn the_setup_program_looks_for_the_window_by_the_class_it_is_given() {
         let config: serde_json::Value =
@@ -397,7 +375,6 @@ mod tests {
         );
     }
 
-    /// How a process that ended with `code` reports it.
     fn ended_with(code: i32) -> std::process::ExitStatus {
         #[cfg(unix)]
         {

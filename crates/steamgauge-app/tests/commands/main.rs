@@ -1,9 +1,7 @@
-//! Each command started as the program, on a tiny library built by code, and held to the files
-//! it writes and the lines it prints. An in-process test cannot read a line back from a pipe,
-//! and cannot see the parser, the dispatch or the exit code.
-//!
-//! A call of `ran`, `ran_with` or `started` names its command as the first literal of the
-//! argument slice, so a test over the list of tested commands can read these files for it.
+//! Each command is started as the program on a tiny library built by code, since an in-process test
+//! cannot see the parser, the dispatch, the exit code or a line read from a pipe. A call of `ran`,
+//! `ran_with` or `started` names its command as the first literal of the argument slice, so a test
+//! over the tested commands can read it.
 
 mod answers;
 mod draws;
@@ -17,10 +15,8 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// How long a started program may run before the test fails.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// What a finished program left: its exit code and both streams.
 #[derive(Debug)]
 struct Ran {
     code: i32,
@@ -28,15 +24,12 @@ struct Ran {
     err: String,
 }
 
-/// Where every request goes that is not for a stand-in: a port on this machine nothing listens
-/// on, so it fails at once.
+/// A port on this machine nothing listens on, so it fails at once.
 const NOWHERE: &str = "http://127.0.0.1:9";
 
-/// Starts the program in `folder` with all three streams piped. The seam and data variables a
-/// developer's shell may hold are removed, so a test never reaches a stand-in or a library it
-/// did not build. Every request to a host other than this machine goes to a proxy that is not
-/// there: a build that ignores its stand-in fails its test rather than asking Steam or GitHub,
-/// and `update` can never install a real release.
+/// The seam and data variables a developer's shell may hold are removed, so a test never reaches a
+/// stand-in or a library it did not build. A build that ignores its stand-in fails its test rather
+/// than asking Steam or GitHub, and `update` can never install a real release.
 fn started(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_steamgauge"));
     command
@@ -58,7 +51,7 @@ fn started(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Child 
     command.spawn().unwrap()
 }
 
-/// Reads a stream to its end on a thread of its own, so a full pipe never stalls the program.
+/// So a full pipe never stalls the program.
 fn drained<R: std::io::Read + Send + 'static>(mut stream: R) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -67,7 +60,6 @@ fn drained<R: std::io::Read + Send + 'static>(mut stream: R) -> std::thread::Joi
     })
 }
 
-/// `started`, its input closed, ended and failed if it still runs after a minute.
 fn ran_with(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Ran {
     let mut child = started(folder, args, environment);
     drop(child.stdin.take());
@@ -92,14 +84,12 @@ fn ran_with(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Ran {
     }
 }
 
-/// The program started as a person starts it, with `args` as its command line. The program with
-/// no argument opens the window, so an empty list is refused.
+/// The program with no argument opens the window, so an empty list is refused.
 fn ran(folder: &Path, args: &[&str]) -> Ran {
     assert!(!args.is_empty(), "no argument would open the window");
     ran_with(folder, args, &[])
 }
 
-/// The commands a test in this folder starts.
 const TESTED: &[&str] = &[
     "brief",
     "ceiling",
@@ -133,14 +123,12 @@ const TESTED: &[&str] = &[
     "update",
 ];
 
-/// The commands no test starts, each with why.
 const UNTESTED: &[(&str, &str)] = &[(
     "embed",
     "its encoder is a pinned download checked by hash, and the core tests `embed_corpus` on a tiny graph",
 )];
 
-/// The first literal of the argument slice of every `ran(`, `ran_with(` and `started(` call in
-/// `source`, which has no whitespace.
+/// The literal has no whitespace.
 fn started_commands(source: &str) -> Vec<&str> {
     let mut found = Vec::new();
     for call in ["ran(", "ran_with(", "started("] {

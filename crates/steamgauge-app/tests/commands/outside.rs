@@ -1,9 +1,6 @@
-//! The commands that reach outside the program: Steam, the release page, an MCP client's
-//! settings and a client's pipe. Each is started against a stand-in, so no test reaches the
-//! network or writes a person's own settings.
-//!
-//! The first four are built in debug only: a release build holds no read of the stand-in's
-//! environment variable and would ask Steam and GitHub themselves.
+//! Each command is started against a stand-in, so no test reaches the network or writes a person's
+//! own settings. The first four are built in debug only: a release build holds no read of the
+//! stand-in's environment variable and would ask Steam and GitHub themselves.
 
 use std::path::Path;
 
@@ -35,7 +32,6 @@ fn has_fields(out: &str, fields: &[&str]) -> bool {
         .any(|line| line.split_whitespace().eq(fields.iter().copied()))
 }
 
-/// The ids of every review a capture holds, in id order.
 #[cfg(debug_assertions)]
 fn ids_in(snapshot: &Path) -> Vec<String> {
     let mut ids = Vec::new();
@@ -291,7 +287,7 @@ fn update_says_so_when_this_is_the_newest_release() {
     );
 }
 
-/// A folder standing for Codex's, which `CODEX_HOME` moves away from the person's own.
+/// `CODEX_HOME` moves it away from the person's own.
 fn codex_folder(dir: &Dir) -> std::path::PathBuf {
     let folder = dir.path().join("codex-home");
     std::fs::create_dir_all(&folder).unwrap();

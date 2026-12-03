@@ -1,19 +1,7 @@
-//! Everything the app does that takes longer than a click, as jobs on three lanes.
-//!
-//! Downloads talk to Steam and wait on its pace. Reads and preparations hold the graphics card.
-//! Each lane runs one job at a time, so a crawl that takes an hour never holds up a read and two
-//! reads never fight over the card. A job never starts on a game another running job is
-//! working on: a read walking a capture while an update writes to it would count a corpus that
-//! is changing under it.
-//!
-//! The window is a view of this board. It asks for the board once and is sent it again whenever
-//! a job moves, so leaving a page and coming back loses nothing, and a job keeps running
-//! whichever page is open.
-//!
-//! Some jobs the app starts by itself: asking Steam about the library, and keeping its games up
-//! to date. Those never run beside work the person started. While any of theirs waits or runs,
-//! nothing of the app's own starts, and one of its own already running is stopped where it can
-//! stop and waits again until theirs is done.
+//! Long jobs run on three lanes: downloads, which wait on Steam's pace, and reads and preparations,
+//! which hold the card. A lane runs one job at a time, and no job starts on a game another running
+//! job works on. The app's own jobs never run beside the person's: they wait, and a running one is
+//! stopped and waits again.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -101,7 +89,6 @@ impl Task {
         }
     }
 
-    /// The game of a task that uses exactly one, which is what names it.
     pub(super) const fn one_game(&self) -> Option<u32> {
         match self.games() {
             [one] => Some(*one),
@@ -120,7 +107,6 @@ pub(super) enum State {
     Stopped,
 }
 
-/// What a job's count is a count of.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Unit {
@@ -131,35 +117,26 @@ pub(super) enum Unit {
     Games,
 }
 
-/// One job as the window draws it.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Job {
     pub id: u64,
     pub task: Task,
-    /// The game's name, or what the job is about where it is about no one game.
     pub name: String,
     pub state: State,
-    /// What it is doing now, in words.
     pub step: String,
     pub unit: Unit,
     pub done: f64,
-    /// Where the count ends, where that is known before it gets there.
     pub total: Option<f64>,
-    /// Units a second, over the last several seconds.
     pub rate: Option<f64>,
-    /// Seconds to go at that rate, where there is a total.
     pub left: Option<f64>,
-    /// How it ended, or what it is waiting on.
     pub note: Option<String>,
     pub queued: i64,
     pub started: Option<i64>,
     pub ended: Option<i64>,
-    /// Started by the app rather than by the person, and so stepping aside for their work.
     pub background: bool,
 }
 
-/// How fast a count is moving, smoothed so one slow batch does not swing the time left by
-/// minutes.
+/// Smoothed so one slow batch does not swing the time left by minutes.
 #[derive(Debug, Clone)]
 pub(super) struct Meter {
     step: String,
@@ -168,11 +145,10 @@ pub(super) struct Meter {
     rate: Option<f64>,
 }
 
-/// Samples closer together than this say more about when the progress callback fired than
-/// about how fast the work goes.
+/// Samples closer together than this say more about when the progress callback fired than about how
+/// fast the work goes.
 const SAMPLE: Duration = Duration::from_secs(1);
 
-/// The weight a new sample carries against the rate so far.
 const NEWEST: f64 = 0.3;
 
 impl Meter {
@@ -185,8 +161,7 @@ impl Meter {
         }
     }
 
-    /// The rate after seeing `done` at `now`. A new step, or a count that went backwards,
-    /// starts the measurement again.
+    /// A new step, or a count that went backwards, starts the measurement again.
     pub(super) fn note(&mut self, step: &str, done: f64, now: Instant) -> Option<f64> {
         if step != self.step || done < self.done {
             *self = Self::new(step, done, now);
@@ -207,17 +182,14 @@ impl Meter {
     }
 }
 
-/// Seconds to go, where there is a total and the count is moving.
 pub(super) fn left(done: f64, total: Option<f64>, rate: Option<f64>) -> Option<f64> {
     let (total, rate) = (total?, rate?);
     (rate > 0.0).then(|| (total - done).max(0.0) / rate)
 }
 
-/// Finished jobs kept on the board, newest first, so the cockpit can say what just happened.
 const KEPT: usize = 30;
 
-/// How often a moving job is sent to the window. Faster than this repaints a bar no eye
-/// follows. Slower makes a download look stuck.
+/// Faster than this repaints a bar no eye follows. Slower makes a download look stuck.
 pub(super) const EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
@@ -226,15 +198,11 @@ struct Board {
     next: u64,
     meters: HashMap<u64, Meter>,
     stops: HashMap<u64, Arc<AtomicBool>>,
-    /// Jobs of the app's own told to stop for the person's work, which wait again rather than
-    /// ending.
     yielding: HashSet<u64>,
-    /// Games whose files a removal is taking away. No job starts on one.
     held: Vec<u32>,
     sent: Option<Instant>,
 }
 
-/// A removal of these games' files under way. It holds them until dropped.
 pub(super) struct Removing<'a> {
     work: &'a Work,
     games: Vec<u32>,
@@ -256,12 +224,10 @@ impl Drop for Removing<'_> {
     }
 }
 
-/// What a job of the app's own says while it waits.
 const WAITS_FOR_YOURS: &str = "Started by the app, and gives way to any work you start.";
 
 impl Board {
-    /// Adds a task to wait its turn, or hands back the same task already waiting or running. A
-    /// task the person asks for is theirs, even where the app had put it there first.
+    /// A task the person asks for is theirs, even where the app had put it there first.
     fn put(&mut self, task: Task, name: String, background: bool, at: i64) -> u64 {
         if let Some(same) = self
             .jobs
@@ -297,8 +263,6 @@ impl Board {
         self.next
     }
 
-    /// Records how a job ended at `at`, and gives the one game it used and whether the app had
-    /// started it by itself.
     fn end(&mut self, id: u64, ended: &Result<Ended, String>, at: i64) -> (Option<u32>, bool) {
         self.meters.remove(&id);
         let stopped = self
@@ -331,8 +295,7 @@ impl Board {
             }
         }
         let said = (job.task.one_game(), job.background);
-        // The newest finished jobs stay, so the cockpit can say what just happened. The job that
-        // just ended is the newest, also where others ended in the same second.
+        // The job that just ended is the newest, also where others ended in the same second.
         let mut finished: Vec<(bool, i64, u64)> = self
             .jobs
             .iter()
@@ -345,7 +308,6 @@ impl Board {
         said
     }
 
-    /// Gives a game's name to each of its jobs that had none.
     fn name(&mut self, app_id: u32, name: &str) {
         for job in &mut self.jobs {
             if job.name.is_empty() && job.task.one_game() == Some(app_id) {
@@ -356,7 +318,6 @@ impl Board {
 }
 
 impl Job {
-    /// Back to waiting, as a job of the app's own stopped for the person's work.
     fn wait_again(&mut self) {
         self.state = State::Queued;
         "Waiting".clone_into(&mut self.step);
@@ -368,9 +329,9 @@ impl Job {
     }
 }
 
-/// Whether a job is dropped where it stands when stopped: a crawl records each window only once
-/// it is whole and resumes from those, a check writes nothing until it ends, and a model file
-/// takes its name only once it is whole.
+/// Whether a job is dropped where it stands when stopped: a crawl records each window only once it
+/// is whole and resumes from those, a check writes nothing until it ends, and a model file takes
+/// its name only once it is whole.
 const fn droppable(task: &Task) -> bool {
     matches!(
         task,
@@ -378,7 +339,6 @@ const fn droppable(task: &Task) -> bool {
     )
 }
 
-/// The board and a bell for each lane.
 #[derive(Default)]
 pub(super) struct Work {
     board: Arc<Mutex<Board>>,
@@ -387,8 +347,7 @@ pub(super) struct Work {
     files: Arc<Notify>,
 }
 
-/// The names the store gave this session, for games whose download has not written one to disk
-/// yet; `None` while the store is being asked.
+/// `None` while the store is being asked.
 fn store_names() -> std::sync::MutexGuard<'static, HashMap<u32, Option<String>>> {
     static NAMES: std::sync::OnceLock<Mutex<HashMap<u32, Option<String>>>> =
         std::sync::OnceLock::new();
@@ -398,8 +357,6 @@ fn store_names() -> std::sync::MutexGuard<'static, HashMap<u32, Option<String>>>
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// What a job is about, in words: the game's name on disk or as the store gave it. None for a
-/// game whose name nobody has yet, which the store is then asked for.
 fn name_of(app: &AppHandle, task: &Task) -> Option<String> {
     name_in(&library_dir(app), task)
 }
@@ -418,7 +375,6 @@ fn name_in(library: &std::path::Path, task: &Task) -> Option<String> {
         .or_else(|| store_names().get(&app_id).cloned().flatten())
 }
 
-/// Asks the store for a game's name and gives it to every job of that game still without one.
 /// A game's number is never shown in its place, so the store is asked again for a while when it
 /// does not answer.
 fn name_from_store(app: &AppHandle, app_id: u32) {
@@ -452,20 +408,17 @@ impl Work {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Board> {
-        // A job that panicked while holding the board left it as it was. The board is a list
-        // of what is happening, and carrying on with it is better than refusing every job.
+        // A job that panicked while holding the board left it as it was, and carrying on is better
+        // than refusing every job.
         self.board
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Puts a task the person asked for on the board, unless the same task is already waiting or
-    /// running, which then becomes theirs.
     pub(super) fn queue(&self, app: &AppHandle, task: Task, name: Option<String>) -> u64 {
         self.queue_as(app, task, name, false)
     }
 
-    /// Puts a task the app starts by itself on the board, to wait behind the person's work.
     pub(super) fn queue_background(&self, app: &AppHandle, task: Task) -> u64 {
         self.queue_as(app, task, None, true)
     }
@@ -488,8 +441,7 @@ impl Work {
         id
     }
 
-    /// Stops every job of the app's own that is running, to wait again once the person's work
-    /// is done. One already told to stop is left ending as it was told.
+    /// One already told to stop is left ending as it was told.
     fn make_way(&self) {
         let mut board = self.lock();
         let running: Vec<u64> = board
@@ -512,15 +464,9 @@ impl Work {
         }
     }
 
-    /// Stops a job: a waiting one never starts, and a running one is told to stop where it
-    /// can. It keeps what it finished.
-    ///
-    /// A download, a check and a model fetch are dropped where they stand, and a read or a
-    /// preparation while it fetches its models. `droppable` gives the reasons.
-    /// Everything else is only told, and stops at a point where what it leaves is consistent,
-    /// letting go of its games only then, not before another job could start on the same files.
-    /// A waiting job taken off lets go of its games at once, so every lane is rung. A job of the
-    /// app's own that was stepping aside ends instead of waiting again.
+    /// A download, a check and a model fetch are dropped where they stand. Everything else is only
+    /// told, and stops where what it leaves is consistent, letting go of its games only then. A
+    /// waiting job taken off lets go of its games at once, so every lane is rung.
     pub(super) fn stop(&self, id: u64) {
         let taken_off = {
             let mut board = self.lock();
@@ -544,7 +490,6 @@ impl Work {
         }
     }
 
-    /// Takes finished jobs off the board.
     pub(super) fn clear(&self, app: &AppHandle) {
         self.lock()
             .jobs
@@ -556,8 +501,7 @@ impl Work {
         self.lock().jobs.clone()
     }
 
-    /// Holds these games for a removal of their files and says which may not be touched now, and
-    /// why. Asking and holding are one step, so no job starts between them.
+    /// Asking and holding are one step, so no job starts between them.
     pub(super) fn hold(&self, games: &[u32]) -> (Removing<'_>, Vec<(u32, String)>) {
         let mut board = self.lock();
         let mut held = Vec::new();
@@ -596,7 +540,6 @@ impl Work {
         )
     }
 
-    /// Sends the board to the window, at most every [`EVERY`] unless something changed state.
     fn send(&self, app: &AppHandle, now: bool) {
         let jobs = {
             let mut board = self.lock();
@@ -609,9 +552,8 @@ impl Work {
         let _ = app.emit("work", jobs);
     }
 
-    /// The first waiting job of this lane with no game in use and none a job queued before it
-    /// waits to use, marked running. A read queued with its game's download waits for it. A job
-    /// of no game waits for none. The person's work waits only for their own.
+    /// A read queued with its game's download waits for it. A job of no game waits for none. The
+    /// person's work waits only for their own.
     fn take(&self, lane: Lane) -> Option<(u64, Task, Arc<AtomicBool>)> {
         let mut board = self.lock();
         let busy: Vec<u32> = board
@@ -651,7 +593,6 @@ impl Work {
         Some((id, task, stop))
     }
 
-    /// Records how far a running job has got.
     fn progress(
         &self,
         app: &AppHandle,
@@ -684,7 +625,6 @@ impl Work {
         self.send(app, false);
     }
 
-    /// Something the job is waiting on, shown under it until its next step.
     fn note(&self, app: &AppHandle, id: u64, note: String) {
         if let Some(job) = self.lock().jobs.iter_mut().find(|job| job.id == id) {
             job.note = Some(note);
@@ -692,7 +632,6 @@ impl Work {
         self.send(app, true);
     }
 
-    /// Records how a job ended, and says whether the app had started it by itself.
     fn finish(&self, app: &AppHandle, id: u64, ended: &Result<Ended, String>) -> bool {
         let (game, background) = self.lock().end(id, ended, now_unix());
         self.send(app, true);
@@ -700,7 +639,6 @@ impl Work {
         if ended.is_ok() {
             let _ = app.emit("library", game);
         }
-        // A finished job frees its games for the other lanes.
         self.ring();
         background
     }
@@ -711,8 +649,7 @@ impl Work {
         }
     }
 
-    /// Where a finished report or a game's data was saved. Only what this app wrote can be opened
-    /// from the window, never a path the window names.
+    /// Only what this app wrote can be opened from the window, never a path the window names.
     fn saved(&self, id: u64) -> Option<std::path::PathBuf> {
         self.lock().jobs.iter().find_map(|job| match &job.task {
             Task::Export { to, .. } | Task::ExportData { to, .. }
@@ -743,7 +680,6 @@ const fn stopped_note(task: &Task) -> &'static str {
     }
 }
 
-/// How a job ended well, and what it leaves to do next.
 struct Ended {
     note: String,
     then: Vec<Task>,
@@ -758,7 +694,6 @@ impl Ended {
     }
 }
 
-/// Starts every lane. Each waits for its bell, runs what it can, and waits again.
 pub(super) fn start(app: &AppHandle) {
     for lane in LANES {
         let app = app.clone();
@@ -792,8 +727,6 @@ pub(super) fn start(app: &AppHandle) {
     }
 }
 
-/// Runs a job in a task of its own. A droppable job is dropped where it stands once it is told
-/// to stop.
 async fn run(app: &AppHandle, id: u64, task: Task, stop: Arc<AtomicBool>) -> Result<Ended, String> {
     let dropped_by = droppable(&task).then(|| Arc::clone(&stop));
     let app = app.clone();
@@ -813,9 +746,8 @@ async fn run(app: &AppHandle, id: u64, task: Task, stop: Arc<AtomicBool>) -> Res
     .await
 }
 
-/// Runs a job's work in a task of its own, so work that panics ends as failed and its lane goes
-/// on. Given a stop flag, the work is dropped inside that task once the flag is set, and nothing
-/// of it runs on.
+/// Work that panics ends as failed and its lane goes on. Given a stop flag, the work is dropped
+/// inside that task once the flag is set.
 async fn in_own_task<T: Send + 'static>(
     stop: Option<Arc<AtomicBool>>,
     work: impl Future<Output = Result<T, String>> + Send + 'static,
@@ -832,7 +764,6 @@ async fn in_own_task<T: Send + 'static>(
     }
 }
 
-/// Runs work that may be dropped where it stands, and drops it once its job is told to stop.
 async fn unless_stopped<T>(
     stop: &AtomicBool,
     work: impl Future<Output = Result<T, String>>,
@@ -847,7 +778,6 @@ async fn unless_stopped<T>(
     }
 }
 
-/// Reports a running job's progress.
 fn tell(app: &AppHandle, id: u64, step: &str, unit: Unit, done: f64, total: Option<f64>) {
     app.state::<Work>()
         .progress(app, id, step, unit, done, total);
@@ -880,8 +810,7 @@ const fn float(count: u64) -> f64 {
     count as f64
 }
 
-/// Shards fetched at once. Pacing is global, so this reorders work rather than leaning harder
-/// on Valve, and matches what the pipeline uses when nobody says otherwise.
+/// Pacing is global, so this reorders work rather than leaning harder on Valve.
 const SHARDS_AT_ONCE: usize = 4;
 
 async fn download(app: &AppHandle, id: u64, app_id: u32) -> Result<Ended, String> {
@@ -972,8 +901,8 @@ async fn update(
         thousands(swept.new),
         thousands(swept.edited)
     ));
-    // Counts over a corpus that has since changed are counts over a corpus nobody can open, so
-    // a game that had been read is read again, in the language it was read in.
+    // Counts over a corpus that has since changed are counts over a corpus nobody can open, so a
+    // game that had been read is read again, in the language it was read in.
     if let Ok(snapshot) = steamgauge_core::embed::latest_snapshot(&out_dir, app_id)
         && let Ok(reading) = super::read_report(&snapshot)
     {
@@ -985,9 +914,8 @@ async fn update(
     Ok(ended)
 }
 
-/// Asks Steam for what the game's developer has posted and keeps it beside the reviews. The
-/// reviews are the job: where Steam will not list the posts, what was kept before stays and the
-/// job says so in a sentence of its own, which is empty when all went well.
+/// The reviews are the job: where Steam will not list the posts, what was kept before stays and the
+/// job says so in a sentence of its own.
 async fn refresh_updates(
     client: &steamgauge_core::SteamClient,
     app_id: u32,
@@ -999,8 +927,8 @@ async fn refresh_updates(
     }
 }
 
-/// The reader size this machine reads with: the card decides where one is reached, and the
-/// person's choice counts where the machine reads on its processor.
+/// The card decides where one is reached, and the person's choice counts where the machine reads on
+/// its processor.
 pub(super) fn reader_here(settings: &Settings) -> &'static steamgauge_core::reader::Size {
     use steamgauge_core::reader::{Size, fits};
 
@@ -1014,8 +942,7 @@ pub(super) fn reader_here(settings: &Settings) -> &'static steamgauge_core::read
         .unwrap_or_else(|| fits(card, reaches))
 }
 
-/// Whether a size can read on this machine: any size on a processor, and on a card only a size
-/// the card's memory holds, since a larger one would stop part way through a read.
+/// A card holds only a size its memory fits, since a larger one would stop part way through a read.
 pub(super) fn runs_here(
     size: &steamgauge_core::reader::Size,
     card: Option<steamgauge_core::card::Card>,
@@ -1025,8 +952,7 @@ pub(super) fn runs_here(
     on_the_processor(card, reaches) || size.needs <= fits(card, reaches).needs
 }
 
-/// Downloads that add up across files: each file reports its own count from zero, and the bar
-/// is of all of them together.
+/// Each file reports its own count from zero, and the bar is of all of them together.
 struct Across {
     base: u64,
     file: String,
@@ -1053,8 +979,7 @@ impl Across {
     }
 }
 
-/// Fetches the reader where it is not on this computer, on one bar across its files. A reader
-/// in the working tree is never replaced: that is how one is tried before it is published.
+/// A reader in the working tree is never replaced: that is how one is tried before it is published.
 async fn fetch_reader(
     app: &AppHandle,
     id: u64,
@@ -1094,7 +1019,6 @@ async fn fetch_reader(
     .map_err(text)
 }
 
-/// A model a job can fetch, by the name Storage lists it under.
 #[derive(Debug, Clone, Copy)]
 enum Fetchable {
     Reader(&'static steamgauge_core::reader::Size),
@@ -1130,7 +1054,7 @@ impl Fetchable {
     }
 }
 
-/// One bar across a model's files. It fetches until the last byte is in and checks after.
+/// It fetches until the last byte is in and checks after.
 fn bar(
     app: &AppHandle,
     id: u64,
@@ -1151,27 +1075,23 @@ fn bar(
     }
 }
 
-/// The total a bar counts towards. A total of nothing is none, so the bar tells no figure.
+/// A total of nothing is none, so the bar tells no figure.
 fn a_total(total: f64) -> Option<f64> {
     (total > 0.0).then_some(total)
 }
 
-/// Whether preparing a game fetches the search models, given whether a fetch has hashed each.
 const fn search_models_wanted(encoder_hashed: bool, reranker_hashed: bool) -> bool {
     !(encoder_hashed && reranker_hashed)
 }
 
-/// Whether preparing a game fetches the writer.
 const fn writer_wanted(writing: bool, hashed: bool) -> bool {
     writing && !hashed
 }
 
-/// The bytes the two search models would fetch, as a bar's total.
 fn search_total(encoder_left: u64, reranker_left: u64) -> Option<f64> {
     a_total(float(encoder_left + reranker_left))
 }
 
-/// A report with the file named as the whole fetch counts it.
 const fn named<'a>(
     file: &'a str,
     progress: steamgauge_core::model::DownloadProgress<'_>,
@@ -1183,9 +1103,8 @@ const fn named<'a>(
     }
 }
 
-/// What a bar says of one report from a fetch. With a total across the files, it counts every
-/// file towards it. With none, bytes that arrive all the same are counted against that file's
-/// own length.
+/// With a total across the files, it counts every file towards it. With none, bytes that arrive all
+/// the same are counted against that file's own length.
 fn told<'a>(
     total: Option<f64>,
     across: &mut Across,
@@ -1207,8 +1126,7 @@ fn told<'a>(
     )
 }
 
-/// Drops the kept encoder and reranker after a fetch replaced a search model's files. Off the
-/// async threads, since it waits for a search in flight.
+/// Off the async threads, since it waits for a search in flight.
 async fn let_go_of_search_models(app: &AppHandle) -> Result<(), String> {
     let models = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -1218,8 +1136,8 @@ async fn let_go_of_search_models(app: &AppHandle) -> Result<(), String> {
     .map_err(text)
 }
 
-/// What follows a search model's fetch. When bytes came the kept models are let go, whether the
-/// fetch ended well or not, and the fetch's own error is the one passed on.
+/// When bytes came the kept models are let go, whether the fetch ended well or not, and the fetch's
+/// own error is the one passed on.
 async fn after_a_search_fetch(
     fetched: Result<(), String>,
     bytes_came: bool,
@@ -1232,7 +1150,6 @@ async fn after_a_search_fetch(
     fetched.and(let_go)
 }
 
-/// A flag a fetch's progress closure sets when it is told of bytes.
 #[derive(Clone, Default)]
 struct BytesCame(Arc<AtomicBool>);
 
@@ -1241,14 +1158,12 @@ impl BytesCame {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    /// Whether bytes came since the last call.
     fn take(&self) -> bool {
         self.0.swap(false, Ordering::Relaxed)
     }
 }
 
-/// Fetches one model where it is not on this computer yet. One already here is left as it is. A
-/// search model it had to download is loaded afresh at its next use.
+/// One already here is left as it is.
 async fn fetch_model(app: &AppHandle, id: u64, name: &str) -> Result<Ended, String> {
     let model = Fetchable::named(name)?;
     let cache = steamgauge_core::model::default_cache_dir();
@@ -1281,7 +1196,6 @@ async fn fetch_model(app: &AppHandle, id: u64, name: &str) -> Result<Ended, Stri
     Ok(Ended::said(format!("{title} is on this computer.")))
 }
 
-/// The one fact about the game the reader is told, asked of the store once and kept.
 async fn know_the_game(
     app: &AppHandle,
     id: u64,
@@ -1308,8 +1222,6 @@ async fn know_the_game(
         .map_err(text)
 }
 
-/// What a read of one game is told: the library, the language to count, the share of the card it
-/// may take, and the flag that ends it.
 fn read_options(
     out_dir: &std::path::Path,
     language: Option<String>,
@@ -1363,8 +1275,8 @@ async fn read(
     let report = tauri::async_runtime::spawn_blocking(move || {
         // From before the model loads: the estimate is of the wait, and loading is part of it.
         let started = Instant::now();
-        // Reads and preparations take turns on the card, and one sized for the reader need not
-        // hold the encoder beside it.
+        // Reads and preparations take turns on the card, and one sized for the reader need not hold
+        // the encoder beside it.
         encoder.let_go();
         let mut held = reader.lock()?;
         let model = held.get(&model_dir, steamgauge_core::reader::ClaimReader::load)?;
@@ -1382,8 +1294,8 @@ async fn read(
         let snapshot =
             steamgauge_core::embed::latest_snapshot(&options.out_dir, app_id).map_err(text)?;
         report.save(&snapshot.join("reading.json")).map_err(text)?;
-        // A read that kept answers took the time of the claims it asked, not of the game, and
-        // would teach a pace no fresh read keeps.
+        // A read that kept answers took the time of the claims it asked, not of the game, and would
+        // teach a pace no fresh read keeps.
         if model.device() == "cpu" && report.kept == 0 {
             let mut times = steamgauge_core::reading_time::ReadingTimes::load(&options.out_dir);
             times.note(
@@ -1410,8 +1322,7 @@ async fn read(
     Ok(ended)
 }
 
-/// The reader on this computer that answered a reading, known by the lines it draws: a recount
-/// adds up what that reader declined, so no other reader will do.
+/// A recount adds up what that reader declined, so no other reader will do.
 fn answering_reader(lines: &str) -> Option<steamgauge_core::reader::Provenance> {
     answering_reader_among(
         steamgauge_core::reader::SIZES
@@ -1539,8 +1450,8 @@ async fn prepare(
         if !prepared.finished {
             return Err("stopped".to_owned());
         }
-        // From the vectors just made, so it runs no model and takes seconds beside the minutes
-        // of preparing.
+        // From the vectors just made, so it runs no model and takes seconds beside the minutes of
+        // preparing.
         tell(
             &telling,
             id,
@@ -1574,8 +1485,7 @@ async fn prepare(
     .map_err(text)?
 }
 
-/// Every model preparing a game needs that no fetch has hashed yet, fetched and hashed against
-/// its pins: the search models always, and the writer once somebody has asked for paragraphs.
+/// The writer is fetched once somebody has asked for paragraphs.
 async fn fetch_for_prepare(app: &AppHandle, id: u64, writing: bool) -> Result<(), String> {
     use steamgauge_core::{
         search_models::{ENCODER, RERANKER},
@@ -1631,7 +1541,6 @@ async fn fetch_for_prepare(app: &AppHandle, id: u64, writing: bool) -> Result<()
     Ok(())
 }
 
-/// Writes a game's paragraph from the themes just found and keeps what the check leaves of it.
 fn write_paragraph(
     telling: &AppHandle,
     id: u64,
@@ -1661,8 +1570,8 @@ fn write_paragraph(
     let Some(written) = loaded.answer(&brief.prompt, stop).map_err(text)? else {
         return Err("stopped".to_owned());
     };
-    // A paragraph the check leaves nothing of is kept as none, so the page does not offer to
-    // write one again for the same points.
+    // A paragraph the check leaves nothing of is kept as none, so the page does not offer to write
+    // one again for the same points.
     let kept = writer::checked(&written, &brief).unwrap_or_default();
     writer::Paragraph::new(kept, snapshot)
         .save(snapshot)
@@ -1714,7 +1623,6 @@ async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
     Ok(Ended::said("Checked every game against Steam."))
 }
 
-/// What a report is told: the library to read the games from.
 fn report_options(out_dir: std::path::PathBuf) -> steamgauge_core::report::ReportOptions {
     steamgauge_core::report::ReportOptions {
         out_dir,
@@ -1745,9 +1653,8 @@ async fn export(
     Ok(Ended::said(format!("Saved as {}.", to.display())))
 }
 
-/// Writes a file whole at `to`, by way of a `.partial` beside it, making the folders above it as
-/// the path names them: an assistant queueing a report names a path rather than picking one that
-/// exists in a dialog. What cannot be made or written is named.
+/// An assistant queueing a report names a path rather than picking one in a dialog, so the folders
+/// above it are made.
 fn saved(to: &std::path::Path, contents: &str) -> Result<(), String> {
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent)
@@ -2051,7 +1958,6 @@ mod tests {
         }
     }
 
-    /// Puts a task on a board, as the person or as the app.
     fn put(work: &Work, task: Task, background: bool) -> u64 {
         work.lock().put(task, String::new(), background, 0)
     }
@@ -2303,7 +2209,6 @@ mod tests {
         assert_eq!(stopped_note(&Task::Check), "Stopped.");
     }
 
-    /// Sets a marker when dropped, as work holding a half-written file would let it go.
     struct Marks(Arc<AtomicBool>);
 
     impl Drop for Marks {
@@ -2375,7 +2280,6 @@ mod tests {
         );
     }
 
-    /// Whether the lane's bell has been rung since it was last taken, which takes the ring.
     async fn rung(work: &Work, lane: Lane) -> bool {
         tokio::time::timeout(Duration::ZERO, work.bell(lane).notified())
             .await
@@ -2411,7 +2315,6 @@ mod tests {
         assert!(work.take(Lane::Machine).is_none());
     }
 
-    /// Puts one more than `KEPT` downloads of the person's on the board.
     fn crowd(work: &Work) -> Vec<u64> {
         (100..)
             .take(KEPT + 1)
@@ -2527,7 +2430,6 @@ mod tests {
         }
     }
 
-    /// One task of each kind that uses game 7, a report of 8 and 7 among them.
     fn kinds_on_a_game() -> Vec<Task> {
         vec![
             Task::Download { app_id: 7 },
@@ -2553,7 +2455,6 @@ mod tests {
         ]
     }
 
-    /// Sets a job's state by hand, as a board in the middle of its work has it.
     fn set_state(work: &Work, id: u64, state: State) {
         work.lock()
             .jobs
@@ -2624,7 +2525,6 @@ mod tests {
         assert_eq!(taken(&work, Lane::Machine), None);
     }
 
-    /// Whether two tasks have a game in common.
     fn share_a_game(a: &Task, b: &Task) -> bool {
         a.games().iter().any(|game| b.games().contains(game))
     }
@@ -2646,7 +2546,6 @@ mod tests {
         assert_eq!(orders, 720);
     }
 
-    /// A board of these tasks put in order, each job in the state given.
     fn board_at(tasks: &[Task; 3], states: &[State]) -> (Work, Vec<u64>) {
         let work = Work::default();
         let ids: Vec<u64> = tasks
@@ -2665,7 +2564,6 @@ mod tests {
         ids.iter().map(|&id| job(work, id).state).collect()
     }
 
-    /// Tries every move from every position three jobs can reach, each position on a fresh board.
     fn walk(tasks: &[Task; 3]) {
         let mut seen = Vec::new();
         let mut ahead = vec![vec![State::Queued; 3]];
@@ -2796,7 +2694,6 @@ mod tests {
         assert_eq!(taken(&work, Lane::Machine), Some(held));
     }
 
-    /// The games a hold of `games` leaves, which it lets go of at once.
     fn left_by(work: &Work, games: &[u32]) -> Vec<u32> {
         work.hold(games)
             .1
@@ -2949,7 +2846,6 @@ mod tests {
         assert!((rate - 50.0).abs() < 1e-9, "{rate}");
     }
 
-    /// A library with a download of `app_id`, its crawl record naming it `name`.
     fn crawled(library: &std::path::Path, app_id: u32, name: &str) {
         let snapshot = library.join(format!("appid={app_id}")).join("snapshot=1");
         std::fs::create_dir_all(&snapshot).unwrap();
