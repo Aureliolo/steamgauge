@@ -2111,8 +2111,8 @@ fn run_rare_claims_by_keyword(
     Ok(())
 }
 
-/// Said out loud: a different size gives different answers, and a reading should never be done
-/// with one somebody did not know they were getting.
+/// The size chosen is said on stderr: a different size gives different answers, and a reading
+/// should never be done with one somebody did not know they were getting.
 fn reader_size(asked: Option<&str>) -> Result<&'static steamgauge_core::reader::Size> {
     use steamgauge_core::reader::{SIZES, Size, fits};
 
@@ -2550,7 +2550,7 @@ struct Asking<'a> {
     boundaries: &'a [(String, String)],
 }
 
-/// Refuses zero, at which a read would rest forever.
+/// Refuses zero, at which a read would rest forever, and anything above one.
 fn card_share(written: &str) -> std::result::Result<f64, String> {
     let share: f64 = written
         .parse()
@@ -2931,8 +2931,6 @@ fn adjudicate_one_game(
             .map(|label| ((label.review_id.as_str(), label.index), label))
             .collect();
 
-    // The draw holds blank template options back, but an answers file can be older than that
-    // rule or hand-written, and a gold label on a declined option is scored as truth.
     let drawn: Vec<steamgauge_core::claimset::DrawnReview> =
         serde_json::from_slice(&std::fs::read(dir.join("sample.json"))?)?;
     let said: std::collections::HashMap<(&str, u16), &str> = drawn
@@ -2951,6 +2949,8 @@ fn adjudicate_one_game(
     let mut declined = 0_u64;
     let mut recut = 0_u64;
     for answer in rows {
+        // The draw holds blank template options back, but an answers file can be older than that
+        // rule or hand-written, and a gold label on a declined option is scored as truth.
         if said
             .get(&(answer.review_id.as_str(), answer.index))
             .is_some_and(|text| steamgauge_core::claims::is_not_a_claim(text))
@@ -3927,8 +3927,8 @@ fn run_brief(to: &Path) -> Result<()> {
         ("claim-brief.txt", Unit::Claim),
     ];
     // A file path names one sheet, which is what a caller who wants only the review sheet
-    // asks for. A directory gets both, because the two drift apart the moment one is
-    // regenerated without the other.
+    // asks for. A directory gets every sheet, because they drift apart the moment one is
+    // regenerated without the others.
     if to.extension().is_some() {
         std::fs::write(to, labelling_brief(Unit::Review))?;
         println!("brief    {}", to.display());
