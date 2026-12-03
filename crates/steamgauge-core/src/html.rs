@@ -1,14 +1,7 @@
-//! Rendering a report as one self-contained page.
-//!
-//! Self-contained is the whole constraint. No fonts, no scripts, no stylesheets from
-//! anywhere: a corpus that never left the machine must not start leaving it the moment
-//! somebody looks at it, and a page that phones out is also a page that stops working when
-//! the network does or when the host it depended on goes away.
-//!
-//! The page answers one question in three widening steps. A sentence says what reading only
-//! the top of the pile would have told you and what everyone actually said. A table gives
-//! every category the same treatment. Every row opens onto the reviews it counted, each
-//! linking back to Steam, because a rate nobody can check is just an assertion.
+//! No fonts, scripts or stylesheets load from anywhere: a corpus that never left the machine
+//! must not start leaving it when somebody looks at it.
+//! Every row opens onto the reviews it counted, each linking back to Steam, because a rate
+//! nobody can check is just an assertion.
 
 use std::fmt::Write as _;
 
@@ -19,27 +12,21 @@ use crate::{
     taxonomy::SHEET,
 };
 
-/// Characters of a review shown before it is folded away behind a control.
 const PREVIEW_CHARS: usize = 320;
 
-/// Languages listed before the tail is summarised as a count.
 const LANGUAGES_SHOWN: usize = 12;
 
-/// The timeline's own coordinate space. The SVG scales to whatever width it is given, so
-/// these are only the numbers the shapes are drawn in.
+/// The SVG scales to any width, so these are only the numbers the shapes are drawn in.
 const WIDTH: f64 = 1000.0;
 const HEIGHT: f64 = 160.0;
 const SPARK_HEIGHT: f64 = 40.0;
 
 use crate::read::Month;
 
-/// Reviews a month needs before its rates are drawn.
 const ENOUGH_FOR_A_RATE: u64 = Month::ENOUGH_FOR_A_RATE;
 
-/// The numeric columns of a game's table, in order, each with what it counts.
-///
 /// One list rather than two, so a column cannot reach the table without saying what it means.
-/// `{top}` is how many reviews Steam ranks as most helpful, which is a per-game setting.
+/// `{top}` is how many reviews Steam ranks as most helpful, a per-game setting.
 const COLUMNS: [(&str, &str); 6] = [
     (
         "Mention rate",
@@ -75,16 +62,12 @@ const COLUMNS: [(&str, &str); 6] = [
     ),
 ];
 
-/// A rate below which no game can be said to talk about a subject more than another.
-///
-/// It is the point at which the page stops printing a number and prints "less than" instead,
-/// which is the same judgement: under it there is a rate, and there is nothing to rank.
+/// Below this rate the page prints "less than" instead of a number: there is a rate, and
+/// nothing to rank.
 const TOO_SMALL_TO_RANK: f64 = 0.001;
 
-/// The page that says what each of the reader's accuracy figures measures.
 pub(crate) const ACCURACY_PAGE: &str = "https://aureliolo.github.io/steamgauge/accuracy.html";
 
-/// Renders the whole report.
 #[must_use]
 pub fn render(report: &Report) -> String {
     let mut out = String::with_capacity(1 << 18);
@@ -124,8 +107,8 @@ fn page_header(out: &mut String, report: &Report) {
     out.push_str(
         "<p class=\"lede\">What every Steam reviewer praises and criticises, counted.</p>\n",
     );
-    // Named for the state it turns on rather than for the thing it changes: a control called
-    // "Theme" announced as pressed or not pressed says nothing about which theme that is.
+    // Named for the state it turns on: a control called "Theme" announced as pressed or not
+    // pressed says nothing about which theme that is.
     out.push_str(
         "<button class=\"theme\" type=\"button\" data-theme-toggle aria-pressed=\"false\">\
          <span aria-hidden=\"true\">◐</span> Dark theme</button>\n",
@@ -134,19 +117,16 @@ fn page_header(out: &mut String, report: &Report) {
     out.push_str("</div>\n</header>\n");
 }
 
-/// Narrows every table on the page to the categories whose name matches.
-///
 /// Hidden in the markup rather than by a stylesheet rule, so a reader without scripting is
-/// never offered a box that does nothing. Two dozen categories across dozens of games is more
-/// than anyone can scan for one subject.
+/// never offered a box that does nothing.
 fn filter(out: &mut String, report: &Report) {
-    // Written once and handed to the script as well, so clearing the box puts back the
-    // wording the page was rendered with rather than a second phrasing of the same thing.
+    // Handed to the script as well, so clearing the box restores the wording the page was
+    // rendered with.
     let showing = format!(
         "all {} of them{}",
         thousands(SHEET.len() as u64),
-        // Not "in every table": a report of several games also carries one comparing the
-        // corpora themselves, which has no categories in it to narrow.
+        // Not "in every table": a report of several games also carries one comparing the corpora,
+        // which has no categories to narrow.
         if report.apps.len() > 1 {
             ", everywhere they appear"
         } else {
@@ -166,7 +146,6 @@ fn filter(out: &mut String, report: &Report) {
     );
 }
 
-/// A way to reach each game once there is more than one to reach.
 fn contents(out: &mut String, report: &Report) {
     if report.apps.len() < 2 {
         return;
@@ -185,8 +164,6 @@ fn contents(out: &mut String, report: &Report) {
     out.push_str("</ul>\n</div>\n</nav>\n");
 }
 
-/// Every game against every other, which is the only view a census across games can give
-/// and no single game's page ever can.
 fn overview(out: &mut String, report: &Report) {
     if report.apps.len() < 2 {
         return;
@@ -214,11 +191,6 @@ fn overview(out: &mut String, report: &Report) {
     out.push_str("</div>\n</section>\n");
 }
 
-/// The corpora themselves, before the subjects in them.
-///
-/// The section compared what the games talk about and never the games themselves, so how big
-/// each one is, how warmly it is reviewed and how well the classifier does on it were one
-/// visit per game away from each other.
 fn corpora(out: &mut String, report: &Report) {
     out.push_str("<div class=\"scroll\">\n<table class=\"corpora\">\n<thead><tr>");
     heading(out, "Game", false);
@@ -231,9 +203,8 @@ fn corpora(out: &mut String, report: &Report) {
             .agreement
             .report()
             .and_then(crate::measure::ClaimAgreement::rate);
-        // Sorted on the number rather than on the text of it: "982,291" reads as less than
-        // "2,000" to anything comparing strings, and a game with no reference set has to sort
-        // as unmeasured rather than as zero agreement.
+        // Sorted on the number, not its text: "982,291" reads as less than "2,000" as a string, and a
+        // game with no reference set has to sort as unmeasured rather than as zero agreement.
         let sortable = |value: Option<f64>| value.unwrap_or(-1.0);
         let _ = writeln!(
             out,
@@ -261,7 +232,6 @@ fn corpora(out: &mut String, report: &Report) {
     );
 }
 
-/// Why a game carries no agreement figure, in the few words a dash can be read out as.
 fn unmeasured(measurement: &crate::report::Measurement) -> String {
     match measurement {
         crate::report::Measurement::Unlabelled => "no reference set".to_owned(),
@@ -273,13 +243,8 @@ fn unmeasured(measurement: &crate::report::Measurement) -> String {
     }
 }
 
-/// Every category against every game, loudest subject first.
-///
-/// A census of a genre runs to dozens of games, and a screen holds about eight of them. The
-/// answer a row exists to give, which game raises this subject most, was carried only by an
-/// outline around one cell, so on a wide table it was usually off the side of the screen and
-/// a reader had no way of knowing it was there. Naming that game in a column beside the
-/// category means the row still answers its question at any width.
+/// Naming the leading game in a column beside the category keeps the row answering its
+/// question on a wide table, where an outline round one cell is off screen.
 fn matrix(out: &mut String, report: &Report) {
     let mut order: Vec<(&str, &str, u64)> = Vec::new();
     for category in SHEET {
@@ -350,8 +315,7 @@ fn matrix(out: &mut String, report: &Report) {
         for (index, rate) in rates.iter().enumerate() {
             match *rate {
                 Some(rate) => {
-                    // Square-rooted so the common categories do not wash every other cell
-                    // out. The number is always there for anyone reading exactly.
+                    // Square-rooted so the common categories do not wash every other cell out.
                     let heat = (rate * 2.0).sqrt().min(1.0);
                     let top = if loudest == Some(index) {
                         " loudest"
@@ -379,14 +343,8 @@ fn matrix(out: &mut String, report: &Report) {
     out.push_str("</tbody>\n</table>\n</div>\n");
 }
 
-/// The game a row belongs to, where the table can honestly say there is one.
-///
-/// Which game a subject belongs to is the question a reader brings to a row, and reading it
-/// off six shades of the same colour is guesswork. Two things have to hold before the table
-/// answers it. The rate has to be one the page prints as a number rather than as "less than":
-/// three reviews in a million beating two is not a subject belonging to a game. And the
-/// leader has to be told apart from the runner-up in the figures actually printed, because a
-/// reader who sees the same number twice with one of them outlined is being shown a rounding
+/// The rate must be one the page prints as a number rather than "less than", and the leader
+/// must differ from the runner-up in the printed figures, or an outline shows a rounding
 /// difference dressed as a finding.
 fn belongs_to(rates: &[Option<f64>]) -> Option<usize> {
     let (best, highest) = rates
@@ -405,11 +363,8 @@ fn belongs_to(rates: &[Option<f64>]) -> Option<usize> {
         .then_some(best)
 }
 
-/// The claim the whole tool exists to make, over every game at once.
-///
-/// Each game's section opens with the same sentence about that game, and a single corpus can
-/// always be answered with "that is just that game". Made of every game in the report, it
-/// cannot be, and the reader is told how many corpora it took.
+/// A single corpus can always be answered with "that is just that game". Made of every game
+/// in the report it cannot be, and the reader is told how many corpora it took.
 fn most_overstated(out: &mut String, report: &Report) {
     let Some((category, factor)) = report.worst_bias() else {
         return;
@@ -431,11 +386,6 @@ fn most_overstated(out: &mut String, report: &Report) {
     );
 }
 
-/// The one finding only a table of several games can carry.
-///
-/// What a cross-game view is for is the subject that belongs to one game and not the others,
-/// so it says that in a sentence, as each game's own section does, rather than leaving the
-/// reader a grid to search.
 fn widest_apart(out: &mut String, report: &Report) {
     let rate = |app: &AppReport, id: &str| {
         app.reading
@@ -480,12 +430,8 @@ fn widest_apart(out: &mut String, report: &Report) {
     );
 }
 
-/// What the model is measured to get wrong, over every game at once.
-///
-/// One game's few hundred labelled claims put a wide band around its own figure. The pooled
-/// number is the one worth quoting, and it exists only when every game in the report has
-/// labelled claims behind it: pooling the measured ones and reporting that as the set's
-/// agreement would quietly be an average over whichever games happen to be labelled.
+/// Pooled only when every game in the report has labelled claims behind it: otherwise the
+/// figure would be an average over whichever games happen to be labelled.
 fn pooled_agreement(out: &mut String, report: &Report) {
     let measured: Vec<crate::measure::ClaimAgreement> = report
         .apps
@@ -517,8 +463,6 @@ fn game(out: &mut String, app: &AppReport, several: bool) {
     top_of_the_pile(out, app);
     languages(out, app);
     trust(out, app);
-    // A section runs to a hundred rows and the evidence under them, so the way out of one is
-    // worth stating rather than leaving to a scrollbar.
     let _ = writeln!(
         out,
         "<p class=\"back\"><a href=\"#{}\">{}</a></p>",
@@ -535,9 +479,8 @@ fn game(out: &mut String, app: &AppReport, several: bool) {
 fn facts(out: &mut String, app: &AppReport) {
     let crawl = &app.crawl;
     out.push_str("<dl class=\"facts\">\n");
-    // Two different numbers, and a reader who sees only the smaller one beside a coverage
-    // figure taken over the larger one is left to work out why they disagree. Rates are over
-    // what was counted. Coverage is over what was captured, blank reviews included.
+    // Rates are over what was counted. Coverage is over what was captured, blank reviews
+    // included, so the two figures differ and the page says why.
     fact(out, "Reviews counted", &thousands(app.reading.reviews));
     fact(
         out,
@@ -567,8 +510,8 @@ fn facts(out: &mut String, app: &AppReport) {
         );
     }
     out.push_str("</dl>\n");
-    // A count of a corpus that has since changed is a count of a corpus nobody can open,
-    // and the page has to say so before a reader trusts a rate over it.
+    // A count of a corpus that has since changed is a count nobody can open, so the page says
+    // so before a reader trusts a rate over it.
     if let Some(swept) = crawl.swept_unix
         && app.reading.captured_unix < swept
     {
@@ -592,7 +535,6 @@ fn fact(out: &mut String, term: &str, value: &str) {
     );
 }
 
-/// The finding, in a sentence, before any table asks anyone to read a number.
 fn headline(out: &mut String, app: &AppReport) {
     let Some((category, factor)) = app.worst_bias() else {
         return;
@@ -601,8 +543,7 @@ fn headline(out: &mut String, app: &AppReport) {
         return;
     };
 
-    // The sentence names a category and the reader's next question is always which reviews,
-    // so the name is the way to them rather than something to go hunting for in the table.
+    // The sentence names a category, so the name links to the reviews behind it.
     let named = if app.examples.iter().any(|(id, _)| *id == category.id) {
         format!(
             "<a href=\"#panel-{}-{}\"><strong>{}</strong></a>",
@@ -617,9 +558,8 @@ fn headline(out: &mut String, app: &AppReport) {
         )
     };
 
-    // Counted rather than given as a share of the top of the pile. A few dozen reviews is a
-    // number a reader can hold, and the point of the sentence is that a claim about a whole
-    // corpus is being made out of a handful, which "10% of them" hides.
+    // Counted, not given as a share of the top of the pile: "10% of them" hides that a claim
+    // about a whole corpus is made out of a handful.
     out.push_str("<p class=\"headline\">\n");
     let _ = write!(
         out,
@@ -633,11 +573,8 @@ fn headline(out: &mut String, app: &AppReport) {
     out.push_str("\n</p>\n");
 }
 
-/// Points a side lists in the report, which has no way to show more and is read top down.
 const SAID_SHOWN: usize = 8;
 
-/// The particular things praised and complained about, where the game was prepared for search
-/// by meaning, each with how many reviews make it and one of them quoted.
 fn said_most(out: &mut String, app: &AppReport) {
     let Some(themes) = &app.themes else {
         return;
@@ -664,7 +601,6 @@ fn said_most(out: &mut String, app: &AppReport) {
     out.push_str("</div>\n");
 }
 
-/// One point in a list of what players praise or complain about, out of `reviews` read.
 fn said_item(out: &mut String, one: &crate::themes::Ranked<'_>, reviews: u64) {
     let label_of = |id: &str| SHEET.iter().find(|row| row.id == id).map(|row| row.label);
     let said = one.said;
@@ -709,8 +645,6 @@ fn said_item(out: &mut String, one: &crate::themes::Ranked<'_>, reviews: u64) {
     out.push_str("</li>\n");
 }
 
-/// What stands out, for the reader who will not read the points, with what it was written by
-/// and from said beside it.
 fn paragraph(out: &mut String, app: &AppReport) {
     let Some(text) = &app.paragraph else {
         return;
@@ -723,14 +657,8 @@ fn paragraph(out: &mut String, app: &AppReport) {
     );
 }
 
-/// The month the line falls furthest, as a sentence rather than as a shape to point at.
-///
-/// Months too small to carry a rate are left out for the same reason they are left out of the
-/// sparkline: four reviews and one thumb up is 25% and is not the month a game was hated in.
-///
-/// A game whose launch month is both its busiest and its angriest, which is most of the ones
-/// worth reporting on, would otherwise have that month and its size named twice in three
-/// lines.
+/// Months too small to carry a rate are left out, as in the sparkline: four reviews and one
+/// thumb up is 25%, not the month a game was hated in.
 fn worst_month(months: &[Month], busiest: Option<&Month>) -> String {
     let coldest = months
         .iter()
@@ -753,14 +681,7 @@ fn worst_month(months: &[Month], busiest: Option<&Month>) -> String {
     })
 }
 
-/// Reviews per month, and how many of them recommended the game.
-///
-/// A mention rate is one number for a corpus that took years to gather. A game review-bombed
-/// for a fortnight and quiet since produces much the same rate as one grumbled about steadily
-/// for a decade, and a reader shown only the rate cannot tell which they are looking at.
-///
-/// Drawn as inline SVG: a chart that fetched a plotting library would not be a self-contained
-/// page, and this one is two shapes.
+/// Drawn as inline SVG: a chart that fetched a plotting library would not be self-contained.
 fn over_time(out: &mut String, app: &AppReport) {
     let months = &app.reading.months;
     if months.len() < 2 {
@@ -768,8 +689,6 @@ fn over_time(out: &mut String, app: &AppReport) {
     }
     let first = crate::time::month_name(&months[0].label);
     let last = crate::time::month_name(&months[months.len() - 1].label);
-    // The chart is drawn against its own busiest month and nothing else says how big that is,
-    // which leaves every bar on it a shape with no size.
     let peak = months.iter().max_by_key(|month| month.reviews);
     let tallest = peak.map_or(1, |month| month.reviews).max(1);
 
@@ -784,9 +703,8 @@ fn over_time(out: &mut String, app: &AppReport) {
         escape(&last),
         thousands(tallest),
         escape(&peak.map_or_else(String::new, |month| crate::time::month_name(&month.label))),
-        // The dip in that line is what a reader looks for and the one thing on the chart a
-        // pointer is needed to read. It costs a clause to say, and a pointer is a thing not
-        // every reader has.
+        // The dip in that line is the one thing a pointer is needed to read, so it is also said in
+        // a clause.
         worst_month(months, peak)
     );
 
@@ -822,8 +740,6 @@ fn over_time(out: &mut String, app: &AppReport) {
         );
     }
 
-    // The share line is halfway up when half a month recommended the game, which is the
-    // reading nobody can do off a line with nothing to measure it against.
     let _ = writeln!(
         out,
         "<line class=\"midline\" x1=\"0\" y1=\"{0:.2}\" x2=\"{WIDTH:.0}\" y2=\"{0:.2}\" />",
@@ -855,8 +771,8 @@ fn over_time(out: &mut String, app: &AppReport) {
 
     let _ = writeln!(
         out,
-        // The two ends of the axis sit at the two ends of the caption, and read as one word
-        // to anything that hears the page rather than seeing it.
+        // The two ends of the axis sit at the two ends of the caption and would be heard as one
+        // word by anything that reads the page aloud.
         "</svg>\n<figcaption><span>{}</span><span class=\"read-aloud\"> to </span>\
          <span>{}</span></figcaption>\n</figure>",
         escape(&first),
@@ -864,8 +780,8 @@ fn over_time(out: &mut String, app: &AppReport) {
     );
 }
 
-/// Last, and the full height of the chart: a quiet month is a bar one pixel tall, which is
-/// nothing to aim at. These are what the pointer actually finds.
+/// Full height of the chart, because a quiet month is a bar one pixel tall and nothing to
+/// aim at. These are what the pointer actually finds.
 fn month_targets(out: &mut String, months: &[Month], step: f64) {
     for (index, month) in months.iter().enumerate() {
         #[expect(
@@ -887,9 +803,7 @@ fn month_targets(out: &mut String, months: &[Month], step: f64) {
     }
 }
 
-/// A line down the chart where each update was posted, `step` wide a month. Drawn under the
-/// pointer's targets, so a month stays readable where an update falls in it. The list under the
-/// chart names each one.
+/// Drawn under the pointer's targets, so a month stays readable where an update falls in it.
 fn update_marks(out: &mut String, app: &AppReport, step: f64) {
     for around in &app.updates.around {
         let Some(at) = crate::before_after::position(around.update.posted, &app.reading.months)
@@ -904,10 +818,8 @@ fn update_marks(out: &mut String, app: &AppReport, step: f64) {
     }
 }
 
-/// Updates whose four weeks either side the page sets out. The rest are listed.
 const UPDATES_COMPARED: usize = 4;
 
-/// The updates the developer posted, and what changed across the biggest of them.
 fn updates(out: &mut String, app: &AppReport) {
     use crate::before_after::{ENOUGH, WINDOW_DAYS, biggest};
 
@@ -981,12 +893,10 @@ fn updates(out: &mut String, app: &AppReport) {
     out.push_str("</ol>\n</details>\n");
 }
 
-/// The changes across an update, the share recommending the game among them.
 fn changes_of(one: &crate::before_after::Around) -> usize {
     one.changes + usize::from(one.recommended.is_some_and(|share| share.change))
 }
 
-/// An update's title, linked to its post on Steam.
 fn steam_post(update: &crate::updates::Update) -> String {
     format!(
         "<a href=\"{}\" rel=\"noopener noreferrer\" target=\"_blank\">{}</a>",
@@ -995,7 +905,6 @@ fn steam_post(update: &crate::updates::Update) -> String {
     )
 }
 
-/// One update's four weeks either side, as sentences: a share is said only where it changed.
 fn update_findings(out: &mut String, one: &crate::before_after::Around) {
     use crate::before_after::WINDOW_DAYS;
 
@@ -1116,12 +1025,8 @@ fn categories(out: &mut String, app: &AppReport) {
     out.push_str("</tbody>\n</table>\n</div>\n");
 }
 
-/// What each column means, folded away.
-///
-/// Five columns need five definitions and two of them were going unexplained, but a reader
-/// who already knows them should not have to scroll past six lines of prose in every one of
-/// six sections to reach the table. A native disclosure: it needs no scripting, and printing
-/// opens it along with everything else folded.
+/// A native disclosure: it needs no scripting, and printing opens it with everything else
+/// folded.
 fn legend(out: &mut String, app: &AppReport) {
     out.push_str(
         "<details class=\"legend\">\n\
@@ -1144,11 +1049,8 @@ fn legend(out: &mut String, app: &AppReport) {
     );
 }
 
-/// A column header that can reorder the table.
-///
-/// A button rather than a clickable cell, so it is reachable and announced without the page
-/// reinventing what a button is. With scripting off it is an inert label and the table keeps
-/// the order it was rendered in.
+/// A button rather than a clickable cell, so it is reachable and announced without
+/// reinventing one. With scripting off it is an inert label.
 fn heading(out: &mut String, label: &str, numeric: bool) {
     let class = if numeric { " class=\"num\"" } else { "" };
     let _ = write!(
@@ -1174,10 +1076,8 @@ fn category_row(out: &mut String, app: &AppReport, category: &SubjectCount, wide
         "<tr class=\"row\" data-name=\"{}\"",
         escape(&category.label.to_lowercase())
     );
-    // Named as expandable but not dressed as a control. A `role` here would take the row out
-    // of the table for a screen reader, which is a worse trade than it sounds: the cells stop
-    // being cells. The control that opens it is built by the script, which is also the only
-    // circumstance in which there is anything to open.
+    // Not given a `role`, which would take the row out of the table for a screen reader. The
+    // control that opens it is built by the script, the only case where there is anything to open.
     if has_examples {
         let _ = write!(out, " data-expands=\"{panel}\"");
     }
@@ -1226,8 +1126,8 @@ fn category_row(out: &mut String, app: &AppReport, category: &SubjectCount, wide
     if has_examples {
         let _ = writeln!(out, "<tr class=\"panel\" id=\"{panel}\"><td colspan=\"7\">");
         if let Some(measured) = measured {
-            // The share of all claims the model filed here, declined ones included, because
-            // the labels the correction rests on were measured over declined claims too.
+            // Declined claims are included because the labels the correction rests on were measured over
+            // them too.
             let observed = (app.reading.claims > 0).then(|| {
                 #[expect(
                     clippy::cast_precision_loss,
@@ -1246,13 +1146,10 @@ fn category_row(out: &mut String, app: &AppReport, category: &SubjectCount, wide
 
 use crate::measure::{ENOUGH_TO_CORRECT_A_ROW, ENOUGH_TO_JUDGE_A_ROW};
 
-/// Recall below which the number in this row is standing on very little.
 const THINLY_FOUND: f64 = 0.25;
 
-/// A mark against a rate the model is measured to miss most of.
-///
-/// Only on the rows that earn it. Decorating every row with its own score would make the
-/// table harder to read and the warning worth less exactly where it matters.
+/// Only on the rows that earn it: a score on every row would make the table harder to read
+/// and the warning worth less.
 fn thinly_measured(measured: &crate::measure::SubjectAgreement) -> String {
     if measured.labelled < ENOUGH_TO_JUDGE_A_ROW {
         return String::new();
@@ -1271,11 +1168,8 @@ fn thinly_measured(measured: &crate::measure::SubjectAgreement) -> String {
     )
 }
 
-/// What the reference set says about this row alone.
-///
-/// The page carries one overall figure for how often the model agrees, and that figure is no
-/// guide at all to a particular row: the same run finds nine claims in ten of one subject and
-/// one in twenty of another.
+/// The overall agreement figure is no guide to a particular row: the same run finds nine
+/// claims in ten of one subject and one in twenty of another.
 fn how_well_this_row_is_known(
     out: &mut String,
     measured: &crate::measure::SubjectAgreement,
@@ -1308,8 +1202,6 @@ fn how_well_this_row_is_known(
          labelled claims about it. Of the claims it filed here, {right} were labelled that \
          way. Where it misses claims, the rate is a floor.{}</p>",
         thousands(measured.labelled),
-        // Which subject the misses went to is the difference between a row that is merely hard
-        // and a row whose claims are sitting under a neighbour's name.
         measured
             .mistaken_for
             .filter(|(label, _)| *label != measured.id)
@@ -1328,11 +1220,9 @@ fn how_well_this_row_is_known(
             })
     );
 
-    // The measured errors are not only a warning, they are an estimate of the true rate. The
-    // observed share is too high by what was filed here wrongly and too low by what was missed
-    // or declined, and both are measured, so the arithmetic is the one every prevalence study
-    // does. Only where the model finds the subject clearly better than chance: otherwise the
-    // observed share carries no information about the true one and the figure is invented.
+    // An estimate of the true rate: the observed share is too high by what was filed here
+    // wrongly and too low by what was missed or declined. Only where the model beats chance on
+    // this subject, otherwise the observed share says nothing about the true one.
     if measured.labelled >= ENOUGH_TO_CORRECT_A_ROW
         && let Some(observed) = observed_claim_share
     {
@@ -1360,10 +1250,6 @@ fn how_well_this_row_is_known(
     }
 }
 
-/// One category's mention rate month by month.
-///
-/// The same argument as the volume chart, one level down: a category at 5% of a corpus may
-/// have been 40% of one month and absent since, and only the shape says which.
 fn sparkline(out: &mut String, app: &AppReport, id: &str) {
     let Some(slot) = SHEET.iter().position(|c| c.id == id) else {
         return;
@@ -1372,8 +1258,7 @@ fn sparkline(out: &mut String, app: &AppReport, id: &str) {
     if months.len() < 3 {
         return;
     }
-    // A month with three reviews in it can be 100% of anything, and one such month would set
-    // the scale for every month that has something to say.
+    // A month with three reviews can be 100% of anything and would set the scale for the rest.
     let rates: Vec<Option<f64>> = months
         .iter()
         .map(|month| {
@@ -1394,8 +1279,8 @@ fn sparkline(out: &mut String, app: &AppReport, id: &str) {
         reason = "a corpus spans hundreds of months at most"
     )]
     let step = WIDTH / (months.len() - 1).max(1) as f64;
-    // Kept on the corpus's own axis rather than stretched across the months that survived, so
-    // a line that stops halfway means the game went quiet there and not that the subject did.
+    // Kept on the corpus's own axis, so a line that stops halfway means the game went quiet
+    // there and not the subject.
     let drawn: Vec<usize> = rates
         .iter()
         .enumerate()
@@ -1440,7 +1325,6 @@ fn sparkline(out: &mut String, app: &AppReport, id: &str) {
     );
 }
 
-/// A rate that carries the number it was formatted from, so the table can be reordered by it.
 fn rate_cell(out: &mut String, rate: Option<f64>) {
     match rate {
         Some(rate) => {
@@ -1460,7 +1344,6 @@ fn rate_cell(out: &mut String, rate: Option<f64>) {
     }
 }
 
-/// Bias is the point, so it gets a bar that leaves the middle rather than a bare number.
 fn bias_cell(out: &mut String, factor: Option<f64>) {
     let Some(factor) = factor else {
         let _ = write!(
@@ -1470,8 +1353,7 @@ fn bias_cell(out: &mut String, factor: Option<f64>) {
         );
         return;
     };
-    // Log scale: twice as often and half as often are the same distance from the middle,
-    // which a linear scale would draw as wildly different.
+    // Log scale: twice as often and half as often are equally far from the middle.
     let offset = (factor.log2() / 3.0).clamp(-1.0, 1.0);
     let side = if offset >= 0.0 { "over" } else { "under" };
     let _ = write!(
@@ -1482,23 +1364,9 @@ fn bias_cell(out: &mut String, factor: Option<f64>) {
     );
 }
 
-/// Whether a topic is raised by people recommending the game or refusing to.
-///
-/// Shown against the corpus baseline, because a category where 80% recommend the game is
-/// only interesting once a reader knows whether 80% is high or low for that game.
-///
-/// Coloured against the interval the count is entitled to rather than against a fixed
-/// distance from the baseline. Eight reviews all recommending the game is 100% and says
-/// nothing. A fixed threshold paints it the same green as a thousand reviews at 98%, which
-/// is the one reading the column exists to prevent.
-/// What the reviews raising a subject actually say about it, as three shares in one bar.
-///
-/// The mixed share is the point of the column. A subject a third of players praise and a third
-/// complain about is a fight. One where every review says both is a subject with a real
-/// trade-off in it, and a single positive share renders those two identically.
-///
-/// Sorted on the complaint share, because a table of subjects is read looking for what is
-/// wrong, and sorting on praise puts the answer at the bottom.
+/// Sorted on the complaint share, because a table of subjects is read for what is wrong.
+/// The mixed share separates a fight from a real trade-off, which one positive share renders
+/// the same.
 fn polarity_cell(out: &mut String, category: &SubjectCount) {
     let said = category.praised + category.criticised + category.mixed;
     if said == 0 {
@@ -1553,13 +1421,8 @@ fn verdict_cell(out: &mut String, category: &SubjectCount, baseline: Option<f64>
     );
 }
 
-/// Differences listed under a game before the rest are counted rather than shown. A large game
-/// clears the bar on dozens of them, and the clearest are the ones a reader acts on.
 const DIFFERENCES_SHOWN: usize = 20;
 
-/// Each kind of reviewer, how many of them there are and how many recommend the game, and every
-/// subject one kind praises or complains about more or less often than everyone else by more
-/// than chance.
 fn who_said_it(out: &mut String, app: &AppReport) {
     use crate::who::{CLEAR, ENOUGH};
 
@@ -1605,8 +1468,8 @@ fn who_said_it(out: &mut String, app: &AppReport) {
                 escape(kind.label),
                 thousands(kind.reviews)
             );
-            // A kind carries a share against the rest only where both hold enough reviews, and a
-            // gap of no standard errors is never clear, so the sign alone says which way it leans.
+            // A kind carries a share against the rest only where both hold enough reviews, and a gap of
+            // no standard errors is never clear, so the sign alone says which way it leans.
             match kind.recommended {
                 Some(gap) => {
                     let tone = match (gap.clear, gap.z.is_sign_positive()) {
@@ -1661,12 +1524,8 @@ fn who_said_it(out: &mut String, app: &AppReport) {
     }
 }
 
-/// What this game's players talk about that no game shares.
-///
-/// Shown apart from the table above, and without a rate, because these have no readings: a
-/// subject was found by reading a hundred reviews chosen to be as unlike each other as the
-/// corpus allows, and the model that counts the table has never been trained on it. What can
-/// honestly be shown is the subject, a sentence on it, and the reviews it was found in.
+/// Shown without a rate: these subjects were found in a hundred reviews chosen to be unlike
+/// each other, and the counting model has never been trained on them.
 fn induced(out: &mut String, app: &AppReport) {
     if app.induced.is_empty() {
         return;
@@ -1704,9 +1563,7 @@ fn induced(out: &mut String, app: &AppReport) {
             );
             out.push_str("<ol class=\"reviews\">\n");
             for review in &found.reviews {
-                // The whole review, with no polarity and no confidence, because the
-                // counting model never read it and the renderer shows neither for one it
-                // did not.
+                // No polarity or confidence, because the counting model never read it.
                 let example = Example {
                     review: review.clone(),
                     claim: review.text.clone(),
@@ -1737,11 +1594,8 @@ fn top_of_the_pile(out: &mut String, app: &AppReport) {
          instead.</p>",
         thousands(app.reading.top_helpful)
     );
-    // A native disclosure rather than a scripted one: it folds a long list away without the
-    // page needing to work for it, and it still opens when scripting is off.
-    // Counted from what is about to be listed rather than from what was measured, since a
-    // review whose text has gone missing would otherwise leave the summary claiming one more
-    // than the reader can find.
+    // Counted from what is about to be listed, not what was measured, since a review whose text
+    // has gone missing would leave the summary claiming one more than can be found.
     let _ = writeln!(
         out,
         "<details class=\"pile\">\n<summary>Read all {} of them</summary>",
@@ -1759,14 +1613,8 @@ fn reviews(out: &mut String, app: &AppReport, examples: &[Example]) {
     out.push_str("</ol>\n");
 }
 
-/// The evidence behind a subject, grouped by what it says.
-///
-/// A reader opening a row wants to know what people praise and what they complain about, and
-/// eight claims in a single list make them work that out for themselves. Sorted into praise
-/// and complaint, with the counts of each beside the heading, the list answers the question
-/// rather than containing the answer. Above each list, the words that side uses and the other
-/// does not: nobody's paraphrase, just what was said more on this side than on that one,
-/// counted by reviewers.
+/// Sorted into praise and complaint, with counts beside each heading. Above each list are the
+/// words that side uses more than the other, counted by reviewers.
 fn what_they_said(out: &mut String, app: &AppReport, subject: &SubjectCount, examples: &[Example]) {
     if examples.is_empty() {
         return;
@@ -1819,9 +1667,7 @@ fn what_they_said(out: &mut String, app: &AppReport, subject: &SubjectCount, exa
     }
 }
 
-/// The terms one side of a subject uses far more than the other, with how many reviewers
-/// used each. Nothing is written when nothing clears the bar, which on a thin side is the
-/// usual and correct outcome.
+/// Nothing is written when nothing clears the bar, the usual outcome on a thin side.
 fn stands_out(out: &mut String, terms: &[crate::said::Term]) {
     if terms.is_empty() {
         return;
@@ -1874,10 +1720,8 @@ fn review(out: &mut String, app: &AppReport, example: &Example) {
     if example.from_the_top {
         out.push_str("<span class=\"chip top\">most helpful</span>");
     }
-    // A claim that scraped past the threshold and one the model is certain of are not equally
-    // good evidence, and a page that shows them identically is inviting the wrong conclusion.
-    // A review the model never read carries no polarity and gets no confidence either: an
-    // invented "100% sure" on it would be the one lie this line exists to prevent.
+    // A review the model never read carries no polarity and gets no confidence: an invented
+    // "100% sure" would be the one lie this line exists to prevent.
     if example.was_read() {
         let _ = write!(
             out,
@@ -1887,9 +1731,8 @@ fn review(out: &mut String, app: &AppReport, example: &Example) {
     }
     out.push_str("</div>\n");
 
-    // The page is in English and most of the reviews on it are not. Saying so is what lets a
-    // screen reader pronounce a Chinese review as Chinese rather than as English, and what
-    // lets an Arabic one be laid out the way it was written.
+    // The language tag lets a screen reader pronounce a Chinese review as Chinese and an Arabic
+    // one be laid out right to left.
     let tagged = bcp47(&example.review.language).map_or_else(String::new, |tag| {
         let direction = if RIGHT_TO_LEFT.contains(&tag) {
             " dir=\"rtl\""
@@ -1899,9 +1742,8 @@ fn review(out: &mut String, app: &AppReport, example: &Example) {
         format!(" lang=\"{tag}\"{direction}")
     });
 
-    // The claim is what was counted, so the claim is what is quoted. The review it came from
-    // follows only where it says something the claim does not, because a reader checking a
-    // count should not have to find the one sentence in thirty that earned it.
+    // The claim is what was counted, so it is what is quoted. The review follows only where it
+    // says something the claim does not.
     let claim = example.claim.trim();
     let _ = write!(
         out,
@@ -1951,12 +1793,8 @@ fn review(out: &mut String, app: &AppReport, example: &Example) {
     out.push_str("</div>\n</li>\n");
 }
 
-/// What read the corpus, and how sure it had to be before it would answer.
-///
-/// The rule is the promise the page is making. Two reports produced by the same weights under
-/// different lines are not comparable, and a reader given the numbers without it cannot tell
-/// which they have. The name is what somebody cites, and the build line holds the ids the
-/// index knows the reader by.
+/// The rule is the promise the page makes: reports from the same weights under different
+/// lines are not comparable.
 fn read_by(app: &AppReport) -> String {
     // Plain text: the fact it lands in escapes it, and a tag written here would be read out.
     let reading = &app.reading;
@@ -1975,14 +1813,8 @@ fn built_from(app: &AppReport) -> String {
     )
 }
 
-/// Why a corpus in these languages declines more than usual, which is two different answers.
-///
-/// A decline far above the usual rate reads as a corpus about something the taxonomy lacks,
-/// and that is one of two causes now. The other is that the reader draws its line per language
-/// and holds a harder one where the reference set is thinnest, so a corpus weighted towards
-/// those declines more for a reason that has nothing to do with the game. The first wants a
-/// category and the second wants labels, and a page that names neither leaves a reader to
-/// assume the rarer one.
+/// A high decline rate has two causes: a category the taxonomy lacks, or a harder per-language
+/// line where the reference set is thinnest. The first wants a category, the second labels.
 fn why_it_declines(out: &mut String, app: &AppReport, total: u64) {
     let mut say = |share: &[(String, u64)], sentence: &str| {
         if share.is_empty() {
@@ -2016,8 +1848,6 @@ fn why_it_declines(out: &mut String, app: &AppReport, total: u64) {
     );
 }
 
-/// What the reader is entitled to conclude, next to the numbers rather than in a footnote.
-/// What language the corpus is in, which Steam's own page cannot show a reader at all.
 fn languages(out: &mut String, app: &AppReport) {
     if app.reading.languages.is_empty() {
         return;
@@ -2055,9 +1885,8 @@ fn languages(out: &mut String, app: &AppReport) {
             reason = "review counts are far below 2^53"
         )]
         let fill = *count as f64 / widest as f64;
-        // A share as well as a count, the way every other table on the page reads. Six
-        // thousand reviews is a different thing in a corpus of thirty thousand and in one of
-        // a million, and nothing else on the row says which of those this is.
+        // A share as well as a count, as everywhere else on the page: six thousand reviews means
+        // something different in thirty thousand than in a million.
         let _ = writeln!(
             out,
             "<li><span class=\"lang-name\">{}</span>\
@@ -2088,7 +1917,6 @@ fn languages(out: &mut String, app: &AppReport) {
     }
 }
 
-/// A share, where a denominator of nothing is nothing rather than a division by zero.
 fn share_of(part: u64, whole: u64) -> f64 {
     #[expect(
         clippy::cast_precision_loss,
@@ -2101,9 +1929,7 @@ fn share_of(part: u64, whole: u64) -> f64 {
     }
 }
 
-/// How a declined share stands against the usual one, in the words the page puts between them.
-/// Two shares that print alike are level: "10% ... below the 10%" reads as an easier game
-/// when the page shows no difference.
+/// Two shares that print alike are level: "10% ... below the 10%" would read as an easier game.
 fn relation(share: f64, usual: f64) -> &'static str {
     if percent(share) == percent(usual) {
         "level with"
@@ -2120,11 +1946,9 @@ fn trust(out: &mut String, app: &AppReport) {
 
     fact(out, "Read by", &read_by(app));
     fact(out, "Build", &built_from(app));
-    // Two readings cut by different splitters count different claims from the same reviews,
-    // so a page says which cut its claim counts are counts of.
-    // Shallow numbers are not deep numbers with less work in them. A review about six things
-    // read as one point is about none of them clearly, and a page that did not say which way
-    // it was read would invite comparing the two.
+    // Readings cut by different splitters count different claims from the same reviews, so the
+    // page says which cut its counts are of. Shallow numbers are not deep numbers with less work
+    // in them, and the page must not invite comparing the two.
     if app.reading.depth != crate::read::Depth::Deep {
         fact(
             out,
@@ -2143,20 +1967,18 @@ fn trust(out: &mut String, app: &AppReport) {
         ),
     );
 
-    // The single most important number on the page for reading every other one. A model
-    // answering a fifth of the claims is not describing the corpus, it is describing the
-    // fifth it was sure about, and no rate below can be read without knowing that.
+    // A model answering a fifth of the claims describes the fifth it was sure about, and no rate
+    // below can be read without knowing that.
     if let Some(share) = app.reading.unclassified_share() {
-        // Against what the model usually declines, because a share on its own cannot say
-        // whether this corpus is hard or the taxonomy is short a row. Twice the usual rate
-        // is the second, and it is a finding about the game.
+        // Against what the model usually declines, because a share alone cannot say whether the corpus
+        // is hard or the taxonomy is short a row.
         let against = match app.reading.declined_against_usual() {
             Some(ratio) if app.reading.declined_unusually() => format!(
                 ". That is {ratio:.1} times what it declines on a game it has never seen: this \
                  game's players talk about something the taxonomy has no row for"
             ),
-            // Both rates rather than the ratio between them. "About 76% of what it usually
-            // declines" is a true sentence that reads, at a glance, as a share of the claims.
+            // Both rates rather than the ratio: "about 76% of what it usually declines" reads at a glance
+            // as a share of the claims.
             Some(_) => app
                 .reading
                 .usual_declined
@@ -2192,8 +2014,7 @@ fn trust(out: &mut String, app: &AppReport) {
         );
     }
 
-    // The capture holds more rows than any rate is taken over, and a reader who subtracts
-    // the two deserves the difference named rather than left to guess at it.
+    // The capture holds more rows than any rate is taken over, so the difference is named.
     let blank = app.crawl.rows_unique.saturating_sub(app.reading.reviews);
     if blank > 0 {
         let why = if app.reading.language.is_some() {
@@ -2212,7 +2033,6 @@ fn trust(out: &mut String, app: &AppReport) {
     measured_here(out, app);
 }
 
-/// What this game's own labels say about the reading, or why they cannot say anything.
 fn measured_here(out: &mut String, app: &AppReport) {
     match &app.agreement {
         crate::report::Measurement::Measured(agreement) => {
@@ -2231,8 +2051,8 @@ fn measured_here(out: &mut String, app: &AppReport) {
              agrees with them says how well it remembers them, not how it reads, and nothing \
              here is scored against them.",
         ),
-        // Not the same thing as nobody having labelled it, and telling a reader it is sends
-        // them to do work that is already done.
+        // Not the same as nobody having labelled it, and saying so sends a reader to do work that is
+        // already done.
         crate::report::Measurement::Unscored(why) => {
             let _ = writeln!(
                 out,
@@ -2249,13 +2069,9 @@ fn measured_here(out: &mut String, app: &AppReport) {
     );
 }
 
-/// What to tell a reader of a game whose error is not measured here: one nobody has labelled,
-/// or one the model learned from. `why` is the sentence that says which.
-///
-/// Most games a person runs this on will be in exactly this position, and "not measured" on
-/// its own is both true and useless: it invites the reader either to distrust everything or to
-/// trust everything, and the model does have a measurement, taken on games it had never seen.
-/// That figure is not about this corpus and the wording must not pretend otherwise.
+/// `why` is the sentence that says which. "Not measured" alone invites distrusting or trusting
+/// everything, and the model does have a measurement, taken on games it had never seen. It is
+/// not about this corpus and the wording must not pretend otherwise.
 fn unmeasured_here(out: &mut String, app: &AppReport, why: &str) {
     let Some(held_out) = app.reading.held_out else {
         let _ = writeln!(
@@ -2278,12 +2094,8 @@ fn unmeasured_here(out: &mut String, app: &AppReport, why: &str) {
     );
 }
 
-/// What a second labeller does to the figure above it.
-///
-/// Agreement with one labeller cannot say whether a disagreement is the model's mistake or the
-/// labeller's, and on a silver standard that is the whole question. Where part of the set has
-/// been read a second time, blind, the claims the two reached the same answer for are the ones
-/// worth scoring against, and the claims they split on have no single answer to be right about.
+/// On a silver standard, one labeller cannot say whether a disagreement is the model's mistake
+/// or the labeller's, so where a second read exists only the claims both agree on are scored.
 fn ceiling_note(out: &mut String, ceiling: &crate::measure::Ceiling) {
     let (Some(between), Some(settled)) =
         (ceiling.between_labellers(), ceiling.against_the_settled())
@@ -2306,9 +2118,8 @@ fn ceiling_note(out: &mut String, ceiling: &crate::measure::Ceiling) {
             percent(rate)
         )
     });
-    // The claims nobody could argue about: settled, and neither labeller reached for the
-    // contested flag. A model's errors concentrating there would be a different report from
-    // one whose errors are all on the hard claims, and a reader deserves to know which.
+    // The claims nobody could argue about: settled, and neither labeller used the contested flag.
+    // Errors concentrated there would be a different report from errors on hard claims.
     let clear = ceiling.on_the_clear().map_or_else(String::new, |rate| {
         format!(
             ", and {} on the {} neither labeller marked ambiguous",
@@ -2347,9 +2158,8 @@ fn agreement_note(out: &mut String, agreement: &crate::measure::ClaimAgreement) 
         rate_text,
     );
 
-    // The figure above is computed over answered claims only, which is the honest way to score
-    // a model that abstains and the dishonest way to describe what it did to a corpus. Both
-    // numbers or neither.
+    // The figure above is over answered claims only, honest for scoring a model that abstains and
+    // dishonest as a description of what it did to a corpus. Both numbers or neither.
     if let Some(declined) = agreement.declined_share() {
         let _ = writeln!(
             out,
@@ -2359,10 +2169,9 @@ fn agreement_note(out: &mut String, agreement: &crate::measure::ClaimAgreement) 
             percent(declined)
         );
     }
-    // A label names a span of a review, and a splitter that has since learned to cut that
-    // review differently leaves the label naming nothing. Those are left out and said, so
-    // the labelled count above is a count of what could be compared. A review edited or removed
-    // since leaves it naming nothing too.
+    // A label names a span of a review, and a splitter that cuts differently, or a review edited
+    // or removed, leaves the label naming nothing. Those are left out and said, so the labelled
+    // count is a count of what could be compared.
     if agreement.unjoined > 0 {
         let _ = writeln!(
             out,
@@ -2373,8 +2182,6 @@ fn agreement_note(out: &mut String, agreement: &crate::measure::ClaimAgreement) 
         );
     }
 
-    // One figure for a whole taxonomy hides the shape of the error: the same run finds nine
-    // claims in ten of one subject and one in twenty of another.
     let judged: Vec<&crate::measure::SubjectAgreement> = agreement
         .subjects
         .iter()
@@ -2417,9 +2224,8 @@ fn agreement_note(out: &mut String, agreement: &crate::measure::ClaimAgreement) 
         }
     );
 
-    // A subject read as one particular other subject is a boundary the taxonomy has not
-    // settled, and no amount of training settles it for the taxonomy. Worth naming, because it
-    // is the one kind of error a reader of this page can act on.
+    // A subject read as one particular other subject is a boundary the taxonomy has not settled,
+    // and the one kind of error a reader of this page can act on.
     let worst = agreement
         .subjects
         .iter()
@@ -2470,11 +2276,7 @@ const FOOTER_LIMITS: [&str; 4] = [
      Steam's order on the download date.",
 ];
 
-/// Steam's own names for languages, the tags a browser understands, and what to call them
-/// on screen.
-///
-/// Steam uses names of its own: "schinese", "koreana", "brazilian", "latam". A page that
-/// repeats those tells a screen reader nothing and a reader not much more.
+/// Steam's own names ("schinese", "koreana", "latam") tell a screen reader and a reader little.
 const LANGUAGES: [(&str, &str, &str); 31] = [
     ("english", "en", "English"),
     ("schinese", "zh-Hans", "Chinese (simplified)"),
@@ -2509,17 +2311,11 @@ const LANGUAGES: [(&str, &str, &str); 31] = [
     ("malay", "ms", "Malay"),
 ];
 
-/// Tags whose script runs the other way, so a review in one is laid out the other way.
-///
-/// Arabic is the only one Steam offers as a review language, and two reviews of the three
-/// million measured here are in it. Two reviews rendered backwards are still two reviews
-/// rendered backwards, and the fix is one attribute.
+/// Arabic is the only one Steam offers as a review language.
 const RIGHT_TO_LEFT: [&str; 1] = ["ar"];
 
-/// The BCP 47 tag for a Steam language name.
-///
-/// An unknown name gets no tag rather than a guess: an element inheriting the page's English
-/// is a smaller error than one claiming to be a language it is not.
+/// An unknown name gets no tag rather than a guess: inheriting the page's English is a smaller
+/// error than claiming a language it is not.
 fn bcp47(steam: &str) -> Option<&'static str> {
     LANGUAGES
         .iter()
@@ -2527,7 +2323,6 @@ fn bcp47(steam: &str) -> Option<&'static str> {
         .map(|(_, tag, _)| *tag)
 }
 
-/// What to call a Steam language on screen. Falls back to whatever Steam called it.
 pub(crate) fn language_name(steam: &str) -> String {
     LANGUAGES
         .iter()
@@ -2550,10 +2345,7 @@ fn escape(raw: &str) -> String {
     out
 }
 
-/// A cell with no number behind it.
-///
-/// A dash reads as absence at a glance and as silence to a screen reader, so why the cell is
-/// empty is spelled out for anyone who cannot see the column it sits in.
+/// A dash reads as silence to a screen reader, so why the cell is empty is spelled out.
 fn nothing(reason: &str) -> String {
     format!(
         "<span aria-hidden=\"true\">\u{2013}</span>\
@@ -2693,7 +2485,6 @@ mod tests {
         }
     }
 
-    /// What stands out on each side of the bugs row: one praise term, two complaint terms.
     fn said_about_bugs() -> crate::said::SaidAbout {
         let term = |text: &str, reviews| crate::said::Term {
             text: text.to_owned(),
@@ -2708,7 +2499,6 @@ mod tests {
         }
     }
 
-    /// A game measured against labelled claims, agreeing on `agreed` of `answered`.
     fn measured(answered: u64, agreed: u64) -> crate::measure::ClaimAgreement {
         crate::measure::ClaimAgreement {
             app_id: 7,
@@ -2728,7 +2518,6 @@ mod tests {
         }
     }
 
-    /// The same report with a calendar of its own.
     fn with_months(months: Vec<Month>) -> Report {
         let mut report = sample_report("ordinary text");
         report.apps[0].reading.months = months;
@@ -2750,7 +2539,6 @@ mod tests {
         calendar(label, reviews, reviews / 2, vec![0, bugs])
     }
 
-    /// 15 January 2024 at midday, halfway through the first month of the sample's calendar.
     const MID_JANUARY: i64 = 1_705_320_000;
 
     fn compared(before: f64, after: f64, change: bool) -> crate::before_after::Compared {
@@ -2762,8 +2550,6 @@ mod tests {
         }
     }
 
-    /// An update posted at `posted`, with `reviews` either side, the share recommending the game
-    /// and complaints and praise of bugs as given.
     fn update_at(
         gid: &str,
         posted: i64,
@@ -2814,7 +2600,6 @@ mod tests {
         render(&report)
     }
 
-    /// The part of a page from its updates' heading to the table after them.
     fn updates_part(page: &str) -> &str {
         let from = page.find("Around its updates").unwrap();
         let to = page[from..].find("What players talk about").unwrap();
@@ -3004,9 +2789,8 @@ mod tests {
 
     #[test]
     fn a_month_too_small_to_carry_a_rate_stays_out_of_the_sparkline() {
-        // One review in a five-review month is 20% and would set the scale for every month
-        // that has something to say. The categories are the same in both cases. Only the
-        // month sizes differ, and only the second should reach the chart.
+        // One review in a five-review month is 20% and would set the scale for every month that has
+        // something to say. Only the second case should reach the chart.
         let noisy = vec![
             month("2024-01", 100, 10),
             month("2024-02", 5, 5),
@@ -3020,8 +2804,8 @@ mod tests {
             "a five-review month set the scale"
         );
         assert!(page.contains("a month with fewer than 30 reviews carries no rate"));
-        // The line stops where the rates stop, so the caption names where it stops and not
-        // the last month of a corpus it never reached.
+        // The line stops where the rates stop, so the caption names where, not the last month of a
+        // corpus it never reached.
         let quietened = vec![
             month("2024-01", 100, 10),
             month("2024-02", 100, 10),
@@ -3038,8 +2822,7 @@ mod tests {
 
     #[test]
     fn a_review_cannot_break_out_of_the_page_it_is_quoted_in() {
-        // Review text is written by strangers and this one is trying. Nothing it contains
-        // may reach the browser as markup.
+        // Review text is written by strangers. Nothing in it may reach the browser as markup.
         let hostile = "</p></td></tr></table><script>alert(1)</script><img src=x onerror=1>";
         let page = render(&sample_report(hostile));
 
@@ -3198,8 +2981,7 @@ mod tests {
         );
     }
 
-    /// A rate the model is measured to miss most of is not a count, and a reader scanning the
-    /// table has no way to tell the two apart unless the page says so.
+    /// A rate the model is measured to miss most of is not a count, and the page must say so.
     #[test]
     fn a_set_read_twice_says_what_the_two_labellers_settled() {
         let ceiling = crate::measure::Ceiling {
@@ -3294,8 +3076,8 @@ mod tests {
         );
         assert!(well.contains("from 100 labels"), "{well}");
 
-        // Twelve labels describe a row. The sensitivity they measure has an interval
-        // twenty-five points wide, and a share divided by it would move by more than itself.
+        // Twelve labels describe a row. The sensitivity they measure has an interval twenty-five points
+        // wide, and a share divided by it would move by more than itself.
         let mut thin = String::new();
         how_well_this_row_is_known(&mut thin, &scored(12, 10), Some(0.2));
         assert!(thin.contains("12 labelled claims"), "{thin}");
@@ -3309,8 +3091,8 @@ mod tests {
         assert!(none.contains("nothing here is measured"), "{none}");
     }
 
-    /// The filter matches on this and nothing else, so a row without it silently stops
-    /// being findable and a panel with it would be filtered away from its own row.
+    /// The filter matches on this and nothing else, so a row without it silently stops being
+    /// findable.
     #[test]
     fn every_row_a_reader_can_filter_carries_the_name_being_matched() {
         let page = render(&sample_report("ordinary text"));
@@ -3331,9 +3113,8 @@ mod tests {
         }
     }
 
-    /// A capture holding more rows than the rates are taken over is normal and invites
-    /// exactly one question, so the page answers it rather than leaving the reader to
-    /// subtract two numbers and wonder.
+    /// A capture holding more rows than the rates are taken over invites one question, so the page
+    /// answers it.
     #[test]
     fn the_gap_between_what_was_captured_and_what_was_counted_is_named() {
         let mut report = sample_report("ordinary text");
@@ -3366,8 +3147,8 @@ mod tests {
         );
     }
 
-    /// Folded and filtered are two reasons a row is not on screen, and printing undoes only
-    /// the first. Sharing one mechanism would print rows a reader had filtered away.
+    /// Folded and filtered are two reasons a row is not on screen, and printing undoes only the
+    /// first. Sharing one mechanism would print rows a reader had filtered away.
     #[test]
     fn printing_opens_what_was_folded_and_leaves_what_was_filtered() {
         assert!(
@@ -3388,8 +3169,7 @@ mod tests {
         );
     }
 
-    /// The finding names a category, and the next question is always which reviews. A link
-    /// that lands on a folded row is worse than no link, so the panel has to open itself.
+    /// A link that lands on a folded row is worse than no link, so the panel has to open itself.
     #[test]
     fn the_finding_leads_to_the_reviews_behind_it() {
         let page = render(&sample_report("ordinary text"));
@@ -3414,8 +3194,8 @@ mod tests {
             SCRIPT.contains("hashchange"),
             "a second link to a second category would open nothing"
         );
-        // 30 of the 50 Steam ranks most helpful raise bugs, against 40% of the corpus. The
-        // reader is owed the count the claim is built on, not only the share it comes to.
+        // 30 of the 50 Steam ranks most helpful raise bugs, against 40% of the corpus. The reader is
+        // owed the count the claim is built on.
         assert!(
             headline.contains("30 of the 50 reviews Steam ranks most helpful raise it"),
             "the finding hides how few reviews it rests on: {}",
@@ -3425,12 +3205,12 @@ mod tests {
         );
     }
 
-    /// Every way through the page has to arrive somewhere, and no two things may answer to
-    /// the same name. A link into the evidence is worthless if its target moved or doubled.
+    /// No two things may answer to the same name, and a link into the evidence is worthless if its
+    /// target moved or doubled.
     #[test]
     fn nothing_on_the_page_points_at_something_that_is_not_there() {
-        // Both shapes: the contents, the cross-game matrix and the way back out of a section
-        // only exist once there is more than one game, and they are all links.
+        // Both shapes: the contents, the cross-game matrix and the way back out of a section only
+        // exist with more than one game.
         for page in [
             render(&sample_report("ordinary text")),
             render(&two_games()),
@@ -3499,8 +3279,8 @@ mod tests {
         assert!(page.contains("Nothing is said in enough reviews to name."));
     }
 
-    /// An induced subject's evidence was never read by the counting model, and the page must
-    /// not dress it as though it had been.
+    /// An induced subject's evidence was never read by the counting model and must not be dressed
+    /// as though it had been.
     #[test]
     fn an_induced_subject_shows_its_reviews_without_inventing_a_reading() {
         let mut report = sample_report("ordinary text");
@@ -3628,8 +3408,7 @@ mod tests {
             .collect()
     }
 
-    /// Every review raising a category recommending the game is 100% whether that is eight
-    /// reviews or a thousand, and only one of the two is a warm subject.
+    /// Recommending the game is 100% of eight reviews or a thousand, and only one is a warm subject.
     #[test]
     fn a_verdict_share_is_called_warm_only_when_the_count_can_carry_it() {
         let warmth = |mentions: u64, positive: u64| {
@@ -3663,8 +3442,7 @@ mod tests {
         );
     }
 
-    /// Bars drawn against the busiest month say nothing about size until that month does,
-    /// and the dip in the share line is the one thing on the chart a pointer is needed for.
+    /// Bars drawn against the busiest month say nothing about size until that month does.
     #[test]
     fn the_chart_says_how_big_the_month_it_is_drawn_against_was() {
         let page = render(&sample_report("ordinary text"));
@@ -3672,8 +3450,8 @@ mod tests {
             page.contains("against a busiest month of 600 in Feb 2024"),
             "the chart has no scale on it"
         );
-        // The busiest month is also the angriest here, as it is on most games worth reporting
-        // on, and naming it and its size twice in three lines reads as a mistake.
+        // The busiest month is also the angriest here, and naming it twice in three lines reads as a
+        // mistake.
         assert!(
             page.contains("falls furthest in that same month, when 63% of them recommended"),
             "the chart's low point can only be reached with a pointer"
@@ -3695,8 +3473,8 @@ mod tests {
             "the size of that month is given twice: {note}"
         );
 
-        // Four reviews and none of them a thumb up is 0% and is not the month a game was
-        // hated in. Thirty in a hundred is.
+        // Four reviews and none a thumb up is 0%, not the month a game was hated in. Thirty in a
+        // hundred is.
         let mut noisy = vec![
             month("2024-01", 100, 10),
             month("2024-02", 4, 1),
@@ -3711,18 +3489,17 @@ mod tests {
         );
     }
 
-    /// Marking a game as the one that talks about a subject most is a claim, and on a row
-    /// nobody raises there is nothing to claim: three reviews in a million beat two.
+    /// Marking a game as talking about a subject most is a claim, and a row nobody raises has
+    /// nothing to claim: three reviews in a million beat two.
     #[test]
     fn a_subject_nobody_raises_has_no_game_it_belongs_to() {
         let mut report = two_games();
         for (app, mentions) in report.apps.iter_mut().zip([3_u64, 2]) {
             app.reading.reviews = 100_000;
-            // Performance is the row that exists only because five reviews in two hundred
-            // thousand mention it.
+            // Performance exists as a row only because five reviews in two hundred thousand mention it.
             app.reading.subjects[1].mention_reviews = mentions;
         }
-        // Bugs is loud on both games and loudest on one of them, so it keeps its mark.
+        // Bugs is loud on both games and loudest on one, so it keeps its mark.
         report.apps[1].reading.subjects[0].mention_reviews = 300;
 
         let matrix = |report: &Report| {
@@ -3761,7 +3538,7 @@ mod tests {
             "a game that does raise the subject is not marked"
         );
 
-        // Both print 4%, so which of them is ahead is a difference the reader cannot see.
+        // Both print 4%, so which is ahead is a difference the reader cannot see.
         report.apps[1].reading.subjects[1].mention_reviews = 3_999;
         let tied = performance(&matrix(&report));
         assert_eq!(
@@ -3775,10 +3552,8 @@ mod tests {
         );
     }
 
-    /// A splitter that no longer cuts any claim a set names puts every game with a set into
-    /// this state until it is read again, so it is a state the page spends real time in.
-    /// Telling a reader that nobody has labelled the game sends them to do work that is
-    /// already done.
+    /// A splitter that no longer cuts any claim a set names puts every game with a set in this
+    /// state until it is read again. Saying nobody has labelled it sends a reader to done work.
     #[test]
     fn a_set_that_cannot_be_scored_is_not_reported_as_no_set_at_all() {
         let why = "none of its 40 labelled claims is a claim this build cuts";
@@ -3812,10 +3587,8 @@ mod tests {
         );
     }
 
-    /// A set of thirty games is a table of thirty rows, and the questions a reader brings to
-    /// it are which corpus is biggest and where the classifier is weakest. Both are a sort,
-    /// and a sort on the printed text puts 982,291 below 2,000 and an unmeasured game above
-    /// every measured one.
+    /// A sort on the printed text puts 982,291 below 2,000 and an unmeasured game above every
+    /// measured one.
     #[test]
     fn the_corpora_can_be_reordered_on_what_they_hold_rather_than_on_the_text_of_it() {
         let mut report = two_games();
@@ -3839,8 +3612,7 @@ mod tests {
             table.contains("data-value=\"982291\""),
             "a review count is left to be sorted as text: {table}"
         );
-        // An unmeasured game is not a game measured at zero, and sorting has to keep them
-        // apart or the worst-measured game in a set is one nobody measured.
+        // An unmeasured game is not a game measured at zero, and sorting must keep them apart.
         assert!(
             table.contains("data-value=\"-1.000000\""),
             "a game with no reference set sorts as zero agreement: {table}"
@@ -3852,9 +3624,8 @@ mod tests {
         );
     }
 
-    /// The claim this tool exists to make can always be answered with "that is just that
-    /// game" when it is made of one corpus. Made of every corpus in the report, it cannot be,
-    /// so the sentence has to be counted over all of them rather than read off the first.
+    /// Made of one corpus the claim can always be answered with "that is just that game", so the
+    /// sentence has to be counted over all corpora rather than read off the first.
     #[test]
     fn the_bias_claim_across_games_is_counted_over_all_of_them() {
         let mut report = two_games();
@@ -3881,8 +3652,8 @@ mod tests {
             "the claim is counted over one game rather than both: {claim}"
         );
 
-        // A subject the second game's most-helpful reviews are full of and its corpus is not.
-        // Reading either game alone still names bugs. Only pooling moves the claim.
+        // A subject the second game's most-helpful reviews are full of and its corpus is not. Only
+        // pooling moves the claim.
         report.apps[1].reading.subjects[1].top_mention_reviews = 45;
         let moved = sentence(&render(&report));
         assert!(
@@ -3891,8 +3662,7 @@ mod tests {
         );
     }
 
-    /// A census of a genre is dozens of games and a screen holds about eight, so a claim
-    /// carried only by an outline around one cell is a claim most readers never see.
+    /// A claim carried only by an outline around one cell is a claim most readers never see.
     #[test]
     fn a_row_names_the_game_that_leads_it_rather_than_only_outlining_the_cell() {
         let mut report = two_games();
@@ -3939,8 +3709,8 @@ mod tests {
         );
     }
 
-    /// A section comparing what the games talk about that never compares the games
-    /// themselves leaves how big each one is and how well it is measured a visit apart.
+    /// Without the corpora compared, how big each one is and how well it is measured are a visit
+    /// apart.
     #[test]
     fn the_cross_game_section_compares_the_corpora_and_not_only_the_subjects() {
         let mut report = two_games();
@@ -3966,8 +3736,7 @@ mod tests {
         );
     }
 
-    /// A grid of six columns leaves the reader to find the interesting row. The section
-    /// says which one it is, and a report of one game has no such row to name.
+    /// A report of one game has no such row to name.
     #[test]
     fn a_report_of_several_games_says_what_they_disagree_about() {
         let mut report = two_games();
@@ -4027,8 +3796,8 @@ mod tests {
 
     #[test]
     fn the_games_disagree_most_by_the_widest_gap_in_points_not_the_largest_ratio() {
-        // Bugs at 40% against 20% is twenty points apart. Performance at 10% against 3% is
-        // seven, though more than three times over.
+        // Bugs at 40% against 20% is twenty points apart. Performance at 10% against 3% is seven,
+        // though more than three times over.
         let mut report = two_games();
         report.apps[1].reading.subjects[0].mention_reviews = 200;
         report.apps[1].reading.subjects[1].mention_reviews = 30;
@@ -4179,12 +3948,11 @@ mod tests {
             ),
             "the term is missing its count"
         );
-        // The praise side has no quoted evidence in this report, and a list of words under a
-        // heading that is not there would be a finding with nothing to open.
+        // The praise side has no quoted evidence in this report, so a list of words under a heading
+        // that is not there would be a finding with nothing to open.
         assert!(!page.contains("<span class=\"term\">patched quickly"));
     }
 
-    /// The declarations inside a block, given the text that opens it.
     fn declared_in(marker: &str) -> Vec<&'static str> {
         let start = STYLE
             .find(marker)
@@ -4214,8 +3982,7 @@ mod tests {
 
     #[test]
     fn no_colour_goes_missing_when_the_page_is_read_in_the_dark() {
-        // A token used but not defined for a theme is invisible text, and only in that
-        // theme, which is exactly the kind of thing nobody notices until somebody else does.
+        // A token used but not defined for a theme is invisible text, and only in that theme.
         let light = declared_in(":root {");
         let media = declared_in("(prefers-color-scheme: dark)");
         let attribute = declared_in(":root[data-theme=\"dark\"]");
@@ -4241,16 +4008,14 @@ mod tests {
 
     #[test]
     fn every_character_that_could_close_a_tag_is_escaped() {
-        // Review text is arbitrary text written by strangers. A single unescaped angle
-        // bracket in a million reviews is a broken page at best.
+        // A single unescaped angle bracket in a million reviews is a broken page at best.
         assert_eq!(
             escape("<script>alert(\"x\" & 'y')</script>"),
             "&lt;script&gt;alert(&quot;x&quot; &amp; &#39;y&#39;)&lt;/script&gt;"
         );
     }
 
-    /// A column with no definition is a number with no name for what it counts, and the
-    /// panel a reader would look in has to hold one for every column the table draws.
+    /// The panel has to hold a definition for every column the table draws.
     #[test]
     fn every_column_the_table_draws_is_defined_where_a_reader_looks() {
         let page = render(&sample_report("ordinary text"));
@@ -4279,8 +4044,7 @@ mod tests {
         );
     }
 
-    /// Six thousand reviews is a different thing in a corpus of thirty thousand and in one
-    /// of a million, and a bar says which is bigger but never how much of the whole it is.
+    /// A bar says which is bigger but never how much of the whole it is.
     #[test]
     fn every_language_says_how_much_of_the_corpus_it_is() {
         let page = render(&sample_report("ordinary text"));
@@ -4302,7 +4066,7 @@ mod tests {
         assert_eq!(bcp47("schinese"), Some("zh-Hans"));
         assert_eq!(bcp47("koreana"), Some("ko"));
         assert_eq!(bcp47("brazilian"), Some("pt-BR"));
-        // A language Steam adds after this was written must not be guessed at.
+        // A language Steam adds later must not be guessed at.
         assert_eq!(bcp47("klingon"), None);
         assert_eq!(language_name("klingon"), "klingon");
         assert_eq!(language_name("latam"), "Spanish (Latin America)");
@@ -4328,8 +4092,8 @@ mod tests {
         }
     }
 
-    /// A review written right to left, laid out left to right, is unreadable in a way the
-    /// page has all the information to avoid.
+    /// A review written right to left and laid out left to right is unreadable in a way the page
+    /// can avoid.
     #[test]
     fn a_review_is_laid_out_the_way_it_was_written() {
         let mut report = sample_report("مراجعة عن اللعبة");
@@ -4412,9 +4176,8 @@ mod tests {
 
     #[test]
     fn a_language_the_reader_declines_is_named_rather_than_left_as_a_silence() {
-        // Without the sentence the page shows a corpus declined far above the usual rate and
-        // gives no reason, and the reason a reader would reach for, that this game is about
-        // something the taxonomy lacks, is the wrong one.
+        // Without the sentence the page shows a corpus declined far above the usual rate with no
+        // reason, and the reason a reader reaches for, a subject the taxonomy lacks, is the wrong one.
         let mut report = sample_report("It crashes.");
         report.apps[0].reading.unread_languages = vec![("indonesian".to_owned(), 250)];
         let page = render(&report);
@@ -4436,10 +4199,8 @@ mod tests {
 
     #[test]
     fn a_corpus_in_the_harder_languages_is_told_that_rather_than_left_to_guess() {
-        // The two sentences answer the same question, "why is this declining so much", with
-        // opposite work: a category against more labels. A page carrying only the first offers
-        // the rarer cause for the commoner one, because the silenced languages are usually a
-        // rounding error beside the strict ones.
+        // The two sentences give opposite remedies, a category against more labels. Only the first
+        // would offer the rarer cause for the commoner one.
         let mut report = sample_report("It crashes.");
         report.apps[0].reading.strict_languages = vec![("schinese".to_owned(), 400)];
         let page = render(&report);
@@ -4472,7 +4233,6 @@ mod tests {
         assert!((share_of(1, 4) - 0.25).abs() < f64::EPSILON);
     }
 
-    /// The part of `page` from `opening` to the next `closing` after it.
     fn between<'a>(page: &'a str, opening: &str, closing: &str) -> &'a str {
         page.split_once(opening)
             .and_then(|(_, rest)| rest.split_once(closing))
@@ -4914,8 +4674,6 @@ mod tests {
         );
     }
 
-    /// `reviews` reviews of one kind of reviewer, `positive` recommending, and `complaining`
-    /// of them complaining about every subject in `about`.
     fn kind_of_reviewer(
         id: &str,
         reviews: u64,
