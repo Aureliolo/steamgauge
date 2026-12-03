@@ -28,12 +28,9 @@ import train as trainer
 
 HERE = Path(__file__).resolve().parent
 
-# Multilingual, small enough to run over a corpus, and permissively licensed. Anything added
-# here has to be exportable to ONNX, because the tool runs the graph and not PyTorch, and pinned
-# in backbones.py, because nothing is fetched by name alone.
-#
-# The pooling is part of the candidate: a decoder reads under a causal mask, so only its last
-# token has seen the whole claim, and asking it for a mean would measure the wrong thing.
+# Multilingual, small enough to run over a corpus and permissively licensed. Each must export to
+# ONNX, since the tool runs the graph, and be pinned in backbones.py.
+# Pooling is part of the candidate: only a decoder's last token has seen the whole claim.
 CANDIDATES: dict[str, str] = {
     "xlm-roberta-base": "mean",
     "microsoft/mdeberta-v3-base": "mean",
@@ -41,11 +38,7 @@ CANDIDATES: dict[str, str] = {
     "Alibaba-NLP/gte-multilingual-base": "mean",
 }
 
-# The second round, cast against the encoder that ships rather than against each other. Each
-# is a different bet about what matters: a modern recipe at half the size (mmBERT, 3T tokens
-# over 1,800 languages on ModernBERT's architecture), sparsity (nomic's mixture of experts,
-# 475M parameters of which 305M are active), a decoder used as an embedder (Qwen3), and a
-# dense encoder of the same size as the one in place (EuroBERT).
+# The second round, cast against the encoder that ships rather than against each other.
 LATER: dict[str, str] = {
     "intfloat/multilingual-e5-large-instruct": "mean",
     "jhu-clsp/mmBERT-base": "mean",
@@ -56,7 +49,6 @@ LATER: dict[str, str] = {
 
 
 def throughput(backbone: str, batch: int = 64, length: int = 128, rounds: int = 12) -> float:
-    """Claims per second on this machine, which is half of what decides the winner."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     tokenizer = backbones.load(AutoTokenizer, backbone)
     model = backbones.load(AutoModel, backbone)
@@ -82,11 +74,9 @@ def throughput(backbone: str, batch: int = 64, length: int = 128, rounds: int = 
 
 
 def settings(passed: list[str]) -> argparse.Namespace:
-    """The trainer's own defaults, with these flags on top.
+    """The trainer's own defaults with these flags on top.
 
-    Built by handing the flags to `train.py`'s parser rather than by writing a Namespace here,
-    because every knob added to the trainer since is a field this file would otherwise not
-    have and `run` would stop at the first one it asked for.
+    Built through `train.py`'s parser so a knob added to the trainer later is not missing here.
     """
     held = sys.argv
     sys.argv = ["train.py", *passed]
@@ -97,11 +87,9 @@ def settings(passed: list[str]) -> argparse.Namespace:
 
 
 def main() -> None:
-    """Train and time each candidate backbone, then print and write the comparison table."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
-    # Five rather than three: at three every candidate was still climbing and the gaps
-    # between them measured how fast each learns as much as how well.
+    # At three epochs every candidate was still climbing, so the gaps measured learning speed.
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--accumulate", type=int, default=1)

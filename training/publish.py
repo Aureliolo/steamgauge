@@ -37,10 +37,8 @@ from typing import Any
 
 import sizes
 
-# One row of a labels, judgements or review-facts file: JSON whose fields the format fixes.
 Row = dict[str, Any]
 
-# How many bytes a file is read in while hashing it.
 HASH_CHUNK = 1 << 20
 
 HERE = Path(__file__).resolve().parent
@@ -77,7 +75,6 @@ TAG = re.compile(r"v[1-9][0-9]*")
 
 
 def sha256(path: Path) -> str:
-    """Return the hex SHA-256 of the file at `path`."""
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(HASH_CHUNK), b""):
@@ -99,7 +96,6 @@ CLAIM = ("app_id", "review_id", "start", "end")
 
 
 def claim_of(row: Row) -> tuple[Any, ...]:
-    """Return what names the claim `row` is about, stopping the publish when a field is missing."""
     for name in CLAIM:
         if name not in row:
             msg = f"a row has no {name}; nothing can be joined back from it"
@@ -154,7 +150,6 @@ UNPUBLISHED_FACTS = {"other_words", "tidied"}
 
 
 def kappa(pairs: list[tuple[str, str]]) -> float:
-    """Cohen's kappa over two labellers' answers to the same claims."""
     if not pairs:
         return 0.0
     agreed = sum(left == right for left, right in pairs) / len(pairs)
@@ -170,8 +165,7 @@ def kappa(pairs: list[tuple[str, str]]) -> float:
 def agreement(rows: list[Row], again: list[Row]) -> dict[str, float]:
     """Compare the second labeller's answers with the first's, computed at publish time.
 
-    A card that carried the figures by hand was wrong within a week of being written, because
-    every second reading moves them. The dataset says what its own rows say.
+    The figures move with every second reading, so the card takes them from the rows.
     """
     first: dict[tuple[Any, ...], Row] = {}
     for row in rows:
@@ -195,8 +189,6 @@ def agreement(rows: list[Row], again: list[Row]) -> dict[str, float]:
 
 @dataclass(frozen=True)
 class Credits:
-    """Who labelled the dataset: claims per gold handle, claims per labeller and handle names."""
-
     gold: dict[str, int] = field(default_factory=dict[str, int])
     labellers: dict[str, int] = field(default_factory=dict[str, int])
     names: dict[str, str] = field(default_factory=dict[str, str])
@@ -204,8 +196,6 @@ class Credits:
 
 @dataclass(frozen=True)
 class Counts:
-    """What the published rows add up to, and the labels that were left out."""
-
     labels: int
     games: int
     reviews: int = 0
@@ -218,7 +208,6 @@ def dataset_card(
     agreed: dict[str, float],
     labelled_by: Credits | None = None,
 ) -> str:
-    """Return the dataset's card, with the agreement figures its own rows give."""
     labels, games, reviews = found.labels, found.games, found.reviews
     people_by = labelled_by or Credits()
     gold = people_by.gold
@@ -386,7 +375,6 @@ def dataset_card(
 
 
 def search_card(name: str, base: str) -> str:
-    """Return the card for a search export: Qwen's weights in half precision."""
     encoder = name == "search-encoder"
     use = (
         [
@@ -442,7 +430,6 @@ def search_card(name: str, base: str) -> str:
 
 
 def writer_card(base: str) -> str:
-    """Return the card for the writer: Qwen's weights rounded to four bits, in one graph."""
     return "\n".join(
         [
             "---",
@@ -486,7 +473,6 @@ def writer_card(base: str) -> str:
 
 
 def pins_in(source: str, constant: str) -> dict[str, str]:
-    """Return the file hashes a Rust constant pins, by remote name."""
     found = re.search(rf"const {constant}\b.*?(?=\n(?:pub )?const |\Z)", source, re.DOTALL)
     if not found:
         msg = f"no constant {constant} to read pins from"
@@ -503,10 +489,6 @@ def pin_reader(
     release: tuple[str, str, str],
     files: dict[str, tuple[str, int]],
 ) -> str:
-    """Return reader.rs with one size pinned to a repository, a commit, its tag and file hashes.
-
-    Each file is named by its remote name and carries its hash and length.
-    """
     repo, revision, tag = release
     source, count = re.subn(
         rf'(name: "{re.escape(size)}",.*?published: Published \{{\s*repository: )"[^"]*"'
@@ -535,7 +517,6 @@ def pin_reader(
 
 
 def pin_search(source: str, constant: str, release: tuple[str, str, str]) -> str:
-    """Return search_models.rs or writer.rs with one model pinned to a commit and tag."""
     repo, revision, tag = release
     source, count = re.subn(
         rf'(pub const {constant}: \w+ = \w+ \{{\s*name: "[^"]*",\s*repository: )"[^"]*"'
@@ -551,7 +532,6 @@ def pin_search(source: str, constant: str, release: tuple[str, str, str]) -> str
 
 
 def read_labels(reference: Path) -> tuple[list[Row], list[Row], list[Row], list[Row]]:
-    """Return every label, every second label, the gold answers and the judgements beside them."""
     rows: list[Row] = []
     again: list[Row] = []
     gold: list[Row] = []
@@ -578,7 +558,6 @@ def read_labels(reference: Path) -> tuple[list[Row], list[Row], list[Row], list[
 
 
 def checked(rows: list[Row], fields: set[str], what: str) -> None:
-    """Stop the publish when any row carries a field outside `fields`."""
     unknown = sorted(set[str]().union(*(row.keys() for row in rows)) - fields)
     if unknown:
         msg = f"{what} carry {unknown}, which nothing says may be published"
@@ -591,11 +570,8 @@ type Labels = tuple[list[Row], list[Row], list[Row], list[Row]]
 def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], list[Row]]:
     """Return what can be published, the facts of its reviews, and the labels left out.
 
-    A label goes up only where its review has facts, and its bytes are not among the facts'
-    `other_words`, since the kept text does not hold the words its labeller read there. A
-    judgement goes with its gold answer. A review with no label left has its facts left out too.
-    A label whose bytes carry more than its words (the facts' `tidied`) goes up at the words, as
-    the training export reads it. Neither list is ever published.
+    A label goes up only where its review has facts and its bytes are not among the facts'
+    `other_words`. A judgement goes with its gold answer. Neither list is ever published.
     """
     rows, again, gold, acceptable = read
     spans = {
@@ -645,12 +621,10 @@ def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], li
 
 
 def jsonl(found: list[Row]) -> str:
-    """Return `found` as JSON lines with sorted keys."""
     return "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in found)
 
 
 def _parse_args() -> argparse.Namespace:
-    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner", required=True, help="the Hugging Face user or organisation")
     parser.add_argument("--tag", required=True, help="the release, v1, v2, ...")
@@ -692,7 +666,6 @@ Uploads = dict[str, tuple[str, list[tuple[str, Path]]]]
 def _stage_readers(
     args: argparse.Namespace, wanted: set[str], staging: Path, uploads: Uploads
 ) -> dict[str, dict[str, tuple[str, int]]]:
-    """Stage the reader repositories and return each size's file hashes and lengths."""
     reader_files: dict[str, dict[str, tuple[str, int]]] = {}
 
     # export imports torch and transformers, which a dry run of the search and dataset
@@ -741,7 +714,6 @@ def _stage_readers(
 def _check_pinned_files(
     directory: Path, files: list[str], pinned: dict[str, str], constant: str, writer: str
 ) -> None:
-    """Refuse a file that is missing or is not the one `constant` pins."""
     for file in files:
         if not (directory / file).is_file():
             msg = f"{directory / file} is missing; {writer} writes it"
@@ -756,7 +728,6 @@ def _check_pinned_files(
 def _stage_search(
     args: argparse.Namespace, wanted: set[str], search_rs: str, staging: Path, uploads: Uploads
 ) -> None:
-    """Stage the search models' repositories."""
     for name, (repo, constant, base) in SEARCH.items():
         if repo not in wanted:
             continue
@@ -774,7 +745,6 @@ def _stage_search(
 def _stage_writer(
     args: argparse.Namespace, wanted: set[str], writer_rs: str, staging: Path, uploads: Uploads
 ) -> None:
-    """Stage the writer's repository."""
     name, repo, constant, base = WRITER
     if repo not in wanted:
         return
@@ -790,7 +760,6 @@ def _stage_writer(
 
 
 def _upload(owner: str, tag: str, uploads: Uploads) -> dict[str, str]:
-    """Upload every repository as one tagged commit and return the commit of each."""
     # A dry run needs no Hugging Face client, or the token it reads.
     from huggingface_hub import CommitOperationAdd, HfApi  # noqa: PLC0415 loaded only to upload
 
@@ -820,12 +789,10 @@ def _pin_sources(
     commits: dict[str, str],
     sources: tuple[str, str, str],
 ) -> None:
-    """Pin the tool's three sources to the commits and write them."""
     reader_rs, search_rs, writer_rs = sources
     # Pinned to the commits the uploads made and the hashes taken before them from the same
-    # files. If anything between here and the hub changes a byte, the pin will not match what
-    # comes down and the tool refuses it, which is the failure this arrangement exists to make
-    # loud.
+    # files. If a byte changes between here and the hub, the tool refuses the download, which
+    # is the failure this arrangement exists to make loud.
     for size, files in reader_files.items():
         repo, constant = READERS[size]
         release = (f"{args.owner}/{repo}", commits[repo], args.tag)
@@ -847,7 +814,6 @@ def _pin_sources(
 
 
 def main() -> None:
-    """Stage every repository's files, upload them and pin the tool to the commits."""
     args = _parse_args()
     if not TAG.fullmatch(args.tag):
         msg = f"{args.tag!r} is not a release tag; they are v1, v2, ..."
@@ -888,7 +854,6 @@ def main() -> None:
 
 
 def _check_rows(read: Labels, reviews: list[Row]) -> None:
-    """Stop the publish on a field nothing allows or a row that cannot be joined back."""
     rows, again, gold, acceptable = read
     for found, fields, what in (
         (rows, LABEL_FIELDS, "labels"),
@@ -916,11 +881,9 @@ def _check_rows(read: Labels, reviews: list[Row]) -> None:
 def stage_dataset(
     reference: str, reviews_file: str, staging: Path, people_file: str
 ) -> list[tuple[str, Path]]:
-    """Write the dataset's files into `staging`, as (path in the repository, path here)."""
-    # The dataset is built from the reference sets, not from the training export. The export
-    # carries each claim's text because training needs it. The reference sets carry the claim's
-    # offsets within its review because that is all a label needs to be joined back. Only the
-    # second shape leaves this machine.
+    # The dataset is built from the reference sets, not the training export, which carries
+    # each claim's text. The reference sets carry only the claim's offsets within its review,
+    # and only that shape leaves this machine.
     read = read_labels(Path(reference))
     rows, again, gold, acceptable = read
     if not rows:

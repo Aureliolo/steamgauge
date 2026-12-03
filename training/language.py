@@ -34,8 +34,7 @@ HERE = Path(__file__).resolve().parent
 def wilson(hits: int, total: int, z: float = 1.959963985) -> tuple[float, float]:
     """The interval a rate from this many claims is entitled to claim.
 
-    The same one the Rust side prints beside every rate, so a figure here and a figure on a
-    report page cannot disagree about how sure they are.
+    The same one the Rust side prints beside every rate.
     """
     if not total:
         return (0.0, 1.0)
@@ -51,7 +50,6 @@ type Row = tuple[int, str, float, float, float, float, float]
 
 
 def _print_gaps(enough: list[Row]) -> None:
-    """Print each language's gap to english, whole and on the claims the labeller was sure of."""
     english = next((row for row in enough if row[1] == "english"), None)
     if not english:
         return
@@ -80,7 +78,6 @@ def _print_gaps(enough: list[Row]) -> None:
 
 
 def main() -> None:
-    """Print the reader's agreement with the labels for each language."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--oof", required=True, help="directory of cv-*.npz fold logits")
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
@@ -97,10 +94,9 @@ def main() -> None:
     review_ids = np.concatenate([part["review_id"] for part in parts])
     claim_index = np.concatenate([part["claim_index"] for part in parts])
 
-    # The language lives with the label, not with the logits, so the two are joined on the claim
-    # the labeller was actually shown. The labeller's own doubt comes across with it, because a
-    # language the model reads badly and a language the labeller was unsure in look identical in
-    # an agreement figure and are not the same problem at all.
+    # The language lives with the label, not the logits, so they are joined on the claim the
+    # labeller was shown. The labeller's doubt comes across too: it and a badly read language
+    # look identical in an agreement figure.
     labelled = {
         (claim.review_id, claim.claim_index): claim for claim in claimdata.load(Path(args.data))
     }

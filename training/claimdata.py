@@ -1,17 +1,8 @@
 """Loading labelled claims, and splitting them so a number means something.
 
-The split is the part worth reading twice. Claims from one game are not independent of each
-other, so a random split would put a reviewer's own words on both sides of it and report a
-score the model cannot repeat on a game it has never seen. Games are therefore split whole.
-
-Three parts, and they have different jobs:
-
-  train        what the model learns from
-  validation   what every choice is made against: thresholds, epochs, backbone
-  test         held out before the first run and read once, at the end
-
-Anything tuned against the test part stops being a measurement, so nothing here returns it
-except `held_out`, and nothing calls that until there is a number to publish.
+Games are split whole, because claims from one game are not independent and a random split would
+put a reviewer's words on both sides. Validation is what every choice is made against. Test is
+held out and read once, at the end: nothing returns it except `held_out`.
 """
 
 from __future__ import annotations
@@ -32,8 +23,6 @@ MIN_GAMES_TO_SPLIT = 3
 
 @dataclass(frozen=True)
 class Claim:
-    """One labelled claim, with the review around it and where it came from."""
-
     text: str
     review: str
     review_offset: int
@@ -48,35 +37,29 @@ class Claim:
     review_id: str
     claim_index: int
     subset: str
-    # A second labeller's answer to the same claim, where the set was read twice. Absent for
-    # most claims. Where present and different, the claim is one the sheet did not settle.
+    # A second labeller's answer to the same claim, where the set was read twice. A difference
+    # means the sheet did not settle it.
     second_subject: str | None = None
     second_polarity: str | None = None
-    # Whether the store lists the game as played only in a VR headset: the one fact about a
-    # game the labeller is told, and so the one the model is told. None in an export written
-    # before it was recorded, or for a game nobody has asked the store about.
+    # Whether the store lists the game as VR-only: the one game fact the labeller, and so the
+    # model, is told. None in an export written before it was recorded.
     headset_only: bool | None = None
-    # Every other subject the claim covers, as (subject, polarity) pairs. None on a label from
-    # a sheet that did not ask, which is not the same answer as none: asked again, one in seven
-    # of the claims such labels left unflagged named another subject, so silence is not absence.
+    # Every other subject the claim covers, as (subject, polarity) pairs. None means the sheet
+    # did not ask, which is not the same as none: silence is not absence.
     also: tuple[tuple[str, str], ...] | None = None
 
     def covers(self) -> dict[str, str] | None:
-        """Every subject the claim is known to cover, with its polarity.
-
-        None where only the first is known.
-        """
+        """Every subject the claim covers with its polarity, or None if only the first is known."""
         if self.also is None:
             return None
         return {self.subject: self.polarity, **dict(self.also)}
 
     @property
     def weight(self) -> float:
-        """How much this label is trusted, from the labeller's own confidence.
+        """The labeller's confidence as a loss weight.
 
-        Training against a flattened id throws away the one thing the labeller said about
-        their own uncertainty. A truthful "low" is worth more than a confident wrong answer,
-        so it is worth less in the loss rather than being dropped.
+        A truthful "low" is worth more than a confident wrong answer, so it is down-weighted
+        rather than dropped.
         """
         return CONFIDENCE_WEIGHT.get(self.confidence, DEFAULT_WEIGHT)
 
@@ -84,9 +67,8 @@ class Claim:
 def _offset_in(review: str, claim: str, exported: int | None) -> int:
     """Where the claim starts in the review, as a Python string index.
 
-    The exporter counts bytes, because every other reader of a label set does. Searching for
-    the text instead is the fallback for label sets written before the offset was recorded,
-    and it finds the first copy of "Great game." in a review that says it twice.
+    The exporter counts bytes. Searching for the text is the fallback for older label sets and
+    finds the first copy of a repeated claim.
     """
     if exported is None:
         return review.find(claim)
@@ -94,7 +76,6 @@ def _offset_in(review: str, claim: str, exported: int | None) -> int:
 
 
 def load(path: str | Path) -> list[Claim]:
-    """Reads the JSONL that `steamgauge export-training` writes."""
     claims: list[Claim] = []
     with Path(path).open(encoding="utf-8") as handle:
         for line in handle:
@@ -136,11 +117,10 @@ def load(path: str | Path) -> list[Claim]:
 
 
 def headset_told(claims: list[Claim]) -> bool:
-    """Whether the model is to be told which games are played only in a headset.
+    """Whether the model is told which games are VR-only.
 
-    Told when the export carries the fact, and then for every game: a game missing it would be
-    read as played on a screen, which is a guess the label never made. An export written
-    before the fact was recorded carries it for none, and trains a reader that is told nothing.
+    All or nothing: a game missing the fact would read as played on a screen, a guess the label
+    never made. An export that predates the fact carries it for none.
     """
     missing = sorted({claim.app_id for claim in claims if claim.headset_only is None})
     if len(missing) == len({claim.app_id for claim in claims}):
@@ -157,10 +137,7 @@ def headset_told(claims: list[Claim]) -> bool:
 def labels_newer_than(export: str | Path, reference: str | Path) -> list[Path]:
     """The label files written after the export was, which the export therefore lacks.
 
-    An export found on disk is whatever the reference sets held when somebody last ran the
-    command, and the shipped reader was once trained on one eight minutes older than the
-    labels bought for the rows it is weakest on. The file's own age is the only thing that
-    says so, and a checkout that touches a label file is a reason to export again as well.
+    The file's own age is the only sign that an export on disk is stale.
     """
     export = Path(export)
     if not export.is_file():
@@ -174,9 +151,7 @@ def labels_newer_than(export: str | Path, reference: str | Path) -> list[Path]:
 def load_pool(path: str | Path) -> list[Claim]:
     """Reads the JSONL that `steamgauge export-pool` writes: claims nobody has labelled.
 
-    The same shape as a labelled claim with the label left blank, so the windowing and the
-    tokenisation are the code the labelled claims go through. A blank subject never reaches a
-    loss: what a pool row is scored against is a teacher's answer, carried beside it.
+    A blank subject never reaches a loss: a pool row is scored against a teacher's answer.
     """
     claims: list[Claim] = []
     with Path(path).open(encoding="utf-8") as handle:
@@ -210,11 +185,7 @@ def load_pool(path: str | Path) -> list[Claim]:
 
 
 def fingerprint(claims: list[Claim]) -> str:
-    """A hash of the label set, recorded with every run.
-
-    Two runs reporting different numbers from "the same data" is the most expensive kind of
-    confusion, and the only defence is for the data to be able to say which it was.
-    """
+    """A hash of the label set, recorded with every run so two runs' data can be told apart."""
     digest = hashlib.sha256()
     for claim in sorted(claims, key=lambda c: (c.app_id, c.review_id, c.claim_index)):
         digest.update(
@@ -226,8 +197,6 @@ def fingerprint(claims: list[Claim]) -> str:
 
 @dataclass(frozen=True)
 class Shares:
-    """The fractions of games (or reviews) held out for the test set and for validation."""
-
     test: float = 0.2
     validation: float = 0.15
 
@@ -244,35 +213,16 @@ def split_by_game(
 ) -> tuple[list[Claim], list[Claim], list[Claim]]:
     """Splits whole games, never claims, so a score is about a game nobody trained on.
 
-    With fewer than three games there is no such split to make, and whole reviews are held out
-    instead. That is a weaker guarantee and the number it produces is worth less: it says the
-    model generalises across reviews of one game, not across games. Anything reported from it
-    has to say so.
-
-    With a `fold`, the one validation set is replaced by a cross-validation fold over every
-    game the held-out set does not hold. Four validation games is the honest size of the usual
-    split and it is not enough to choose an abstention rule on: the interval around a coverage
-    figure measured over four games is eight points wide, which is wider than every difference
-    worth deciding. Training the same configuration once per fold and pooling what each fold
-    left out gives the same claims back as out-of-fold answers over every game outside the
-    held-out set, at the cost of one training run per fold and no test set spent. The held-out
-    games stay held out in every fold.
+    Below the minimum game count it holds out reviews instead, a weaker guarantee. A `fold`
+    replaces validation with one cross-validation fold of the non-held-out games.
     """
     games = sorted({claim.app_id for claim in claims})
     if len(games) < MIN_GAMES_TO_SPLIT:
         return _split_by_review(claims, seed, shares)
 
-    # Each game's role comes from its own id and the seed, never from which other games are
-    # labelled. Shuffling the list of games would reassign every role each time a game was
-    # added, and the "games the model never saw" would quietly be different games on every
-    # run. Measured before this: eleven games held out {1295660, 1361210}; fifteen held out
-    # three others and put 1361210 into training.
-    #
-    # So a game is held out if its hash falls in the lowest fifth of the range, validates if in
-    # the next fifteenth, and trains otherwise, against fixed thresholds rather than a ranking.
-    # A ranking would still move the boundary as the count grew. The shares hold only in
-    # expectation. A set this small can land short, and the floor below keeps it from landing
-    # at nothing, which is the one outcome worse than an uneven split.
+    # A game's role comes from its own id and the seed, never from which other games are
+    # labelled, so adding a game cannot change which games the model is measured on. Fixed hash
+    # thresholds hold the shares only in expectation, so the floor below keeps a set from none.
     placed = {app_id: place(app_id, seed) for app_id in games}
     test_share = shares.test
     test_games = {app_id for app_id, at in placed.items() if at < test_share}
@@ -307,17 +257,10 @@ def split_by_game(
 
 
 def folds_over(games: list[int], seed: int, folds: int) -> dict[int, int]:
-    """Deals the games into cross-validation folds, deterministically and evenly.
+    """Deals the games into cross-validation folds, round-robin in hash order.
 
-    Dealt in hash order rather than assigned by a hash of each game alone, which is the
-    opposite of how [`split_by_game`] fixes the held-out and validation roles, and deliberately.
-    A role has to depend on the game alone so that labelling a new game cannot move which games
-    the model is measured on. A fold has no such duty, and hashing each game independently
-    across five buckets put one of thirty-six games in the first of them and left a whole
-    training run with nothing to hold out. Dealing round-robin cannot do that.
-
-    The cost is that adding a game reshuffles the folds, so a cross-validation is read as a
-    whole or not at all. It is a few hours of one card either way.
+    Unlike the held-out and validation roles, a fold need not depend on the game alone, and
+    hashing each game independently can leave a fold empty. Adding a game reshuffles the folds.
     """
     ordered = sorted(
         games, key=lambda app_id: hashlib.sha256(f"fold:{seed}:{app_id}".encode()).digest()
@@ -328,8 +271,7 @@ def folds_over(games: list[int], seed: int, folds: int) -> dict[int, int]:
 def place(app_id: int, seed: int) -> float:
     """Where a game sits in [0, 1), from its id and the seed alone.
 
-    SHA-256 rather than Python's hash, which is salted per process for strings and would put a
-    game somewhere different on every run.
+    SHA-256, because Python's string hash is salted per process.
     """
     digest = hashlib.sha256(f"{seed}:{app_id}".encode()).digest()
     return int.from_bytes(digest[:8], "big") / 2**64
@@ -362,12 +304,10 @@ def _split_by_review(
 
 
 def subjects_in(claims: list[Claim]) -> list[str]:
-    """The distinct subjects the claims carry, sorted."""
     return sorted({claim.subject for claim in claims})
 
 
 def distribution(claims: list[Claim]) -> dict[str, int]:
-    """How many claims each subject has, commonest first."""
     counts: dict[str, int] = {}
     for claim in claims:
         counts[claim.subject] = counts.get(claim.subject, 0) + 1
@@ -375,7 +315,6 @@ def distribution(claims: list[Claim]) -> dict[str, int]:
 
 
 def summarise(claims: list[Claim]) -> str:
-    """A few lines on the claims' games, languages, contested labels and mis-splits."""
     languages: dict[str, int] = {}
     for claim in claims:
         languages[claim.language] = languages.get(claim.language, 0) + 1

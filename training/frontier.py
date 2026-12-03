@@ -39,8 +39,6 @@ WILSON_Z = 1.96
 
 
 class KeyRow(TypedDict):
-    """One row of a key: where a claim came from and the labels it carries."""
-
     id: str
     app_id: int
     review_id: str
@@ -56,10 +54,7 @@ Answer = dict[str, Any]
 def abstention_line(provenance: dict[str, Any], subject: int) -> float:
     """What the reader needs to be sure of before it answers, for the subject it picked.
 
-    A reader that declines `vr` below 0.98 and answers `performance` at 0.23 is not the reader
-    one line describes, so scoring it against a single threshold measures a model nobody ships.
-    `null` is a subject declined outright, and an export without the array is every reader
-    shipped before the lines existed. This mirrors `Provenance::line_for` in `reader.rs`.
+    `null` is a subject declined outright. Mirrors `Provenance::line_for` in `reader.rs`.
     """
     lines = provenance.get("thresholds")
     if not lines:
@@ -71,8 +66,7 @@ def abstention_line(provenance: dict[str, Any], subject: int) -> float:
 def drawn(claims: Sequence[claimdata.Claim], per_subject: int, seed: int) -> list[claimdata.Claim]:
     """A stratified draw, so the starved rows are measured rather than rounded away.
 
-    A proportional sample of held-out claims is a quarter `verdict` and two claims of
-    `licensing`, and a macro F1 over that says almost nothing about the rows that need it.
+    A proportional sample would be a quarter `verdict` and nearly nothing of the rare rows.
     """
     by_subject: defaultdict[str, list[claimdata.Claim]] = defaultdict(list)
     for claim in claims:
@@ -87,10 +81,6 @@ def drawn(claims: Sequence[claimdata.Claim], per_subject: int, seed: int) -> lis
 
 
 def write_handout(claims: Sequence[claimdata.Claim], out: Path, sheet: Path) -> tuple[int, int]:
-    """Write the sheet, the claim batches, the key and the task into `out`.
-
-    Returns the number of claims written and the number of batches.
-    """
     out.mkdir(parents=True, exist_ok=True)
     (out / "sheet.txt").write_text(sheet.read_text(encoding="utf-8"), encoding="utf-8")
 
@@ -145,7 +135,6 @@ Nothing else: no reasoning in the file, no extra fields, no claims left out.
 
 
 def wilson(hits: int, total: int, z: float = WILSON_Z) -> Interval:
-    """A proportion's interval, the same way every other figure in this project reports one."""
     if total == 0:
         return None
     rate = hits / total
@@ -163,9 +152,8 @@ def score(
 ) -> dict[str, Any]:
     """The answers against the key, over every claim in it or only the ones in `over`.
 
-    `over` is how a reader is scored on the claims it can be handed: a key drawn before the
-    splitter last changed names spans this build no longer cuts, and counting those against a
-    reader that was never asked them would charge it for the splitter.
+    `over` scores a reader on the claims it can be handed, so spans the splitter no longer cuts
+    are not counted against it.
     """
     given: dict[str, Answer] = {
         row["id"]: row for row in json.loads(answers.read_text(encoding="utf-8"))
@@ -234,8 +222,7 @@ def accuracy_at_shares(
 ) -> dict[str, dict[str, Any]] | None:
     """Accuracy answering only the most confident share of `wanted`, for each of `SHARES`.
 
-    None unless every claim was answered with a confidence and a best guess, which a frontier
-    model's answers do not have and the reader's do.
+    None unless every claim has a confidence and a best guess, as a frontier model's lack.
     """
     said = [given.get(row["id"]) for row in wanted]
     present = [one for one in said if one is not None]
@@ -259,10 +246,7 @@ def accuracy_at_shares(
 def readable(key: Path, data: str) -> tuple[list[KeyRow], list[claimdata.Claim]]:
     """The key rows a reader can be handed, with their claims, out of the export in `data`.
 
-    A key row the export no longer holds is a span this build cuts no claim at, 30 of the 487
-    when it was last counted. Every row of the benchmark is scored over the same survivors, the
-    frontier model's as much as the reader's: a frontier model answered all 487 when it was
-    asked, and scored over all of them it sits on a different denominator from every reader.
+    Every benchmark row is scored over the same survivors, so none sits on another denominator.
     """
     held = {(c.app_id, c.review_id, c.claim_index): c for c in claimdata.load(data)}
     key_rows = cast("list[KeyRow]", json.loads(key.read_text(encoding="utf-8")))
@@ -273,17 +257,12 @@ def readable(key: Path, data: str) -> tuple[list[KeyRow], list[claimdata.Claim]]
 
 
 class Encoding(Protocol):
-    """The part of a tokenizers encoding the reader run reads."""
-
     ids: list[int]
     attention_mask: list[int]
 
 
 class Encoder(Protocol):
-    """The part of a tokenizers tokenizer the reader run calls.
-
-    The package's own stub leaves these signatures untyped, so they are restated here.
-    """
+    """The part of a tokenizers tokenizer the reader run calls, restated: the stub is untyped."""
 
     def no_padding(self) -> None:
         """Turn padding off."""
@@ -291,16 +270,10 @@ class Encoder(Protocol):
     def no_truncation(self) -> None:
         """Turn truncation off."""
 
-    def encode(self, sequence: str, pair: str | None = None) -> Encoding:
-        """Tokenise one sequence or a pair."""
-        ...
+    def encode(self, sequence: str, pair: str | None = None) -> Encoding: ...
 
 
 def open_tokenizer(model_dir: Path) -> tuple[Tokenizer, Encoder]:
-    """Load the model directory's `tokenizer.json` with padding and truncation off.
-
-    Returns the tokenizer for `ShippedTokenizer` and the same object typed for `encode_pair`.
-    """
     # Local so that the commands that never read a model start without loading the library.
     from tokenizers import Tokenizer  # noqa: PLC0415 heavy import, only reader runs need it
 
@@ -317,7 +290,6 @@ def open_tokenizer(model_dir: Path) -> tuple[Tokenizer, Encoder]:
 
 
 def encode_pair(tokenizer: Encoder, pair: tuple[str, ...]) -> tuple[list[int], list[int]]:
-    """Token ids and attention mask of a claim's one or two sequences."""
     first, *rest = pair
     encoded = tokenizer.encode(first, rest[0] if rest else None)
     return encoded.ids, encoded.attention_mask
@@ -326,10 +298,8 @@ def encode_pair(tokenizer: Encoder, pair: tuple[str, ...]) -> tuple[list[int], l
 def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], str]:
     """The shipped reader, over exactly the claims the frontier model was given.
 
-    Without this the comparison is a cheat. The reader's held-out figure is over every held-out
-    claim, which is a quarter `verdict`; the frontier handout is stratified, twenty a subject,
-    and the starved rows are the hard ones. Two numbers from two distributions are not a
-    comparison, however carefully each was measured.
+    The held-out figure is over every held-out claim and the handout is stratified, so two
+    numbers from two distributions would not be a comparison.
     """
     # Local so that `handout` and `score` start without loading the reader's runtime.
     import numpy as np  # noqa: PLC0415 heavy import, only the reader run needs it
@@ -352,10 +322,9 @@ def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], s
         Reading.recorded(provenance, provenance["max_tokens"]),
     )
 
-    # Scored where the tool reads: DirectML is what the reader opens on this machine and what the
-    # Windows release ships with, and a half-precision graph has no processor kernels worth the
-    # name, so on the processor the 4B took seventeen minutes of every core. The processor is
-    # the fallback only where DirectML is not installed, and the figure says which ran.
+    # Scored where the tool reads: DirectML is what the reader opens here and what the release
+    # ships with. A half-precision graph has no processor kernels worth the name. The figure
+    # says which provider ran.
     providers = [
         provider
         for provider in ("DmlExecutionProvider", "CPUExecutionProvider")
@@ -422,15 +391,14 @@ def _run_handout(args: argparse.Namespace) -> None:
 
 
 def _write_held_out_key(args: argparse.Namespace) -> Path:
-    """Write the key over every held-out claim and return where it went."""
     # Every held-out claim rather than a stratified draw, because this is the run that
     # has to reproduce what training reported, and training reported over all of them.
     claims = claimdata.load(args.data)
     _, _, held_out = claimdata.split_by_game(claims, seed=args.split_seed)
     if args.app_id:
         held_out = [claim for claim in held_out if claim.app_id == args.app_id]
-    # Beside the export it is built from, which is where this project keeps the files
-    # that hold review ids rather than review text and are not committed either way.
+    # Beside the export it is built from, with the other files of review ids, which are not
+    # committed.
     key = Path(args.key) if args.key else HERE / "data" / "held-out-key.json"
     key.write_text(
         json.dumps(
@@ -466,9 +434,7 @@ def _run_reader(args: argparse.Namespace) -> None:
         over={row["id"] for row in said},
     )
     found["unreadable"] = len(keyed) - len(said)
-    # What model, not where it sat on one machine. A path names a directory on the laptop
-    # that ran this, which means nothing to anyone reading the published figure and puts a
-    # home directory in a file that ships.
+    # What model, not where it sat: a path would put a home directory in a file that ships.
     reader = json.loads((model_dir / "reader.json").read_text("utf-8"))
     found["model"] = reader["trained_from"]
     found["scored_on"] = scored_on
@@ -501,7 +467,6 @@ def _run_score(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    """Run the `handout`, `score` or `reader` command from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
 
