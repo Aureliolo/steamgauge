@@ -571,7 +571,7 @@ def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], li
     """Return what can be published, the facts of its reviews, and the labels left out.
 
     A label goes up only where its review has facts and its bytes are not among the facts'
-    `other_words`. A judgement goes with its gold answer. Neither list is ever published.
+    `other_words`, at the bytes `tidied` gives. A judgement goes only with its gold answer.
     """
     rows, again, gold, acceptable = read
     spans = {

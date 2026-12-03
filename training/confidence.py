@@ -106,8 +106,8 @@ def softmax(logits: FloatArray) -> FloatArray:
 def p_norm_max_logit(logits: FloatArray, p: float) -> FloatArray:
     """The logit vector divided by its p-norm, then the largest entry.
 
-    Softmax is the p to infinity case, so the grid contains the incumbent. Normalising fixes
-    confidence estimators whose ordering is worse than their accuracy (arXiv:2305.15508).
+    Normalising fixes confidence estimators whose ordering is worse than their accuracy
+    (arXiv:2305.15508).
     """
     norm = np.power(np.power(np.abs(logits), p).sum(axis=1, keepdims=True), 1.0 / p)
     return (logits / np.maximum(norm, 1e-12)).max(axis=1)

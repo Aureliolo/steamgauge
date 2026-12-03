@@ -222,7 +222,7 @@ def accuracy_at_shares(
 ) -> dict[str, dict[str, Any]] | None:
     """Accuracy answering only the most confident share of `wanted`, for each of `SHARES`.
 
-    None unless every claim has a confidence and a best guess, as a frontier model's lack.
+    None unless every claim has an answer with a confidence, which a frontier model's lack.
     """
     said = [given.get(row["id"]) for row in wanted]
     present = [one for one in said if one is not None]

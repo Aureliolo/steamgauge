@@ -84,7 +84,7 @@ TOLERANCE = 2e-3
 HALF_TOLERANCE = 2.3e-2
 
 # How far from its abstention line, in probability, a claim may sit and still be excused for
-# changing side under half precision: the room the lines were first held to.
+# changing side under half precision.
 HALF_LINE_ROOM = 2.5e-1
 
 
@@ -642,8 +642,8 @@ def sample_claims(
 ) -> list[Any]:
     """Return claims to check the exported graph on, in the form the reader will send them.
 
-    The reader is always asked about a claim inside its review, and those sequences are four
-    times longer, so a parity check on bare claims would measure drift on input it never sees.
+    The reader is always asked about a claim inside its review, and those sequences are
+    far longer, so a parity check on bare claims would measure drift on input it never sees.
     """
     claims = claimdata.load(path)
     step = max(1, len(claims) // count)
@@ -755,7 +755,7 @@ def abstention_lines(
     A claim is answered only when it clears both. The folds' class order is remapped onto
     this export's, so a mismatch cannot silence the wrong subject unseen.
     """
-    # confidence opens an ONNX Runtime session module-wide, so it loads only when lines are fitted.
+    # confidence imports ONNX Runtime at module start, so it loads only when lines are fitted.
     from confidence import most_coverage, pooled_folds, softmax  # noqa: PLC0415
 
     logits, truth, app_ids, theirs = pooled_folds(Path(oof).glob("*.npz"))

@@ -2,7 +2,7 @@
 
 Games are split whole, because claims from one game are not independent and a random split would
 put a reviewer's words on both sides. Validation is what every choice is made against. Test is
-held out and read once, at the end: nothing returns it except `held_out`.
+held out and read once, at the end.
 """
 
 from __future__ import annotations

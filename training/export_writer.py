@@ -51,8 +51,11 @@ import backbones
 if TYPE_CHECKING:
     from torch import Tensor
 
+# One point of the brief: its label, the reviews behind it, its subject, the other subjects it
+# also covers, and a quote.
 Point = tuple[str, int, str, list[str], str]
 
+# Past keys and values by input name, as the graph is fed them.
 Cache = dict[str, npt.NDArray[np.generic]]
 
 

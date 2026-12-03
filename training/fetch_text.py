@@ -151,7 +151,7 @@ def censored_again(text: str, runs: Iterable[tuple[int, int]]) -> str:
 
 
 def cut_out(raw: bytes, start: int, end: int) -> str | None:
-    """Return the text of the bytes, or None where they end inside a character."""
+    """Return the text of the bytes, or None where they end past `raw` or inside a character."""
     if end > len(raw):
         return None
     try:
