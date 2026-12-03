@@ -127,9 +127,11 @@ fn brought_to_its_words(text: &str, from: u32, to: u32) {
 /// Token budgets a reader may be exported with, from none to unbounded.
 const BUDGETS: [usize; 9] = [0, 1, 4, 6, 12, 32, 128, 512, usize::MAX];
 
+/// Windows a reader cuts around each claim of `text`, at every token budget.
+///
 /// The offsets are what a tokenizer would hand back for the rejoined review: words cut into pieces,
-/// with or without the space before, multi-byte characters spelt out per byte. Then offsets that
-/// describe nothing, as a tokenizer saved with padding or truncation hands back.
+/// with or without the space before, multi-byte characters spelt out byte by byte. Then offsets
+/// that describe nothing, as a tokenizer saved with padding or truncation hands back.
 ///
 /// # Panics
 ///
