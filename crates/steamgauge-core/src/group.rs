@@ -1,9 +1,8 @@
 //! A subject's figures over several read games, counted two ways.
 //!
-//! Each game the same: the mean of the games' own figures, so a game with a hundred times the
-//! reviews weighs the same, and its interval is the sampling error within each game. Every review
-//! the same: counts are added and divided once, so the biggest game decides most, with Wilson's
-//! interval. A subject also says how many games raise it and which most.
+//! Each game the same: the mean of the games' own figures, so a big game weighs no more than a
+//! small one. Every review the same: counts are added and divided once, so the biggest game
+//! decides most. A subject also says how many games raise it and which most.
 
 use serde::Serialize;
 
@@ -160,7 +159,7 @@ fn every_review(games: &[Counted<'_>], id: &str, shares: &[GameShare]) -> Figure
 }
 
 /// Every subject any of `games` counted, in the order the first game to count it lists it, over
-/// the games with reviews. None where no game has any.
+/// the games with reviews. Empty where no game has any.
 #[must_use]
 pub fn across(games: &[Counted<'_>]) -> Vec<Across> {
     let games: Vec<Counted<'_>> = games

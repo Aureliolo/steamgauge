@@ -1,9 +1,8 @@
 //! The claims a person adjudicates, and the page they do it on.
 //!
-//! A blind draw of held-out claims, with no answer shown, gives an accuracy figure. A split draw of
-//! claims the labellers answered differently settles a boundary. The page fetches and sends nothing
-//! and holds review text, so it is never committed. Each person's answers live in `gold/<name>`
-//! inside a set, so two people's are kept.
+//! A blind draw of held-out claims gives an accuracy figure. A split draw of claims the labellers
+//! answered differently settles a boundary. The page holds review text, so it is never committed.
+//! Each person's answers live in `gold/<name>` inside a set, so two people's are kept.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +17,8 @@ use crate::{
 
 pub const GOLD: &str = "gold";
 
-/// A person's name as it names their directory: lowercase letters, digits and hyphens.
+/// A person's name as it names their directory: lowercase letters, digits and hyphens, at most 39,
+/// none first.
 ///
 /// # Errors
 ///
@@ -58,7 +58,7 @@ pub struct Question {
     pub before: String,
     pub after: String,
     pub language: String,
-    /// What the labellers said, shown only for a split: an answer on the page is an answer in the
+    /// What the labellers said, never on a blind question: an answer on the page is an answer in the
     /// reader's head.
     pub shown: Option<Vec<Answered>>,
     /// What the person said the first time, on a re-judgement. Shown beside the rule, so the
@@ -94,8 +94,8 @@ pub struct GoldDraw {
     /// Disagreements where neither labeller hedged: either a real error or a boundary the sheet
     /// does not draw.
     pub contested_sure: usize,
-    /// Claims that are a template option the reviewer left blank, counted rather than dropped
-    /// quietly.
+    /// Claims that are a declined template option or hold no proposition, counted rather than
+    /// dropped quietly.
     pub declined: usize,
     /// Claims whose span this build's splitter no longer cuts: an earlier splitter may have joined
     /// or taken apart what the label names, so no claim is left to adjudicate.
@@ -103,8 +103,9 @@ pub struct GoldDraw {
     /// Claims whose kept text does not hold the words the labeller was handed at the label's bytes,
     /// as when a review was edited after its draw.
     pub other_words: usize,
-    /// Claims in a script their language tag does not use. Steam's tag is the reviewer's account
-    /// setting, not the text, and a question nobody can read collects noise.
+    /// Claims in a script their language tag does not use, checked only when languages are asked
+    /// for. Steam's tag is the reviewer's account setting, not the text, and a question nobody can
+    /// read collects noise.
     pub mistagged: usize,
     /// Languages asked about, empty for all. The sample is then random within those languages, not
     /// the corpus, and the figure must say so.
@@ -168,10 +169,10 @@ type Candidate = ([u8; 32], At, bool, Question);
 /// A disagreement: where it is, whether either labeller hedged, and the question.
 type Contested = (At, bool, Question);
 
-/// One game's draw, its labels and the second reading's, or nothing where the game has no
-/// drawn sample or has never been labelled.
+/// One game's draw, its labels and the second reading's.
 type Set = (Vec<DrawnReview>, Vec<ClaimLabel>, Vec<ClaimLabel>);
 
+/// None where the game has no drawn sample or has never been labelled.
 fn read_set(dir: &Path, reading: &str) -> Result<Option<Set>> {
     let (Ok(sample), Ok(first)) = (
         std::fs::read(dir.join("sample.json")),
@@ -255,7 +256,7 @@ fn hedged(label: &ClaimLabel) -> bool {
 
 /// Steam's tag is the reviewer's account setting, not the text, so a person is asked only about
 /// words in a script the tag uses. Japanese takes Han as well as kana and Chinese only Han: a
-/// Japanese review tagged Chinese passes and the reverse does not.
+/// Chinese review tagged Japanese passes and a Japanese review tagged Chinese does not.
 fn scripts_of(language: &str) -> &'static [Script] {
     match language {
         "russian" | "ukrainian" | "bulgarian" => &[Script::Cyrillic],
@@ -297,7 +298,7 @@ const fn script_of(letter: char) -> Option<Script> {
 }
 
 /// Mostly rather than all, because an English review names a Japanese boss, and only with enough
-/// letters to say, since "10/10" is written in every language on Steam.
+/// letters to say, since a short word like "gg" is written in every language on Steam.
 #[must_use]
 pub fn written_in_another_script(language: &str, text: &str) -> bool {
     const ENOUGH_LETTERS: usize = 4;
@@ -348,8 +349,9 @@ fn shown_at<'a>(
     ))
 }
 
-/// Held-out games only, because a gold figure has to be about games that chose nothing. Each review
-/// is cut again from its kept text, since stored spans may come from an older splitter.
+/// The blind sample comes from held-out games only, because a gold figure has to be about games
+/// that chose nothing. Each review is cut again from its kept text, since stored spans may come
+/// from an older splitter.
 ///
 /// # Errors
 ///
@@ -364,8 +366,8 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
         boundaries,
     } = *asked;
     let mut blind: Vec<Candidate> = Vec::new();
-    // Ranked as collected: a claim both readers answered without hedging and still differed on is
-    // the sharpest question, so sorting puts those first rather than in file order.
+    // A claim both readers answered without hedging and still differed on is the sharpest
+    // question, so `assemble` puts those first rather than in file order.
     let mut split: Vec<Contested> = Vec::new();
     let mut found = GoldDraw::default();
 
@@ -418,9 +420,9 @@ pub fn draw(reference: &Path, asked: &Asked<'_>) -> Result<(Vec<Question>, GoldD
                 offered: None,
             };
 
-            // The same key for both pools, so a control claim lands wherever its review lands
-            // rather than in a block of its own. A person who can tell which questions are the
-            // control is answering a different question on them.
+            // Keyed by the review alone, whether or not the readers agreed, so a control claim lands
+            // wherever its review lands rather than in a block of its own. A person who can tell
+            // which questions are the control is answering a different question on them.
             let rank =
                 crate::bounded::rank(seed, "gold-blind", &format!("{app_id}#{}", label.review_id));
 
@@ -622,7 +624,7 @@ pub fn keep_acceptable(set: &Path, who: &str, judged: &[Acceptable]) -> Result<u
 }
 
 /// The reader's answer is the one the library was read with, so what is asked is what the tool
-/// says. A claim the reader declined, or answered as the person did, is not asked.
+/// says. A claim the reader declined, answered as the person did, or already judged is not asked.
 ///
 /// # Errors
 ///
@@ -914,7 +916,7 @@ mod tests {
     }
 
     /// A held-out and a training game, three claims each. The second labeller reads two of them,
-    /// agreeing on one, so the third is the only one left to read blind.
+    /// agreeing on one, so the third is read once only.
     fn a_reference_set(root: &Path) {
         for app_id in [214_490_u32, 296_970_u32] {
             let dir = root.join(app_id.to_string());
@@ -1127,7 +1129,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         a_reference_set(&root);
 
-        // One claim short of the three the held-out game has, so the draw has to choose.
+        // The blind sample takes all three of the held-out game's claims, its disagreement included.
         let (questions, counts) = draw(&root, &asking(3, Splits::Everywhere)).unwrap();
         let blind: Vec<&Question> = questions
             .iter()
@@ -1199,9 +1201,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Steam's tag is the reviewer's account setting, and a review tagged English and written
-    /// in Hangul was put in front of somebody who reads English. The question they cannot
-    /// read is held back. The one that names a foreign word is not.
+    /// A review tagged English and written in Hangul is held back, since the person cannot read
+    /// it. One that only names a foreign word is not.
     #[test]
     fn a_claim_written_in_a_script_its_tag_does_not_use_is_not_asked() {
         assert!(written_in_another_script(
@@ -1361,8 +1362,8 @@ mod tests {
 
     #[test]
     fn an_option_the_reviewer_left_blank_is_never_put_in_front_of_a_person() {
-        // Most of the reference set predates the splitter collapsing a ballot template, and those
-        // fragments cluster in the disagreement pool. They are unanswerable, not hard.
+        // A declined option's words mean the opposite of what they say, so it is unanswerable,
+        // not hard.
         let root = std::env::temp_dir().join(format!("steamgauge-ballot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("214490").join("second")).unwrap();

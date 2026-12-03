@@ -30,7 +30,7 @@
     try {
       localStorage.setItem(Store, JSON.stringify(answers));
     } catch {
-      /* A full or blocked store is not a reason to stop. The file on disk is the copy. */
+      /* A full or blocked store is not a reason to stop: served, the file on disk is the copy. */
     }
     if (Served) {
       post();
@@ -79,9 +79,6 @@
     }
   }
 
-  // What is on disk wins over what this browser remembers: the file is the one copy that
-  // survives a cleared cache and a second machine, and a browser holding a stale half of the
-  // work must not overwrite it.
   function wantedKind(question) {
     // A re-judgement asks about a claim already answered on disk, so only an answer marked as given
     // with the rule in view counts as done.
@@ -102,6 +99,9 @@
     return !(kind.indexOf('offered:') === 0 && kind !== `offered:${row.offered}`);
   }
 
+  // What is on disk wins over what this browser remembers: the file is the one copy that
+  // survives a cleared cache and a second machine, and a browser holding a stale half of the
+  // work must not overwrite it.
   function adopt(rows) {
     const wanted = {};
     for (const question of questions) {
@@ -279,8 +279,6 @@
   const keys = {};
   const spent = {};
 
-  // Whichever category has fewest of its own letters left goes first. Taxonomy order lets
-  // `accessibility` and `atmosphere` spend the letters `story` and `policy` needed.
   const own = (category) => `${category.id} ${category.label || ''}`.toLowerCase();
   const free = (category) => {
     let count = 0;
@@ -295,6 +293,8 @@
     return count;
   };
 
+  // Whichever category has fewest of its own letters left goes first. Taxonomy order lets
+  // `accessibility` and `atmosphere` spend the letters `story` and `policy` needed.
   const waiting = categories.slice();
   while (waiting.length > 0) {
     waiting.sort((a, b) => free(a) - free(b));
@@ -333,7 +333,7 @@
   // or the sheet slams shut the moment they use it.
   let sheetOpen = false;
   // Open until closed once, then closed: needed for the first question, in the way by the four hundredth.
-  // Not under `STORE`: that holds only answers, which the browser check asserts, and is per-draw.
+  // Not under `Store`: that holds only answers, which the browser check asserts, and is per-draw.
   const Howto = 'steamgauge-adjudication-howto';
   let howtoOpen = (() => {
     try {
