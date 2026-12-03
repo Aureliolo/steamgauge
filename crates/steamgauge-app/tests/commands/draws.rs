@@ -370,6 +370,35 @@ fn second_opinion_writes_the_set_again_without_its_labels() {
 }
 
 #[test]
+fn second_opinion_refuses_a_draw_that_leaves_out_reviews_the_set_already_holds_labels_for() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let second = reference.join("5").join("second");
+    let before = std::fs::read(second.join("labels.json")).unwrap();
+    let done = ran(
+        dir.path(),
+        &[
+            "second-opinion",
+            "5",
+            "--reference",
+            text(&reference),
+            "--share",
+            "0.5",
+            "--into",
+            "second",
+        ],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(
+        done.err
+            .contains("already holds 2 labelled reviews this draw leaves out"),
+        "{}",
+        done.err
+    );
+    assert_eq!(std::fs::read(second.join("labels.json")).unwrap(), before);
+}
+
+#[test]
 fn revisit_draws_the_claims_that_use_the_word() {
     let dir = Dir::new();
     let (_, reference) = labelled(dir.path());

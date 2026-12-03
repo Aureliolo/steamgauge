@@ -85,8 +85,16 @@ fn ingest_claims_files_what_came_back_under_its_labeller() {
         "returned",
         &[
             returned("501", "bugs", "complaint"),
-            returned("502", "graphics", "praise"),
-            returned("503", "bugs", "complaint"),
+            {
+                let mut unsure = returned("502", "graphics", "praise");
+                unsure["ambiguous"] = json!(true);
+                unsure
+            },
+            {
+                let mut miscut = returned("503", "bugs", "complaint");
+                miscut["split_wrong"] = json!(true);
+                miscut
+            },
             returned("504", "verdict", "neutral"),
         ],
     );
@@ -124,7 +132,8 @@ fn ingest_claims_files_what_came_back_under_its_labeller() {
     assert_eq!(done.code, 0, "{}", done.err);
     for line in [
         "accepted     4 claims",
-        "contested    0",
+        "contested    1",
+        "mis-split    1",
         "polarity     praise 1, complaint 2, neutral 1",
         "commonest    bugs 2, graphics 1, verdict 1",
     ] {
@@ -138,6 +147,26 @@ fn ingest_claims_files_what_came_back_under_its_labeller() {
         assert_eq!(label["taxonomy"], steamgauge_core::taxonomy::sheet());
     }
     assert!(!done.out.contains("not clean"), "{}", done.out);
+    assert!(!done.out.contains("kept "), "{}", done.out);
+
+    // Answers for one review leave the labels the set already holds for the rest.
+    let again = returned_folder(dir.path(), "again", &[returned("501", "bugs", "complaint")]);
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-claims",
+            "5",
+            "--from",
+            text(&again),
+            "--by",
+            "a-model",
+            "--to",
+            text(&set),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let line = "kept         3 labels already in the set, for claims these files do not answer";
+    assert!(has_line(&done.out, line), "{line}\n{}", done.out);
 }
 
 #[test]
@@ -336,6 +365,179 @@ fn ingest_gold_files_a_persons_answer_through_the_program() {
     assert_eq!(filed[0]["produced_by"], "one");
     assert_eq!(filed[0]["subject"], "bugs");
     assert!(!done.out.contains("answers name a claim"), "{}", done.out);
+}
+
+#[test]
+fn ingest_gold_leaves_a_half_answered_claim_for_the_page_to_ask_again() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let answer = |subject: &str, polarity: &str| {
+        json!({
+            "app_id": HELD_OUT,
+            "review_id": "2701",
+            "index": 0,
+            "subject": subject,
+            "polarity": polarity,
+            "sheet": steamgauge_core::taxonomy::sheet(),
+            "by": "one",
+        })
+    };
+    let answers = dir.path().join("answers.json");
+    std::fs::write(
+        &answers,
+        serde_json::to_vec(&[
+            answer("bugs", "complaint"),
+            answer("bugs", ""),
+            answer("", "praise"),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-gold",
+            "--from",
+            text(&answers),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    for line in [
+        "unfinished 2 answers have a subject or a polarity but not both; the page still asks them",
+        "gold       1 claims by one",
+    ] {
+        assert!(has_line(&done.out, line), "{line}\n{}", done.out);
+    }
+    assert!(!done.out.contains("answers name a claim"), "{}", done.out);
+    assert!(!done.out.contains("rejudged"), "{}", done.out);
+}
+
+#[test]
+fn ingest_gold_says_how_many_answers_were_given_again_and_what_share_match() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let answers = dir.path().join("answers.json");
+    let answer = |review: &str, subject: &str, rejudged: bool| {
+        json!({
+            "app_id": HELD_OUT,
+            "review_id": review,
+            "index": 0,
+            "subject": subject,
+            "polarity": "complaint",
+            "sheet": steamgauge_core::taxonomy::sheet(),
+            "by": "one",
+            "rejudged": rejudged,
+        })
+    };
+    std::fs::write(
+        &answers,
+        serde_json::to_vec(&[answer("2701", "bugs", true), answer("2702", "audio", false)])
+            .unwrap(),
+    )
+    .unwrap();
+
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-gold",
+            "--from",
+            text(&answers),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    for line in [
+        "gold       2 claims by one",
+        "rejudged   1 of them were answered again with the labellers' answers and the sheet's rule in view, and that answer is the one filed",
+        "agreement  1 of them (50.0%) match the labeller already on record",
+    ] {
+        assert!(has_line(&done.out, line), "{line}\n{}", done.out);
+    }
+}
+
+/// The one answer on a claim of the held-out game that these tests file.
+fn answer_on_2701() -> Value {
+    json!({
+        "app_id": HELD_OUT,
+        "review_id": "2701",
+        "index": 0,
+        "subject": "bugs",
+        "polarity": "complaint",
+        "sheet": steamgauge_core::taxonomy::sheet(),
+        "by": "one",
+    })
+}
+
+#[test]
+fn ingest_gold_refuses_an_answer_on_a_template_option_its_author_left_blank() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let sample = reference.join(HELD_OUT.to_string()).join("sample.json");
+    let mut drawn = array(&sample);
+    drawn[0]["claims"][0]["text"] = json!(".");
+    std::fs::write(&sample, serde_json::to_vec(&drawn).unwrap()).unwrap();
+    let answers = dir.path().join("answers.json");
+    std::fs::write(&answers, serde_json::to_vec(&[answer_on_2701()]).unwrap()).unwrap();
+
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-gold",
+            "--from",
+            text(&answers),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let line = "       27  1 answers are on a template option its author left blank, refused";
+    assert!(has_line(&done.out, line), "{line}\n{}", done.out);
+    assert!(
+        has_line(&done.out, "gold       0 claims by one"),
+        "{}",
+        done.out
+    );
+    assert_eq!(
+        array(&answers).len(),
+        0,
+        "the answer nothing will score is removed"
+    );
+}
+
+#[test]
+fn ingest_gold_refuses_an_answer_on_a_span_this_build_no_longer_cuts() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let labels = reference.join(HELD_OUT.to_string()).join("labels.json");
+    let mut rows = array(&labels);
+    let start = rows[0]["start"].as_u64().unwrap();
+    rows[0]["start"] = json!(start + 1);
+    std::fs::write(&labels, serde_json::to_vec(&rows).unwrap()).unwrap();
+    let answers = dir.path().join("answers.json");
+    std::fs::write(&answers, serde_json::to_vec(&[answer_on_2701()]).unwrap()).unwrap();
+
+    let done = ran(
+        dir.path(),
+        &[
+            "ingest-gold",
+            "--from",
+            text(&answers),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let line = "       27  1 answers name a span this build does not cut a claim at, refused";
+    assert!(has_line(&done.out, line), "{line}\n{}", done.out);
+    assert_eq!(
+        array(&answers).len(),
+        0,
+        "the answer nothing will score is removed"
+    );
 }
 
 #[test]
@@ -575,6 +777,20 @@ fn compare_labels_counts_where_two_readings_differ() {
         "{}",
         done.out
     );
+    assert!(!done.out.contains("pooled over every set"), "{}", done.out);
+}
+
+#[test]
+fn compare_labels_pools_the_games_it_is_given() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let done = ran(
+        dir.path(),
+        &["compare-labels", "5", "27", "--reference", text(&reference)],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let line = "pooled over every set, 6 claims read twice";
+    assert!(has_line(&done.out, line), "{line}\n{}", done.out);
 }
 
 #[test]
@@ -612,6 +828,47 @@ fn measure_claims_scores_what_the_reader_answered() {
         done.out
     );
     assert!(!done.out.contains("pooled over"), "{}", done.out);
+    assert!(!done.out.contains("have no claim holding"), "{}", done.out);
+    let split = "  split by how the labeller called it: 100.0% on 3 clear-cut, - on 0 contested";
+    assert!(has_line(&done.out, split), "{split}\n{}", done.out);
+
+    // Only the subjects somebody labelled get a row, the best read first.
+    let rows = done
+        .out
+        .lines()
+        .skip_while(|line| !line.trim_start().starts_with("subject"))
+        .skip(1)
+        .take_while(|line| !line.trim().is_empty())
+        .count();
+    assert_eq!(rows, 3, "bugs, graphics and the verdict: {}", done.out);
+}
+
+#[test]
+fn measure_claims_says_how_many_labelled_claims_no_reading_corresponds_to() {
+    let dir = Dir::new();
+    let (library, reference) = labelled(dir.path());
+    let labels = reference.join("5").join("labels.json");
+    let mut rows = array(&labels);
+    let mut stray = rows[0].clone();
+    stray["review_id"] = json!("not-in-this-download");
+    rows.push(stray);
+    std::fs::write(&labels, serde_json::to_vec(&rows).unwrap()).unwrap();
+
+    let done = ran(
+        dir.path(),
+        &[
+            "measure-claims",
+            "5",
+            "--out",
+            text(&library),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let line = "  1 labelled claims have no claim holding their words in this download (cut \
+                differently by this build, edited or removed), so no reading corresponds to them";
+    assert!(has_line(&done.out, line), "{line}\n{}", done.out);
 }
 
 #[test]

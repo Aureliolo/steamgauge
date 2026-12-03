@@ -2851,12 +2851,8 @@ fn deliver(page: String, delivery: Delivery<'_>) -> Result<()> {
             );
         }
         Delivery::Served { answers, port } => {
-            let already = steamgauge_core::serve::answers_held(&answers);
-            if already > 0 {
-                println!(
-                    "answers    {} already on disk, and the page picks up where they end",
-                    thousands(already as u64)
-                );
+            if let Some(line) = answers_held_line(steamgauge_core::serve::answers_held(&answers)) {
+                println!("{line}");
             }
             println!(
                 "\nNothing leaves this machine: the page is served on the loopback address and \
@@ -2869,13 +2865,26 @@ fn deliver(page: String, delivery: Delivery<'_>) -> Result<()> {
     Ok(())
 }
 
+/// What a served page says of the answers it picks up from, or nothing for a first sitting.
+fn answers_held_line(already: usize) -> Option<String> {
+    (already > 0).then(|| {
+        format!(
+            "answers    {} already on disk, and the page picks up where they end",
+            thousands(already as u64)
+        )
+    })
+}
+
 /// Refuses gold answers given against different wording from this build's.
 ///
 /// A gold label is the only thing in this project that cannot be recomputed, so it is the only
 /// one that must never be filed against a sheet it did not answer. An answer given under moved
 /// boundaries is not a worse label. It is a label to a different question, and nothing
 /// downstream could ever tell the two apart again.
-fn answered_this_sheet<'a>(stamps: impl Iterator<Item = Option<&'a str>>) -> Result<()> {
+fn answered_this_sheet<'a>(
+    out: &mut impl std::io::Write,
+    stamps: impl Iterator<Item = Option<&'a str>>,
+) -> Result<()> {
     let sheet = steamgauge_core::taxonomy::sheet();
     let (mut stale, mut unstamped, mut was) = (0_usize, 0_usize, String::new());
     for stamp in stamps {
@@ -2897,11 +2906,12 @@ fn answered_this_sheet<'a>(stamps: impl Iterator<Item = Option<&'a str>>) -> Res
         );
     }
     if unstamped > 0 {
-        println!(
+        writeln!(
+            out,
             "unstamped  {} answers predate the page recording which sheet they \
              answered, so nothing can check them against this one",
             thousands(unstamped as u64)
-        );
+        )?;
     }
     Ok(())
 }
@@ -3075,25 +3085,7 @@ fn adjudicate_one_game(
             also: None,
         });
     }
-    if unplaced > 0 {
-        println!(
-            "{app_id:>9}  {} answers name a claim this set does not have",
-            thousands(unplaced)
-        );
-    }
-    if declined > 0 {
-        println!(
-            "{app_id:>9}  {} answers are on a template option its author left blank, \
-             refused",
-            thousands(declined)
-        );
-    }
-    if recut > 0 {
-        println!(
-            "{app_id:>9}  {} answers name a span this build does not cut a claim at, refused",
-            thousands(recut)
-        );
-    }
+    say_refused(&mut std::io::stdout(), app_id, [unplaced, declined, recut])?;
 
     let given = gold.len();
     let held = file_gold(dir, by, gold)?;
@@ -3103,6 +3095,47 @@ fn adjudicate_one_game(
         thousands(held as u64)
     );
     Ok((given, agreed))
+}
+
+/// What an adjudication would not take from one game, a line for each kind there was.
+fn say_refused(
+    out: &mut impl std::io::Write,
+    app_id: u32,
+    [unplaced, declined, recut]: [u64; 3],
+) -> std::io::Result<()> {
+    if unplaced > 0 {
+        writeln!(
+            out,
+            "{app_id:>9}  {} answers name a claim this set does not have",
+            thousands(unplaced)
+        )?;
+    }
+    if declined > 0 {
+        writeln!(
+            out,
+            "{app_id:>9}  {} answers are on a template option its author left blank, \
+             refused",
+            thousands(declined)
+        )?;
+    }
+    if recut > 0 {
+        writeln!(
+            out,
+            "{app_id:>9}  {} answers name a span this build does not cut a claim at, refused",
+            thousands(recut)
+        )?;
+    }
+    Ok(())
+}
+
+/// The labels in a file, none if there is no file yet, and an error for any other trouble reading
+/// it, so that a file that is there but unreadable is never filed over as if it were empty.
+fn labels_on_file(path: &Path) -> Result<Vec<steamgauge_core::claimset::ClaimLabel>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Files `given` with what `by` answered before, by claim, and returns how many they hold.
@@ -3116,12 +3149,7 @@ fn file_gold(
     mut given: Vec<steamgauge_core::claimset::ClaimLabel>,
 ) -> Result<usize> {
     let out = steamgauge_core::gold::answers_of(dir, by);
-    let before: Vec<steamgauge_core::claimset::ClaimLabel> =
-        match std::fs::read(out.join("labels.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(error) => return Err(error.into()),
-        };
+    let before = labels_on_file(&out.join("labels.json"))?;
     let now: std::collections::HashSet<(String, steamgauge_core::claims::Span)> = given
         .iter()
         .map(|label| {
@@ -3171,6 +3199,7 @@ fn run_ingest_gold(from: &Path, reference: &Path) -> Result<()> {
     // Every row is checked before the first is filed, so a file drawn under another sheet
     // leaves the reference set as it was.
     answered_this_sheet(
+        &mut std::io::stdout(),
         judged
             .iter()
             .chain(&answers)
@@ -3419,12 +3448,7 @@ fn run_distinct(
     }
     steamgauge_core::whole_file::write(&path, &serde_json::to_vec_pretty(&drawn)?)?;
 
-    let mut languages: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for review in &drawn {
-        *languages.entry(review.language.as_str()).or_default() += 1;
-    }
-    let mut ranked: Vec<(&str, usize)> = languages.into_iter().collect();
-    ranked.sort_by_key(|(name, count)| (std::cmp::Reverse(*count), *name));
+    let ranked = languages_ranked(&drawn);
 
     println!("app          {app_id}");
     println!(
@@ -3453,6 +3477,18 @@ fn run_distinct(
          list of\nsubjects with a sentence each, which is."
     );
     Ok(())
+}
+
+/// The languages of the drawn reviews with how many each has, the most first and alphabetical
+/// between equals.
+fn languages_ranked(drawn: &[steamgauge_core::diverse::Handout]) -> Vec<(&str, usize)> {
+    let mut languages: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for review in drawn {
+        *languages.entry(review.language.as_str()).or_default() += 1;
+    }
+    let mut ranked: Vec<(&str, usize)> = languages.into_iter().collect();
+    ranked.sort_by_key(|(name, count)| (std::cmp::Reverse(*count), *name));
+    ranked
 }
 
 /// Every set named, or every set that has been labelled twice.
@@ -3801,9 +3837,9 @@ fn run_measure_claims(
     }
 
     if every.len() > 1 {
-        print_pooled(&every);
+        print_pooled(&mut std::io::stdout(), &every)?;
     }
-    print_what_these_figures_are(labels);
+    print_what_these_figures_are(&mut std::io::stdout(), labels)?;
     Ok(())
 }
 
@@ -3813,14 +3849,18 @@ fn run_measure_claims(
 /// Pooled, a gap of more than a point or so means the tool and the trainer are not asking the
 /// model the same question, and that has happened, silently, with every answer looking
 /// plausible.
-fn print_pooled(every: &[steamgauge_core::measure::ClaimAgreement]) {
+fn print_pooled(
+    out: &mut impl std::io::Write,
+    every: &[steamgauge_core::measure::ClaimAgreement],
+) -> std::io::Result<()> {
     let found = steamgauge_core::measure::pooled(every);
     #[expect(
         clippy::cast_precision_loss,
         reason = "reference sets are thousands of claims"
     )]
     let answered = (found.matched > 0).then(|| found.answered as f64 / found.matched as f64);
-    println!(
+    writeln!(
+        out,
         "\npooled over {} games: {} labelled claims, {} answered ({}), {} agreement, macro F1 {}",
         thousands(every.len() as u64),
         thousands(found.matched),
@@ -3830,14 +3870,16 @@ fn print_pooled(every: &[steamgauge_core::measure::ClaimAgreement]) {
         found
             .macro_f1()
             .map_or_else(|| "-".to_owned(), |v| format!("{v:.3}"))
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "  training reports the same thing for the same games; more than a point apart means\n  \
          the two are not asking the model the same question."
-    );
+    )?;
     let beyond = found.beyond_the_first;
     if beyond.labelled + beyond.read > 0 {
-        println!(
+        writeln!(
+            out,
             "beyond each claim's first subject: labels give {}, the reader names {}, {} agree \
              (precision {}, recall {})",
             thousands(beyond.labelled),
@@ -3845,31 +3887,38 @@ fn print_pooled(every: &[steamgauge_core::measure::ClaimAgreement]) {
             thousands(beyond.agreed),
             measured_share(beyond.precision()),
             measured_share(beyond.recall())
-        );
+        )?;
     }
+    Ok(())
 }
 
 /// The one paragraph that decides whether a reader may call these numbers accuracy.
-fn print_what_these_figures_are(labels: Option<&str>) {
+fn print_what_these_figures_are(
+    out: &mut impl std::io::Write,
+    labels: Option<&str>,
+) -> std::io::Result<()> {
     if labels.is_some_and(|labels| {
         Path::new(labels).parent() == Some(Path::new(steamgauge_core::gold::GOLD))
     }) {
-        println!(
+        writeln!(
+            out,
             "\nThese are ACCURACY figures. The labels were adjudicated by a person, so what is\n\
              measured is whether the model is right rather than whether two models are\n\
              consistent. This is the only measurement in this tool that may be called that,\n\
              and it is worth exactly as much as the adjudication behind it."
-        );
-        return;
+        )?;
+        return Ok(());
     }
-    println!(
+    writeln!(
+        out,
         "\nThese are AGREEMENT figures, not accuracy. The labels were produced by a model, so\n\
          this measures consistency between two models rather than correctness. Two models can\n\
          agree and both be wrong, most easily on sarcasm and on the boundaries between\n\
          subjects, which is exactly where this one is weakest.\n\n\
          Where a person has adjudicated a set, `--labels gold/<name>` scores against that \
          instead."
-    );
+    )?;
+    Ok(())
 }
 
 fn run_ingest_claims(
@@ -4000,6 +4049,72 @@ fn run_brief(to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether a download that has moved on to `file` says so: once for each file, as it begins.
+fn is_new_file(announced: &mut String, file: &str) -> bool {
+    if announced == file {
+        return false;
+    }
+    file.clone_into(announced);
+    true
+}
+
+/// Whether a progress line was left unfinished on the terminal, which a line of its own ends.
+const fn leaves_a_line_open(interactive: bool, announced: &str) -> bool {
+    interactive && !announced.is_empty()
+}
+
+/// Whether `done` texts are far enough past the last line said to say another, and if so,
+/// remembers it. A pipe to a log gets a line each so often, not one for every batch.
+const fn worth_a_text_line(done: u64, last_line: &mut u64) -> bool {
+    if done - *last_line >= PROGRESS_EVERY_TEXTS {
+        *last_line = done;
+        return true;
+    }
+    false
+}
+
+/// The subjects a neighbour draw was limited to, or none for every rare subject.
+fn only_of(only: &[String]) -> Option<&[String]> {
+    (!only.is_empty()).then_some(only)
+}
+
+/// Adds what one game's neighbour draw found for each rare subject to the totals: how many were
+/// drawn, and the widest and narrowest margins, which a subject with nothing drawn has none of.
+fn add_margins(
+    by_subject: &mut std::collections::BTreeMap<&'static str, (usize, f32, f32)>,
+    found: &[(&'static str, usize, f32, f32)],
+) {
+    for &(subject, count, widest, narrowest) in found {
+        let entry = by_subject
+            .entry(subject)
+            .or_insert((0, f32::NEG_INFINITY, f32::INFINITY));
+        entry.0 += count;
+        if count > 0 {
+            entry.1 = entry.1.max(widest);
+            entry.2 = entry.2.min(narrowest);
+        }
+    }
+}
+
+/// What a neighbour draw wrote over every game, or why it wrote nothing.
+fn say_drawn(
+    out: &mut impl std::io::Write,
+    reports: &[steamgauge_core::claimset::DrawReport],
+) -> Result<()> {
+    let asked: usize = reports.iter().map(|report| report.claims).sum();
+    if asked == 0 {
+        anyhow::bail!("nothing drawn; read these games with a current reader first");
+    }
+    writeln!(
+        out,
+        "\ndrawn      {:>4} reviews {:>5} claims {:>3} batches",
+        thousands(reports.iter().map(|report| report.reviews).sum::<usize>() as u64),
+        thousands(asked as u64),
+        thousands(reports.iter().map(|report| report.batches).sum::<usize>() as u64)
+    )?;
+    Ok(())
+}
+
 /// Fetches the encoder if the cache lacks it and loads it. It says what it is doing.
 async fn load_encoder(
     model_dir: Option<PathBuf>,
@@ -4013,8 +4128,7 @@ async fn load_encoder(
     eprintln!("model cache: {}", cache.display());
     let mut announced = String::new();
     steamgauge_core::model::ensure(&cache, encoder, precision, |progress| {
-        if announced != progress.file {
-            progress.file.clone_into(&mut announced);
+        if is_new_file(&mut announced, progress.file) {
             eprintln!("  downloading {}", progress.file);
         }
         if interactive {
@@ -4032,7 +4146,7 @@ async fn load_encoder(
         }
     })
     .await?;
-    if interactive && !announced.is_empty() {
+    if leaves_a_line_open(interactive, &announced) {
         eprintln!();
     }
     Ok(steamgauge_core::Embedder::load(&cache, encoder, precision)?)
@@ -4067,7 +4181,7 @@ async fn run_rare_claims_by_neighbour(
         &mut |texts: &[String]| embedder.embed(texts),
         reference,
         embed_batch,
-        (!how.only.is_empty()).then_some(how.only.as_slice()),
+        only_of(&how.only),
     )?;
     let (queries, against) = neighbours.queries_per_subject();
     eprintln!("searching with the labelled claims of each rare subject:");
@@ -4079,7 +4193,7 @@ async fn run_rare_claims_by_neighbour(
         thousands(against as u64)
     );
 
-    let (mut reviews, mut asked, mut batches) = (0, 0, 0);
+    let mut reports = Vec::new();
     let mut by_subject: std::collections::BTreeMap<&str, (usize, f32, f32)> =
         std::collections::BTreeMap::new();
     for &app_id in app_ids {
@@ -4100,8 +4214,7 @@ async fn run_rare_claims_by_neighbour(
                     let mut err = std::io::stderr();
                     let _ = write!(err, "\r{line}   ");
                     let _ = err.flush();
-                } else if seen - last_line >= PROGRESS_EVERY_TEXTS {
-                    last_line = seen;
+                } else if worth_a_text_line(seen, &mut last_line) {
                     eprintln!("{line}");
                 }
             },
@@ -4109,16 +4222,7 @@ async fn run_rare_claims_by_neighbour(
         if interactive {
             eprintln!();
         }
-        for (subject, count, widest, narrowest) in &found.by_subject {
-            let entry = by_subject
-                .entry(subject)
-                .or_insert((0, f32::NEG_INFINITY, f32::INFINITY));
-            entry.0 += count;
-            if *count > 0 {
-                entry.1 = entry.1.max(*widest);
-                entry.2 = entry.2.min(*narrowest);
-            }
-        }
+        add_margins(&mut by_subject, &found.by_subject);
         if found.drawn.is_empty() {
             println!("{app_id:<10} nothing that is not already labelled");
             continue;
@@ -4133,20 +4237,10 @@ async fn run_rare_claims_by_neighbour(
             thousands(report.batches as u64),
             thousands(found.claims_seen)
         );
-        reviews += report.reviews;
-        asked += report.claims;
-        batches += report.batches;
+        reports.push(report);
     }
 
-    if asked == 0 {
-        anyhow::bail!("nothing drawn; read these games with a current reader first");
-    }
-    println!(
-        "\ndrawn      {:>4} reviews {:>5} claims {:>3} batches",
-        thousands(reviews as u64),
-        thousands(asked as u64),
-        thousands(batches as u64)
-    );
+    say_drawn(&mut std::io::stdout(), &reports)?;
     say_margins(&mut std::io::stdout(), &by_subject, reference)?;
     Ok(())
 }
@@ -4216,8 +4310,7 @@ async fn run_embed(
                 let mut err = std::io::stderr();
                 let _ = write!(err, "\r{line}   ");
                 let _ = err.flush();
-            } else if progress.embedded - last_line >= PROGRESS_EVERY_TEXTS {
-                last_line = progress.embedded;
+            } else if worth_a_text_line(progress.embedded, &mut last_line) {
                 eprintln!("{line}");
             }
         })?;
@@ -4415,7 +4508,7 @@ async fn run_crawl(app_id: u32, options: &CrawlOptions, pace: Duration) -> Resul
         eprintln!();
     }
 
-    print_report(&report);
+    print_report(&mut std::io::stdout(), &mut std::io::stderr(), &report)?;
     refresh_updates(&client, app_id, &options.out_dir).await;
     Ok(())
 }
@@ -4499,52 +4592,63 @@ async fn refresh_updates(client: &SteamClient, app_id: u32, out: &Path) {
     }
 }
 
-fn print_report(report: &CrawlReport) {
-    println!("app {}  ({})", report.app_id, report.review_score_desc);
+fn print_report(
+    out: &mut impl std::io::Write,
+    err: &mut impl std::io::Write,
+    report: &CrawlReport,
+) -> std::io::Result<()> {
+    writeln!(out, "app {}  ({})", report.app_id, report.review_score_desc)?;
     if report.resumed {
-        println!("  mode         resumed an unfinished crawl");
+        writeln!(out, "  mode         resumed an unfinished crawl")?;
     }
-    println!("  shards       {}", thousands(report.shards as u64));
-    println!("  pages        {}", thousands(u64::from(report.pages)));
-    println!("  unique       {}", thousands(report.unique));
-    println!(
+    writeln!(out, "  shards       {}", thousands(report.shards as u64))?;
+    writeln!(out, "  pages        {}", thousands(u64::from(report.pages)))?;
+    writeln!(out, "  unique       {}", thousands(report.unique))?;
+    writeln!(
+        out,
         "  duplicates   {} (this run)",
         thousands(report.duplicates_this_run)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "  valve total  {}  ({} up / {} down)",
         thousands(report.valve_total),
         thousands(report.valve_positive),
         thousands(report.valve_negative)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "  coverage     {}",
         report
             .coverage()
             .map_or_else(|| "not applicable".to_owned(), percent)
-    );
-    println!("  elapsed      {}", elapsed(report.elapsed));
-    println!("  capture      {}", report.dir.display());
+    )?;
+    writeln!(out, "  elapsed      {}", elapsed(report.elapsed))?;
+    writeln!(out, "  capture      {}", report.dir.display())?;
     if report.shards_restarted > 0 {
-        println!(
+        writeln!(
+            out,
             "  restarted    {} (steam stopped serving early; walked again)",
             thousands(report.shards_restarted as u64)
-        );
+        )?;
     }
 
     if report.shards_short > 0 {
-        eprintln!(
+        writeln!(
+            err,
             "\nwarning: {} window(s) stayed short of Valve's own count after every attempt \
              and were left unfinished rather than counted. Run the same command again to \
              walk them.",
             thousands(report.shards_short as u64)
-        );
+        )?;
     } else if !report.complete {
-        eprintln!(
+        writeln!(
+            err,
             "\nwarning: some shards did not finish. Completed shards are on disk; \
              run the same command again to continue."
-        );
+        )?;
     }
+    Ok(())
 }
 
 /// A duration at the length a real run takes.
@@ -5372,12 +5476,309 @@ mod tests {
         assert!(no_capture(super::run_distinct(5, dir.path(), 3, 1, None)));
     }
 
+    #[test]
+    fn answers_are_checked_against_this_builds_sheet() {
+        let sheet = steamgauge_core::taxonomy::sheet();
+        let check = |stamps: Vec<Option<&str>>| {
+            let mut out = Vec::new();
+            let outcome = super::answered_this_sheet(&mut out, stamps.into_iter());
+            (outcome, String::from_utf8(out).unwrap())
+        };
+        let (outcome, said) = check(vec![Some(&sheet), Some(&sheet)]);
+        outcome.unwrap();
+        assert_eq!(said, "");
+
+        let (outcome, said) = check(vec![None, Some(&sheet)]);
+        outcome.unwrap();
+        assert!(said.starts_with("unstamped  1 answers predate"), "{said}");
+        let (_, said) = check(vec![None, None, None]);
+        assert!(said.starts_with("unstamped  3 answers"), "{said}");
+
+        let (outcome, said) = check(vec![Some("old"), None, Some(&sheet), Some("older")]);
+        let refused = outcome.unwrap_err().to_string();
+        assert!(
+            refused.starts_with("2 of these answers were given against sheet `older`"),
+            "{refused}"
+        );
+        assert_eq!(said, "");
+    }
+
+    #[test]
+    fn an_adjudication_says_what_it_refused_for_each_kind_there_was() {
+        let said = |counts: [u64; 3]| {
+            let mut out = Vec::new();
+            super::say_refused(&mut out, 7, counts).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        assert_eq!(said([0, 0, 0]), "");
+        assert_eq!(
+            said([1, 0, 0]),
+            "        7  1 answers name a claim this set does not have\n"
+        );
+        assert_eq!(
+            said([0, 2, 0]),
+            "        7  2 answers are on a template option its author left blank, refused\n"
+        );
+        assert_eq!(
+            said([0, 0, 3]),
+            "        7  3 answers name a span this build does not cut a claim at, refused\n"
+        );
+    }
+
+    #[test]
+    fn a_served_page_says_how_many_answers_it_picks_up_from_only_when_there_are_some() {
+        assert_eq!(super::answers_held_line(0), None);
+        assert_eq!(
+            super::answers_held_line(1_234).as_deref(),
+            Some("answers    1,234 already on disk, and the page picks up where they end")
+        );
+    }
+
+    /// The fields of the first line of `said` that starts with `first`.
+    fn fields_of_line<'a>(said: &'a str, first: &str) -> Option<Vec<&'a str>> {
+        said.lines()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>())
+            .find(|fields| fields.first() == Some(&first))
+    }
+
+    #[test]
+    fn a_draw_says_what_it_held_back_only_when_it_held_something_back() {
+        use steamgauge_core::gold::GoldDraw;
+
+        let said = |found: &GoldDraw| {
+            let mut out = Vec::new();
+            super::say_what_was_drawn(&mut out, found, "second").unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let none = said(&GoldDraw::default());
+        assert!(!none.contains("held back"), "{none}");
+        assert!(!none.contains("mistagged"), "{none}");
+
+        let some = said(&GoldDraw {
+            declined: 3,
+            mistagged: 2,
+            ..GoldDraw::default()
+        });
+        let held = fields_of_line(&some, "held").unwrap();
+        assert_eq!(held[..4], ["held", "back", "3", "template"], "{some}");
+        let mistagged = fields_of_line(&some, "mistagged").unwrap();
+        assert_eq!(
+            mistagged[..4],
+            ["mistagged", "2", "claims", "are"],
+            "{some}"
+        );
+    }
+
+    #[test]
+    fn the_languages_of_a_handout_are_ranked_by_how_many_reviews_each_has() {
+        use steamgauge_core::diverse::Handout;
+
+        let review = |language: &str| Handout {
+            review_id: String::new(),
+            language: language.to_owned(),
+            novelty: 0.0,
+            review: String::new(),
+        };
+        let drawn: Vec<Handout> = [
+            "french", "english", "german", "english", "german", "english",
+        ]
+        .into_iter()
+        .map(review)
+        .collect();
+        assert_eq!(
+            super::languages_ranked(&drawn),
+            [("english", 3), ("german", 2), ("french", 1)]
+        );
+        let tied: Vec<Handout> = ["german", "french"].into_iter().map(review).collect();
+        assert_eq!(
+            super::languages_ranked(&tied),
+            [("french", 1), ("german", 1)]
+        );
+        assert_eq!(super::languages_ranked(&[]).len(), 0);
+    }
+
+    fn pooled_said(games: &[steamgauge_core::measure::ClaimAgreement]) -> String {
+        let mut out = Vec::new();
+        super::print_pooled(&mut out, games).unwrap();
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn a_pooled_score_gives_no_share_answered_over_no_labelled_claims() {
+        let nothing = steamgauge_core::measure::pooled(&[]);
+        let said = pooled_said(&[nothing.clone(), nothing]);
+        assert!(
+            said.contains("pooled over 2 games: 0 labelled claims, 0 answered (-),"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn the_subjects_beyond_the_first_are_pooled_only_where_the_labels_or_the_reader_name_some() {
+        use steamgauge_core::measure::Beyond;
+
+        let game = |labelled, read, agreed| {
+            let mut game = steamgauge_core::measure::pooled(&[]);
+            game.beyond_the_first = Beyond {
+                labelled,
+                read,
+                agreed,
+            };
+            game
+        };
+        assert!(!pooled_said(&[game(0, 0, 0)]).contains("beyond"));
+        assert!(pooled_said(&[game(2, 0, 0)]).contains("labels give 2, the reader names 0"));
+        assert!(pooled_said(&[game(0, 3, 0)]).contains("labels give 0, the reader names 3"));
+        assert!(pooled_said(&[game(2, 3, 1)]).contains(
+            "labels give 2, the reader names 3, 1 agree (precision 33.3%, recall 50.0%)"
+        ));
+    }
+
+    #[test]
+    fn only_a_person_adjudicated_set_may_be_called_accuracy() {
+        let said = |labels: Option<&str>| {
+            let mut out = Vec::new();
+            super::print_what_these_figures_are(&mut out, labels).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let gold = format!("{}/one", steamgauge_core::gold::GOLD);
+        assert!(said(Some(&gold)).contains("ACCURACY figures"));
+        for labels in [None, Some("second"), Some("other/one")] {
+            let figures = said(labels);
+            assert!(figures.contains("AGREEMENT figures"), "{labels:?}");
+            assert!(!figures.contains("ACCURACY"), "{labels:?}");
+        }
+    }
+
+    #[test]
+    fn an_encoder_download_is_announced_once_for_each_file() {
+        let mut announced = String::new();
+        assert!(super::is_new_file(&mut announced, "model.onnx"));
+        assert_eq!(announced, "model.onnx");
+        assert!(!super::is_new_file(&mut announced, "model.onnx"));
+        assert!(super::is_new_file(&mut announced, "tokenizer.json"));
+        assert_eq!(announced, "tokenizer.json");
+    }
+
+    #[test]
+    fn a_progress_line_is_ended_only_where_a_terminal_was_shown_a_download() {
+        assert!(super::leaves_a_line_open(true, "model.onnx"));
+        assert!(!super::leaves_a_line_open(true, ""));
+        assert!(!super::leaves_a_line_open(false, "model.onnx"));
+        assert!(!super::leaves_a_line_open(false, ""));
+    }
+
+    #[test]
+    fn a_log_gets_a_line_for_each_five_thousand_texts() {
+        let mut last = 0;
+        assert!(!super::worth_a_text_line(4_999, &mut last));
+        assert_eq!(last, 0);
+        assert!(super::worth_a_text_line(5_000, &mut last));
+        assert_eq!(last, 5_000);
+        assert!(!super::worth_a_text_line(9_999, &mut last));
+        assert_eq!(last, 5_000);
+        assert!(super::worth_a_text_line(16_000, &mut last));
+        assert_eq!(last, 16_000);
+    }
+
+    #[test]
+    fn a_neighbour_draw_is_limited_to_the_subjects_named_if_any_are() {
+        assert_eq!(super::only_of(&[]), None);
+        let named = ["vr".to_owned()];
+        assert_eq!(super::only_of(&named), Some(&named[..]));
+    }
+
+    #[test]
+    fn the_margins_of_each_game_are_added_to_the_totals_where_it_drew_something() {
+        let mut totals = std::collections::BTreeMap::new();
+        super::add_margins(&mut totals, &[("vr", 2, 0.5, 0.25), ("mods", 0, 0.0, 0.0)]);
+        super::add_margins(&mut totals, &[("vr", 3, 0.75, -0.5), ("mods", 0, 0.0, 0.0)]);
+        super::add_margins(&mut totals, &[("vr", 1, 0.5, 0.0)]);
+        assert_eq!(totals["vr"], (6, 0.75, -0.5));
+        assert_eq!(totals["mods"], (0, f32::NEG_INFINITY, f32::INFINITY));
+    }
+
+    #[test]
+    fn a_neighbour_draw_totals_its_games_and_fails_when_none_drew_a_claim() {
+        use steamgauge_core::claimset::DrawReport;
+
+        let report = |reviews, claims, batches| DrawReport {
+            reviews,
+            claims,
+            batches,
+        };
+        let said = |reports: &[DrawReport]| {
+            let mut out = Vec::new();
+            let outcome = super::say_drawn(&mut out, reports);
+            (outcome, String::from_utf8(out).unwrap())
+        };
+        let (outcome, line) = said(&[report(2, 5, 1), report(3, 7, 2)]);
+        outcome.unwrap();
+        assert_eq!(line, "\ndrawn         5 reviews    12 claims   3 batches\n");
+        for none in [&[][..], &[report(2, 0, 1)]] {
+            let (outcome, line) = said(none);
+            assert!(outcome.unwrap_err().to_string().contains("nothing drawn"));
+            assert_eq!(line, "");
+        }
+    }
+
+    #[test]
+    fn a_crawl_report_warns_of_what_did_not_finish_and_says_nothing_of_what_did() {
+        use steamgauge_core::crawl::CrawlReport;
+
+        let said = |restarted, short, complete| {
+            let report = CrawlReport {
+                app_id: 5,
+                name: String::new(),
+                shards: 4,
+                pages: 9,
+                unique: 100,
+                duplicates_this_run: 0,
+                valve_total: 100,
+                valve_positive: 90,
+                valve_negative: 10,
+                review_score_desc: "Mixed".to_owned(),
+                elapsed: std::time::Duration::from_secs(3),
+                dir: "capture".into(),
+                complete,
+                resumed: false,
+                shards_restarted: restarted,
+                shards_short: short,
+            };
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            super::print_report(&mut out, &mut err, &report).unwrap();
+            (
+                String::from_utf8(out).unwrap(),
+                String::from_utf8(err).unwrap(),
+            )
+        };
+        let (out, err) = said(0, 0, true);
+        assert!(!out.contains("restarted"), "{out}");
+        assert_eq!(err, "");
+
+        let (out, err) = said(2, 0, true);
+        assert!(
+            fields_of_line(&out, "restarted")
+                .unwrap()
+                .starts_with(&["restarted", "2", "(steam"]),
+            "{out}"
+        );
+        assert_eq!(err, "");
+
+        let (_, err) = said(0, 3, false);
+        assert!(err.contains("warning: 3 window(s) stayed short"), "{err}");
+        assert!(!err.contains("some shards did not finish"), "{err}");
+
+        let (_, err) = said(0, 0, false);
+        assert!(err.contains("warning: some shards did not finish"), "{err}");
+    }
+
     mod gold {
         use std::path::{Path, PathBuf};
 
         use serde_json::{Value, json};
 
-        use super::super::run_ingest_gold;
+        use super::super::{labels_on_file, run_ingest_gold};
 
         struct Scratch(PathBuf);
 
@@ -5395,6 +5796,15 @@ mod tests {
             fn drop(&mut self) {
                 let _ = std::fs::remove_dir_all(&self.0);
             }
+        }
+
+        #[test]
+        fn a_missing_labels_file_holds_no_labels_and_an_unreadable_one_is_an_error() {
+            let scratch = Scratch::new("labels-file");
+            let path = scratch.0.join("labels.json");
+            assert_eq!(labels_on_file(&path).unwrap().len(), 0);
+            std::fs::create_dir(&path).unwrap();
+            labels_on_file(&path).unwrap_err();
         }
 
         /// The review the set is drawn from, which this build cuts into two claims.
