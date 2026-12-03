@@ -1,9 +1,6 @@
-//! Bringing what an earlier release of the app kept to the format this one reads: where the
-//! library lives, the settings, and every reading in the library.
-//!
-//! It runs once, the first time anything asks for the library or the settings, and whatever
-//! asks while it runs waits for it, so nothing in the app ever reads either in an earlier
-//! format.
+//! Brings what an earlier release kept to the format this one reads: the library's place, the
+//! settings and every reading. It runs once, on first ask for the library or settings, and
+//! whatever asks meanwhile waits.
 
 use std::{
     path::{Path, PathBuf},
@@ -16,7 +13,6 @@ use super::settings::{self, Settings};
 
 static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
 
-/// Where corpora live, once the library and the settings are in the current format.
 pub(super) fn library_dir(app: &AppHandle) -> PathBuf {
     LIBRARY.get_or_init(|| bring(app)).clone()
 }
@@ -26,18 +22,15 @@ fn bring(app: &AppHandle) -> PathBuf {
         bring_settings(&file);
     }
     let library = place_library(app);
-    // A reading that could not be brought keeps its old format, and every pass that reads it
-    // says so. The next open brings it again, and reading the game again mends what that
-    // cannot.
+    // A reading that could not be brought keeps its old format and every pass that reads it says
+    // so. The next open tries again, and reading the game again mends it.
     let _ = steamgauge_core::current_format::bring_library(&library);
     library
 }
 
-/// The library belongs in the local app data folder unless `STEAMGAUGE_DATA` names another:
-/// on Windows the roaming one travels with a roaming profile, which is no place for gigabytes
-/// of reviews. A pipeline run from a terminal defaults to `data` beside it instead, which is
-/// wrong for an icon: an application opened from a menu has no working directory worth
-/// writing gigabytes into.
+/// Local app data, unless `STEAMGAUGE_DATA` names another: the roaming folder travels with a
+/// roaming profile, no place for gigabytes. An app opened from a menu has no working directory
+/// worth writing to, so the terminal default of `data` beside it does not apply.
 fn place_library(app: &AppHandle) -> PathBuf {
     if let Some(chosen) = std::env::var_os("STEAMGAUGE_DATA") {
         return PathBuf::from(chosen);
@@ -50,10 +43,8 @@ fn place_library(app: &AppHandle) -> PathBuf {
     }
 }
 
-/// Releases before 0.1.4 kept the library in the roaming folder. It moves once, by rename,
-/// which on one drive is instant and all or nothing. When it cannot, the library stays where
-/// it is and is used there, rather than the app opening on an empty library beside the full
-/// one. On macOS and Linux the two folders are one, and nothing moves.
+/// The move is one rename, instant and all or nothing on one drive. When it fails, the library is
+/// used where it is, rather than the app opening on an empty one beside the full one.
 fn settle_library(roaming: &Path, local: &Path) -> PathBuf {
     if roaming == local || local.exists() || !roaming.is_dir() {
         return local.to_path_buf();
@@ -69,9 +60,8 @@ fn settle_library(roaming: &Path, local: &Path) -> PathBuf {
     }
 }
 
-/// Settings kept by a release that offered fewer of them gain the ones added since, at their
-/// defaults, with every choice already made kept. A file that is not a set of settings at all
-/// is left for [`Settings::load`], which reads it as nothing chosen.
+/// Missing settings gain their defaults, and every choice already made is kept. A file that is not
+/// settings at all is left for [`Settings::load`], which reads it as nothing chosen.
 fn bring_settings(file: &Path) {
     let Ok(bytes) = std::fs::read(file) else {
         return;

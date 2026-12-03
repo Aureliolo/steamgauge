@@ -1,8 +1,6 @@
-//! The library as a whole: every game in a row, the cockpit's overview of them, the groups a
-//! person sorts them into, and the comparisons and reports made from several at once.
-//!
-//! Nothing here counts anything. Every figure comes from what a crawl, a sweep or a read wrote
-//! beside the capture, or from what Steam said when the library was last checked against it.
+//! The library as a whole: every game in a row, the cockpit overview, the groups and the
+//! comparisons and reports made from several games. Nothing here counts anything: every figure
+//! comes from what a crawl, a sweep or a read wrote, or from what Steam said at the last check.
 
 use std::{collections::HashMap, path::Path};
 
@@ -15,7 +13,6 @@ use super::{
     text, work,
 };
 
-/// How many reviews Steam had for each game when the library was last checked against it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(super) struct SteamTotals {
     pub checked: i64,
@@ -40,14 +37,12 @@ impl SteamTotals {
     }
 }
 
-/// The newest release each published repository carries, when that was last asked.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(super) struct Releases {
     pub checked: i64,
     pub newest: HashMap<String, String>,
 }
 
-/// Every repository this build fetches a model from, where it has been published.
 fn published() -> Vec<&'static str> {
     use steamgauge_core::search_models::{ENCODER, RERANKER};
 
@@ -110,7 +105,6 @@ impl Releases {
         steamgauge_core::whole_file::write(path, &serde_json::to_vec_pretty(self)?)
     }
 
-    /// The release newer than `pinned` that `repository` carries, if there is one.
     fn newer(&self, repository: &str, pinned: &str) -> Option<String> {
         let newest = self.newest.get(repository)?;
         let (newest_number, pinned_number) = (
@@ -165,7 +159,6 @@ impl Groups {
     }
 }
 
-/// Takes a removed game out of every group, so no group names a game the library no longer has.
 pub(super) fn drop_from_groups(dir: &Path, app_id: u32) -> std::io::Result<()> {
     let mut groups = Groups::load(dir);
     let before = groups.clone();
@@ -179,19 +172,16 @@ pub(super) fn drop_from_groups(dir: &Path, app_id: u32) -> std::io::Result<()> {
     steamgauge_core::whole_file::write(&dir.join(GROUPS_FILE), &bytes)
 }
 
-/// What one game's reading says, as a row needs it.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Read {
     pub language: Option<String>,
     pub reviews: u64,
     pub claims: u64,
-    /// Whether the reader that would read here now is the one that made this reading.
     pub current: bool,
     pub reader: String,
     pub recommended: Option<f64>,
 }
 
-/// One game as the library lists it.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Row {
     pub app_id: u32,
@@ -200,27 +190,21 @@ pub(super) struct Row {
     pub valve_total: u64,
     pub coverage: Option<f64>,
     pub verdict: String,
-    /// The share of Steam's reviews recommending the game, at the last download or update.
     pub recommended: Option<f64>,
     pub downloaded: i64,
     pub updated: Option<i64>,
-    /// Reviews Steam has gained since the last download or update, where it has been asked.
     pub new_on_steam: Option<u64>,
     pub read: Option<Read>,
-    /// What moved lately, where the game has been read with months to compare.
     pub recent: Option<steamgauge_core::moves::Recent>,
     pub groups: Vec<String>,
-    /// The reading itself, for what moved since a look. The window is sent what it needs of it.
     #[serde(skip)]
     pub report: Option<steamgauge_core::read::ReadReport>,
 }
 
-/// The run id of the reader this machine would read with now, where one is on it.
 fn reader_run(settings: &Settings) -> Option<String> {
     run_in(&work::reader_here(settings).home())
 }
 
-/// The run id of the reader kept in `home`, where one is.
 fn run_in(home: &Path) -> Option<String> {
     steamgauge_core::reader::Provenance::load(home)
         .ok()
@@ -235,7 +219,6 @@ fn share(part: u64, whole: u64) -> Option<f64> {
     (whole > 0).then(|| part as f64 / whole as f64)
 }
 
-/// Every game in the library, as rows.
 pub(super) fn rows(app: &AppHandle) -> Vec<Row> {
     let dir = library_dir(app);
     let settings = Settings::load(app);
@@ -310,7 +293,6 @@ pub(super) fn save_groups(app: AppHandle, groups: Groups) -> Result<Groups, Stri
     write_groups(&library_dir(&app), groups).map_err(text)
 }
 
-/// Keeps `groups` tidied in the library at `dir`, and gives back what was kept.
 fn write_groups(dir: &Path, groups: Groups) -> std::io::Result<Groups> {
     std::fs::create_dir_all(dir)?;
     let groups = groups.tidied();
@@ -321,14 +303,12 @@ fn write_groups(dir: &Path, groups: Groups) -> std::io::Result<Groups> {
     Ok(groups)
 }
 
-/// A game, named.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Named {
     pub app_id: u32,
     pub name: String,
 }
 
-/// One subject that moved in one game.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GameMove {
     pub app_id: u32,
@@ -340,7 +320,6 @@ pub(super) struct GameMove {
     pub moved: steamgauge_core::moves::Move,
 }
 
-/// A game whose share recommending it moved.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GameShift {
     pub app_id: u32,
@@ -358,19 +337,15 @@ pub(super) struct NewOnSteam {
     pub new: u64,
 }
 
-/// A model this build uses, and where it stands on this machine.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct ModelState {
     pub name: String,
-    /// What a `fetch_model` job and Storage call it.
     pub key: &'static str,
-    /// What it is for, in words.
     pub role: String,
     pub here: bool,
     pub bytes_left: u64,
     pub release: Option<&'static str>,
     pub newer: Option<String>,
-    /// Whether this machine reads with it.
     pub used: bool,
 }
 
@@ -378,7 +353,6 @@ pub(super) struct ModelState {
 pub(super) struct Machine {
     pub card: Option<String>,
     pub card_bytes: Option<u64>,
-    /// Whether this build can put a model on a graphics card at all.
     pub reaches_card: bool,
     pub on_processor: bool,
     pub reader: &'static str,
@@ -387,7 +361,6 @@ pub(super) struct Machine {
     pub releases_checked: i64,
 }
 
-/// A model is on this computer when a fetch would bring nothing.
 const fn nothing_to_fetch(left: u64) -> bool {
     left == 0
 }
@@ -460,7 +433,6 @@ fn machine(app: &AppHandle) -> Machine {
     }
 }
 
-/// Everything the cockpit shows.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Overview {
     pub games: usize,
@@ -475,13 +447,11 @@ pub(super) struct Overview {
     pub checked: i64,
     pub moves: Vec<GameMove>,
     pub recommended: Vec<GameShift>,
-    /// What moved since the person last looked at the cockpit.
     pub since: super::since::Lately,
     pub machine: Machine,
     pub jobs: Vec<work::Job>,
 }
 
-/// The moves the cockpit leads with, clearest first across every game.
 const MOVES_SHOWN: usize = 12;
 
 fn overview_of(app: &AppHandle) -> Overview {
@@ -580,14 +550,10 @@ pub(super) async fn overview(app: AppHandle) -> Result<Overview, String> {
         .map_err(text)
 }
 
-/// How often the open app looks at whether the counts have aged past the hours chosen in
-/// Settings. Asking whether is a read of two small files. Asking Steam is what the hours are for.
 /// The loop runs in the app rather than the window, so a minimised window keeps it going.
 pub(super) const LOOK_AGAIN_EVERY: std::time::Duration = std::time::Duration::from_mins(10);
 
-/// Asks Steam about the library, on opening and while the app stays open, where the person
-/// wants that and it has not been asked lately. The question is the app's own, so it waits for
-/// the person's work.
+/// The question is the app's own, so it waits for the person's work.
 pub(super) fn check_when_due(app: &AppHandle) {
     let dir = library_dir(app);
     let settings = Settings::load(app);
@@ -601,9 +567,6 @@ pub(super) fn check_when_due(app: &AppHandle) {
     }
 }
 
-/// Whether a game Steam has `new` reviews for that the library does not is brought up to date by
-/// itself, given the `held` reviews the library has of it and how many new ones the person
-/// asked to wait for.
 pub(super) const fn due(held: u64, new: u64, when: UpdateWhen) -> bool {
     new > 0
         && match when {
@@ -612,9 +575,7 @@ pub(super) const fn due(held: u64, new: u64, when: UpdateWhen) -> bool {
         }
 }
 
-/// Brings every game with enough new reviews on Steam up to date as work of the app's own, from
-/// what Steam last said, where the person wants that. The update reads the game again where it
-/// had been read, in the language it was read in.
+/// The update reads a game again where it had been read, in the language it was read in.
 pub(super) fn keep_up_to_date(app: &AppHandle) {
     let settings = Settings::load(app);
     if !(settings.check_steam && settings.keep_up_to_date) {
@@ -639,8 +600,7 @@ pub(super) fn keep_up_to_date(app: &AppHandle) {
     }
 }
 
-/// Reads these games, each in the language it was last read in, or in the one chosen for first
-/// readings where it has not been read.
+/// Each game is read in the language it was last read in, or the one chosen for first readings.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -662,7 +622,7 @@ pub(super) fn queue_reads(app: AppHandle, app_ids: Vec<u32>) -> Vec<u64> {
         .collect()
 }
 
-/// Updates these games: what was written or edited since, then a read where one was read.
+/// Reads the game again where it had been read.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -683,8 +643,6 @@ pub(super) fn queue_updates(app: AppHandle, app_ids: Option<Vec<u32>>) -> Vec<u6
         .collect()
 }
 
-/// One game side by side with others: its subjects as counts, so the window can show each as a
-/// share of the game's own reviews.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Compared {
     pub app_id: u32,
@@ -721,13 +679,12 @@ pub(super) async fn compare(app: AppHandle, app_ids: Vec<u32>) -> Result<Vec<Com
     .map_err(text)?
 }
 
-/// What players say across one group's read games, each subject counted both ways.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GroupReading {
     pub name: String,
-    /// The read games, in the group's order, with no subjects: those are in `subjects`.
+    /// Games with no subjects: those are in `subjects`.
     pub games: Vec<Compared>,
-    /// The group's games without a reading yet, which no figure includes.
+    /// Games without a reading yet, which no figure includes.
     pub unread: Vec<Named>,
     pub subjects: Vec<steamgauge_core::group::Across>,
 }
@@ -785,7 +742,6 @@ pub(super) async fn group_reading(app: AppHandle, name: String) -> Result<GroupR
     .map_err(text)?
 }
 
-/// Asks where to save a report of these games, then puts writing it on the board.
 #[tauri::command]
 pub(super) async fn export_report(
     app: AppHandle,
@@ -829,7 +785,6 @@ pub(super) async fn export_report(
     )))
 }
 
-/// A game's name as a file name: what Windows, macOS and Linux all refuse in one is dropped.
 pub(super) fn file_safe(name: &str) -> String {
     let kept: String = name
         .chars()
