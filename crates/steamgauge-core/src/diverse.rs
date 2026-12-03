@@ -1,41 +1,24 @@
-//! Drawing a sample that covers a corpus rather than one that resembles it.
-//!
-//! A random sample of a million reviews is mostly "great game" and "10/10", because that is
-//! what a million reviews mostly are, and a reader hoping to find what this game's players
-//! talk about that other games' do not would see none of it. What that reader wants is the
-//! opposite of representative: a handful of reviews chosen so that each says something the
-//! others do not.
-//!
-//! Farthest-point traversal does that. Start anywhere, then repeatedly take the review whose
-//! vector is farthest from everything already taken. The exact version is quadratic in the
-//! corpus, which for a million reviews is a week. This one walks a bounded pool of candidates
-//! drawn by hash, which is the same draw for the same corpus and seed, and takes the farthest
-//! from that. The pool is a few thousand, which is enough to hold every neighbourhood a
-//! corpus has and small enough that the traversal is seconds.
+//! Samples a corpus so that each review says something the others do not, rather than
+//! resembling the corpus. Farthest-point traversal over a bounded pool of candidates drawn by
+//! hash, so the same corpus and seed give the same draw. The exact traversal is quadratic in
+//! the corpus, which is too slow for a million reviews.
 
 use std::path::Path;
 
 use crate::{Result, bounded::Smallest};
 
-/// How many candidates are drawn before the farthest are chosen among them.
-///
-/// Sized so that a subject raised by one review in a thousand still has a few candidates in
-/// the pool, and so that the traversal over it takes seconds rather than minutes.
+/// Sized so a subject raised by one review in a thousand still has a few candidates, and the
+/// traversal stays at seconds.
 const POOL: usize = 4_096;
 
-/// One review chosen for what it adds.
 #[derive(Debug, Clone)]
 pub struct Distinct {
     pub text_hash: String,
-    /// How far this was from everything chosen before it, as one minus the cosine to its
-    /// nearest chosen neighbour. The first pick has no neighbours and is recorded as 1.
+    /// One minus the cosine to the nearest chosen neighbour. The first pick has none and is 1.
     pub novelty: f32,
 }
 
-/// Draws `wanted` distinct texts from a corpus's stored vectors.
-///
-/// Returns them in the order they were chosen, which is also the order of decreasing novelty:
-/// the first few are the corners of the corpus, and the last are filling in between.
+/// Returns them in the order chosen, which is decreasing novelty.
 ///
 /// # Errors
 ///
@@ -43,7 +26,7 @@ pub struct Distinct {
 pub fn draw(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<Vec<Distinct>> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
 
-    // The candidate pool, by hash of the text hash so the same corpus gives the same pool.
+    // By hash of the text hash, so the same corpus gives the same pool.
     let mut pool: Smallest<[u8; 32], (String, Vec<f32>)> = Smallest::new(POOL);
     crate::embed::for_each_vector(&snapshot, |hash, vector| {
         pool.offer(
@@ -56,7 +39,6 @@ pub fn draw(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<Vec
     Ok(farthest_first(&candidates, wanted))
 }
 
-/// One drawn review with its text, ready to be read by whatever induces subjects from it.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Handout {
     pub review_id: String,
@@ -65,10 +47,7 @@ pub struct Handout {
     pub review: String,
 }
 
-/// Draws a diverse sample and resolves it to review text, in the order it was chosen.
-///
-/// Reviews whose text is already in the sample are skipped, so five hundred copies of one
-/// copypasta contribute at most one review however far from everything else it sits.
+/// Reviews whose text is already in the sample are skipped, so copypasta counts once.
 ///
 /// # Errors
 ///
@@ -81,8 +60,7 @@ pub fn handout(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<
         .map(|pick| (pick.text_hash.as_str(), pick.novelty))
         .collect();
 
-    // One walk of the capture for all of them. Whichever review with a given text comes
-    // first is the one shown, which is arbitrary and stable.
+    // The first review with a given text is the one shown, which is arbitrary and stable.
     let mut found: std::collections::HashMap<String, Handout> = std::collections::HashMap::new();
     crate::capture::for_each_body(&snapshot, |id, language, body| {
         let hash = crate::embed::sha256_hex(body);
@@ -108,18 +86,12 @@ pub fn handout(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<
         .collect())
 }
 
-/// Greedy farthest-point traversal over unit vectors.
-///
-/// Every vector's distance to the chosen set is kept as one number, the distance to its
-/// nearest chosen neighbour, and updated with a single dot product each time something new is
-/// chosen. That makes the whole traversal `wanted × pool` dot products rather than the
-/// `pool²` of doing it naively.
+/// Keeps each vector's distance to its nearest chosen neighbour, updated by one dot product
+/// per pick, so the cost is `wanted × pool` rather than `pool²`.
 fn farthest_first(candidates: &[(String, Vec<f32>)], wanted: usize) -> Vec<Distinct> {
     let mut chosen = Vec::with_capacity(wanted.min(candidates.len()));
 
-    // Distance to the nearest chosen point, starting at "infinitely far" for all so the first
-    // pick is whichever is first: any point is as good a corner as any other to start from,
-    // and the second pick is the true opposite of it.
+    // Starts at "infinitely far", so the first pick is whichever comes first.
     let mut nearest: Vec<f32> = vec![f32::INFINITY; candidates.len()];
     let mut taken = vec![false; candidates.len()];
 
@@ -170,8 +142,7 @@ mod tests {
 
     #[test]
     fn the_second_pick_is_the_farthest_point_from_the_first() {
-        // Three near each other, one opposite. Whatever comes first, the opposite one is
-        // second: that is the whole point of the traversal.
+        // Whatever comes first, the opposite one is second.
         let candidates = vec![
             ("a".to_owned(), unit(1.0, 0.0)),
             ("b".to_owned(), unit(1.0, 0.1)),
@@ -216,8 +187,7 @@ mod tests {
 
     #[test]
     fn of_two_equally_far_candidates_the_one_drawn_first_is_taken() {
-        // The pool's order is the seed's, so taking the first of a tie keeps one seed's draw
-        // the same draw however often it is made.
+        // The pool's order is the seed's, so the first of a tie keeps the draw stable.
         let candidates = vec![
             ("start".to_owned(), unit(1.0, 0.0)),
             ("up".to_owned(), unit(0.0, 1.0)),
@@ -230,7 +200,6 @@ mod tests {
         assert_eq!(chosen, ["start", "up"]);
     }
 
-    /// A snapshot of `reviews` (id, text) with a vector for each distinct text.
     fn corpus(out: &Path, reviews: &[(&str, &str)], vectors: &[(&str, Vec<f32>)]) {
         use arrow::{
             array::{ArrayRef, FixedSizeListBuilder, Float32Builder, StringBuilder},

@@ -1,4 +1,4 @@
-//! Orchestrating a sharded, resumable walk over a corpus.
+//! Sharded, resumable walk over a corpus.
 
 use std::{
     collections::HashSet,
@@ -21,8 +21,8 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct CrawlOptions {
     pub out_dir: PathBuf,
-    /// Shards in flight at once. Request pacing is enforced globally by the client, so this
-    /// changes how work is ordered, not how hard Valve is hit.
+    /// Request pacing is enforced globally by the client, so this changes ordering, not how hard
+    /// Valve is hit.
     pub concurrency: usize,
     pub shard_target: u64,
     pub resume: bool,
@@ -39,13 +39,12 @@ impl Default for CrawlOptions {
     }
 }
 
-/// Why a shard's walk ended. Anything other than [`StopReason::Exhausted`] means the window
-/// was not fully served and coverage should be read as a floor.
+/// Anything other than [`StopReason::Exhausted`] means the window was not fully served, so read
+/// coverage as a floor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopReason {
     Exhausted,
-    /// The cursor stopped moving forward. Expected on helpfulness-ranked ordering, and a bug
-    /// anywhere else.
+    /// Expected on helpfulness-ranked ordering, a bug anywhere else.
     CursorRepeated,
     NoCursor,
 }
@@ -72,8 +71,7 @@ pub struct Progress {
 #[derive(Debug, Clone)]
 pub struct CrawlReport {
     pub app_id: u32,
-    /// The store's name for the app, or the one the crawl record holds where the store gives
-    /// none. Empty where neither has one, and every caller falls back to the id.
+    /// Empty where neither the store nor the crawl record has one, so callers fall back to the id.
     pub name: String,
     pub shards: usize,
     pub pages: u32,
@@ -87,17 +85,13 @@ pub struct CrawlReport {
     pub dir: PathBuf,
     pub complete: bool,
     pub resumed: bool,
-    /// Windows Steam stopped serving early, which a second walk then completed.
     pub shards_restarted: usize,
-    /// Windows still short of Valve's stated count after every walk. These stay unfinished.
+    /// Still short after every walk. These stay unfinished.
     pub shards_short: usize,
 }
 
 impl CrawlReport {
-    /// Share of Valve's own stated total that was actually retrieved.
-    ///
-    /// This is the figure that makes the census claim checkable rather than asserted. It is
-    /// only meaningful against a total reported for the same request parameters.
+    /// Only meaningful against a total reported for the same request parameters.
     #[must_use]
     pub fn coverage(&self) -> Option<f64> {
         coverage_of(self.unique, self.valve_total)
@@ -112,20 +106,13 @@ fn coverage_of(unique: u64, valve_total: u64) -> Option<f64> {
     (valve_total > 0).then(|| unique as f64 / valve_total as f64)
 }
 
-/// Downloads every review Valve will serve for `app_id`, written up to the newest edit Steam
-/// served as the crawl began, into an immutable Parquet capture.
+/// Downloads every review Valve will serve for `app_id` into an immutable Parquet capture.
 ///
 /// # Errors
 ///
-/// Propagates transport, throttling, database and Parquet failures. An interrupted crawl
-/// leaves its completed shards on disk and resumes from them on the next run.
-/// A crawl whose record could not be written is resumed as well, and the next run writes it.
-/// A crawl whose completed shards are gone begins anew.
-/// [`crate::Error::Refused`] where another job holds the capture's lock when the crawl comes to
-/// write its record. The crawl is resumed by the next run, which writes it.
-/// [`crate::Error::Refused`] at once while another crawl of the game runs, in this program or
-/// another. It asks Steam nothing.
-/// [`crate::Error::Refused`] at once while the game's files are being removed.
+/// Fails on transport, throttling, database or Parquet errors, and an interrupted crawl resumes
+/// from its completed shards. [`crate::Error::Refused`] while another crawl, a removal of the
+/// game or another job holding the capture's lock stands in the way.
 pub async fn crawl(
     client: &SteamClient,
     app_id: u32,
@@ -234,8 +221,7 @@ pub async fn crawl(
     Ok(report)
 }
 
-/// The fields `crawl.json` holds, or none where the record is missing, cut off or no object.
-/// A first run has no record, and a write in place that died can leave half of one.
+/// A write in place that died can leave half a record, which reads as none.
 fn recorded_fields(dir: &std::path::Path) -> Result<serde_json::Map<String, Value>> {
     match std::fs::read(dir.join("crawl.json")) {
         Ok(bytes) => Ok(match serde_json::from_slice(&bytes) {
@@ -247,13 +233,8 @@ fn recorded_fields(dir: &std::path::Path) -> Result<serde_json::Map<String, Valu
     }
 }
 
-/// Continues an unfinished crawl where one exists and its capture still holds a shard of the
-/// reviews the state counts, otherwise plans a new one. Rows whose shards are gone are
-/// forgotten first.
-///
-/// Resuming reuses the original snapshot timestamp so every shard of one corpus lands in
-/// the same directory, however many runs it took to finish. A new crawl first asks Steam for
-/// its newest edit and keeps it, and a resumed one finds it in the state.
+/// Resuming reuses the original snapshot timestamp so every shard of a corpus shares a directory.
+/// A new crawl first asks Steam for its newest edit and keeps it in the state.
 async fn prepare(
     client: &SteamClient,
     app_id: u32,
@@ -307,14 +288,12 @@ async fn prepare(
     Ok((crawl_id, snapshot, false))
 }
 
-/// What the shard run added up to, beyond what the state database already records.
 struct Tally {
     duplicates: u64,
     shards_restarted: usize,
     shards_short: usize,
 }
 
-/// Everything a shard walk needs that is the same for every shard.
 struct ShardRun<'a> {
     client: &'a SteamClient,
     app_id: u32,
@@ -322,11 +301,9 @@ struct ShardRun<'a> {
     crawl_id: i64,
     dir: &'a std::path::Path,
     concurrency: usize,
-    /// The newest creation time a shard keeps, where the crawl kept a newest edit.
     keep_until: Option<i64>,
 }
 
-/// Walks every outstanding window, up to `concurrency` at a time.
 async fn run_shards(
     run: ShardRun<'_>,
     pending: Vec<crate::state::ShardRecord>,
@@ -352,10 +329,8 @@ async fn run_shards(
             let _permit = permits.acquire_owned().await;
             state.mark_running(crawl_id, record.idx)?;
             let outcome = crawl_shard(&client, app_id, record.shard, &path, keep_until).await?;
-            // A window still short after every walk is left unfinished on purpose. Marking
-            // it done would fold a known undercount into the corpus and report it as
-            // complete. Left as it is, the crawl reports itself incomplete and the next run
-            // walks it again.
+            // A window still short after every walk stays unfinished: marking it done would fold a
+            // known undercount into the corpus. The next run walks it again.
             if !outcome.short {
                 state.mark_done(
                     crawl_id,
@@ -397,32 +372,18 @@ async fn run_shards(
     Ok(tally)
 }
 
-/// Walks allowed for one window before its shortfall is treated as real rather than a stall.
-///
-/// Steam intermittently stops serving a window early. The cursor advances normally, pages
-/// come back full, and then an empty page arrives long before the window is exhausted, which
-/// is indistinguishable from a genuine end. Measured on a 380,000-review corpus, three of
-/// fourteen windows stopped between 69% and 75% of their expected count, and re-walking an
-/// identical window immediately afterwards returned 18,159 of 18,160.
-///
-/// Accepting the first walk is what made that corpus 4.5% short while reporting every shard
-/// as finished, which is the one failure this project cannot tolerate quietly: it undercounts
-/// the corpus and calls it a census.
+/// Steam intermittently stops serving a window early, after full pages, which is
+/// indistinguishable from a genuine end. Accepting the first walk would undercount the corpus
+/// while reporting every shard finished.
 const MAX_SHARD_WALKS: u32 = 3;
 
-/// How far below Valve's stated count for a window a walk may land before it is walked again.
-///
-/// Windows that genuinely finish land within a handful of reviews of expectation, the drift
-/// being reviews written or deleted between planning and walking. The largest gap seen across
-/// eleven honest shards was eight reviews in 39,278. Windows cut short by a stall miss a
-/// quarter or more. Nothing observed falls between, so both bounds have wide margins.
+/// Honest windows land within a handful of reviews of expectation and stalled ones miss a
+/// quarter or more, so both bounds have wide margins.
 const SHORTFALL_RATIO: f64 = 0.95;
 
 /// Shortfalls smaller than this are drift rather than evidence, however small the window.
 const SHORTFALL_FLOOR: u64 = 20;
 
-/// Whether a walk ended so far below expectation that Steam is more likely to have stalled
-/// than the window to have run out.
 #[expect(
     clippy::cast_precision_loss,
     reason = "review counts are far below 2^53"
@@ -442,20 +403,15 @@ struct ShardOutcome {
     pages: u32,
     stop: StopReason,
     max_created: Option<i64>,
-    /// Reviews left out as written after the crawl's newest edit.
     past: u64,
-    /// Walks taken. More than one means Steam stopped early at least once.
+    /// More than one means Steam stopped early at least once.
     walks: u32,
-    /// Still short after every walk, so the window is not known to be complete.
     short: bool,
 }
 
-/// Walks a window and repeats it while it comes back short of what Valve says it holds.
-///
-/// Each walk asks for one review fewer a page than the walk before. Steam keeps what it
-/// answered a caller without a key for up to ten minutes, and an identical walk asked again
-/// inside that time is served the same pages, the early end included. A different page size
-/// is a different query, walked afresh.
+/// Each walk asks for one review fewer a page than the last. Steam keeps what it answered a
+/// keyless caller for up to ten minutes, so an identical walk gets the same early end, and a
+/// different page size is a different query.
 async fn crawl_shard(
     client: &SteamClient,
     app_id: u32,
@@ -557,13 +513,9 @@ async fn walk_shard(
     })
 }
 
-/// A snapshot that does not record the parameters it was gathered under cannot be compared
-/// to any other snapshot, so the metadata travels with the Parquet files.
-///
-/// The crawl sets its own fields and keeps the rest, since a sweep may have run between two
-/// runs of one crawl. A sweep field of a type the sweep itself would not read is dropped, so
-/// the record still reads as [`crate::report::CrawlFacts`]. It sets `walk_from_unix`, one second
-/// past the crawl's newest edit, only where the record holds none, since a sweep moves it on.
+/// The crawl sets its own fields and keeps the rest, since a sweep may have run between two runs.
+/// A sweep field of a type the sweep would not read is dropped, so the record still reads as
+/// [`crate::report::CrawlFacts`]. `walk_from_unix` is set only where absent, since a sweep moves it on.
 fn write_sidecar(
     report: &CrawlReport,
     snapshot: i64,
@@ -616,14 +568,12 @@ fn write_sidecar(
     write_facts(&report.dir, &Value::Object(recorded))
 }
 
-/// How far a sweep has got.
 #[derive(Debug, Clone, Copy)]
 pub struct SweepProgress {
     pub pages: u32,
     pub rows: u64,
 }
 
-/// What a sweep brought in.
 #[derive(Debug, Clone)]
 pub struct SweepReport {
     pub app_id: u32,
@@ -651,42 +601,25 @@ pub struct SweepReport {
 }
 
 impl SweepReport {
-    /// Share of Valve's total the capture now holds.
     #[must_use]
     pub fn coverage(&self) -> Option<f64> {
         coverage_of(self.unique, self.valve_total)
     }
 }
 
-/// How far past the watermark a sweep reads before trusting that it has seen everything.
-///
-/// Valve orders by last edit but not exactly: a review can arrive a few places later than
-/// its time says. A day of slack costs a few pages and misses nothing a cursor can reach.
+/// Valve orders by last edit but not exactly: a review can arrive a few places later than its
+/// time says.
 const SWEEP_SLACK: i64 = 24 * 60 * 60;
 
-/// Brings a capture up to date: every review written or edited since it was last brought
-/// up to date, or since it was crawled, is fetched again and written beside what is there.
-///
-/// One walk in last-edit order serves for both. A new review's last edit is its creation,
-/// so the same walk that finds edits finds arrivals, and it stops at the watermark rather
-/// than at the end of the corpus, which is what makes a sweep a few pages rather than a
-/// crawl. The rows land in a sweep file of their own, and the newest copy of each review among
-/// the sweep files counts, so nothing already captured is touched.
-///
-/// `stop` is looked at between pages. A sweep told to stop returns [`crate::Error::Stopped`]
-/// having changed nothing: its file is left unfinished, under a name no reader looks for, and
-/// the next sweep walks again from the same watermark. Once the walk is done it finishes,
-/// because what follows is the record it updates.
-///
-/// Steam's totals are asked before the walk. A sweep refused them has asked for no page and
-/// written no file.
+/// One walk in last-edit order finds edits and arrivals alike and stops at the watermark. Rows land
+/// in a sweep file of their own, so nothing captured is touched. `stop` is checked between pages,
+/// and a stopped sweep returns [`crate::Error::Stopped`] leaving an unfinished file no reader looks for.
 ///
 /// # Errors
 ///
 /// Fails if the capture is missing, the network does, or the files cannot be written.
-/// [`crate::Error::Refused`] while another job holds the capture's lock, in this program or
-/// another.
-/// [`crate::Error::Refused`] at once while the game's files are being removed.
+/// [`crate::Error::Refused`] while another job holds the capture's lock or the game's files are
+/// being removed. Steam's totals are asked before the walk, so a refusal writes no file.
 pub async fn sweep(
     client: &SteamClient,
     app_id: u32,
@@ -808,20 +741,14 @@ pub async fn sweep(
     })
 }
 
-/// The file a sweep, a crawl's record step and a name lookup lock. It stays in the capture,
-/// since removing it would let a program that has it open lock a file no other program can find.
-/// A sweep holds it until its record is written. A crawl and a name lookup hold it from their
-/// read of the record to their write.
+/// Locked by a sweep, a crawl's record step and a name lookup, and never removed: removing it would
+/// let a program that has it open lock a file no other program can find.
 const SWEEP_LOCK: &str = "sweep.lock";
 
-/// The file a crawl locks in its game's folder from its start until it returns, so a second crawl
-/// of the game is refused before it touches the state or the capture. It stays, as `SWEEP_LOCK`
-/// does.
+/// Locked by a crawl from its start until it returns, so a second crawl is refused before it
+/// touches state or capture. It stays, as `SWEEP_LOCK` does.
 const CRAWL_LOCK: &str = "crawl.lock";
 
-/// Takes a game's folder for a removal of its files. Refused while any job writes there, in this
-/// program or another.
-///
 /// # Errors
 ///
 /// [`crate::Error::Refused`] while a job writes in the game.
@@ -831,8 +758,8 @@ pub fn lock_for_removal(out_dir: &std::path::Path, app_id: u32) -> Result<crate:
     take_lock(&game.join(crate::lock_file::WRITING_LOCK), app_id)
 }
 
-/// Takes the lock on `file`, or refuses where another handle holds it, in this program or another.
-/// It lets go when what it returns is dropped or the program ends.
+/// Refuses where another handle holds the lock, in this program or another. It lets go when what
+/// it returns is dropped or the program ends.
 fn take_lock(file: &std::path::Path, app_id: u32) -> Result<crate::FileLock> {
     crate::FileLock::alone(file)?.ok_or_else(|| {
         crate::Error::Refused(format!(
@@ -842,10 +769,8 @@ fn take_lock(file: &std::path::Path, app_id: u32) -> Result<crate::FileLock> {
     })
 }
 
-/// Deletes what sweeps that never finished left behind. Each sweep writes a file named for when
-/// it started, so a stopped one leaves a file no later sweep will write over, and nothing in it
-/// was ever counted: a pass reads whole files only. Called under the
-/// sweep's lock, so nothing it deletes is a file a running sweep is writing.
+/// A stopped sweep leaves a file no later sweep writes over, and nothing in it was counted, since
+/// a pass reads whole files only. Called under the sweep's lock, so no running sweep loses its file.
 fn forget_unfinished_sweeps(dir: &std::path::Path) -> Result<()> {
     for entry in std::fs::read_dir(dir)?.filter_map(std::result::Result::ok) {
         let name = entry.file_name();
@@ -857,22 +782,20 @@ fn forget_unfinished_sweeps(dir: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-/// Writes a capture's crawl record beside itself and moves it over the old one, so a record is
-/// never half one version and half the next.
+/// Moved over the old record, so a record is never half one version and half the next.
 fn write_facts(dir: &std::path::Path, facts: &Value) -> Result<()> {
     crate::whole_file::write(&dir.join("crawl.json"), &serde_json::to_vec_pretty(facts)?)?;
     Ok(())
 }
 
-/// Asks the store for a game's name where its capture recorded none, as captures made before
-/// the crawler asked for it did, and keeps it. Returns the name where one was found and kept.
+/// Captures made before the crawler asked for the name have none. Returns the name where one was
+/// found and kept.
 ///
 /// # Errors
 ///
 /// Fails if there is no capture or its crawl record cannot be read or written.
 /// [`crate::Error::Refused`] where another job holds the capture's lock once the store has
-/// answered.
-/// [`crate::Error::Refused`] at once while the game's files are being removed.
+/// answered, or the game's files are being removed.
 pub async fn name_where_missing(
     client: &SteamClient,
     out_dir: &std::path::Path,
@@ -901,7 +824,6 @@ pub async fn name_where_missing(
     Ok(Some(name))
 }
 
-/// Whether a crawl record holds a name that is not empty.
 fn has_name(facts: &Value) -> bool {
     facts
         .get("name")
@@ -909,8 +831,7 @@ fn has_name(facts: &Value) -> bool {
         .is_some_and(|name| !name.is_empty())
 }
 
-/// The newest `timestamp_updated` among the reviews with an id, 0 for one without the stamp and
-/// `i64::MIN` where no review has an id.
+/// 0 for a review without the stamp, `i64::MIN` where no review has an id.
 fn newest_on(reviews: &[Value]) -> i64 {
     reviews
         .iter()
@@ -925,28 +846,19 @@ fn newest_on(reviews: &[Value]) -> i64 {
         .unwrap_or(i64::MIN)
 }
 
-/// What one walk in last-edit order brought in.
 struct Walked {
     pages: u32,
     rows: u64,
     new: u64,
     edited: u64,
     stop: StopReason,
-    /// The newest edit on the first page, or `i64::MIN` where that page held no review with an id.
+    /// `i64::MIN` where that page held no review with an id.
     top: i64,
 }
 
-/// Walks the corpus newest edit first, writing every review touched since `watermark` that no
-/// recorded sweep holds already to `path` and counting each new or
-/// edited against `recorded`, the copies the recorded sweeps hold, until it is safely past the
-/// watermark or `halt` is set.
-///
-/// The walk asks for the reviews written up to `started`, which is every review there is when
-/// it starts. Steam keeps each answer it gives a caller without a key for ten minutes and
-/// gives it to anyone who asks the same thing, so a sweep asking what any other caller asked
-/// could be served pages from before the latest edits, and would miss them until the next
-/// sweep. Bounded by its own start, every sweep asks
-/// something nobody has asked before.
+/// Asks for reviews written up to `started`. Steam keeps each answer to a keyless caller for ten
+/// minutes and serves it to anyone asking the same thing, so a sweep not bounded by its own start
+/// could miss the latest edits until the next sweep.
 async fn walk_since(
     client: &SteamClient,
     app_id: u32,
@@ -1085,8 +997,6 @@ mod tests {
 
     #[test]
     fn a_window_that_stalls_a_quarter_of_the_way_short_is_not_accepted() {
-        // The shard that exposed this returned 12,600 of an expected 18,184 and was recorded
-        // as finished. Walking the identical window again returned all of them.
         assert!(fell_short(12_600, 18_184));
         assert!(fell_short(18_297, 24_340));
         assert!(fell_short(12_699, 17_991));
@@ -1095,7 +1005,6 @@ mod tests {
     #[test]
     fn ordinary_drift_between_planning_and_walking_is_not_a_stall() {
         // Reviews are written and deleted while a crawl runs, so expectation is never exact.
-        // The widest honest gap observed was eight reviews in 39,278.
         assert!(!fell_short(39_276, 39_278));
         assert!(!fell_short(29_048, 29_050));
         assert!(!fell_short(2_909, 2_909));
@@ -1170,7 +1079,6 @@ mod tests {
         steam::page_of(served, from, PAGE)
     }
 
-    /// Valve as far as a crawl can tell, paging by [`PAGE`] for [`APP`].
     fn valve(
         reviews: Vec<Value>,
         stalled: Option<i64>,
@@ -1329,7 +1237,6 @@ mod tests {
         }
     }
 
-    /// The newest `date_range_end` among the queries that are not in last-edit order.
     fn newest_window_end(server: &stand_in::Server) -> Option<i64> {
         server
             .asked()
@@ -1876,7 +1783,6 @@ mod tests {
 
     const WATERMARK: i64 = 1_700_000_000;
 
-    /// A capture of two reviews, crawled at [`WATERMARK`], as a sweep finds it.
     fn captured(out: &std::path::Path, facts: &Value) -> PathBuf {
         captured_of(out, APP, facts)
     }
@@ -1894,7 +1800,6 @@ mod tests {
         dir
     }
 
-    /// A finished sweep file holding `reviews`.
     fn written_to(path: &std::path::Path, reviews: &[Value]) {
         let mut writer = CaptureWriter::create(path, APP).unwrap();
         let rows: Vec<&Value> = reviews.iter().collect();
@@ -1902,7 +1807,6 @@ mod tests {
         writer.close().unwrap();
     }
 
-    /// Steam answering a sweep: `pages` in last-edit order, and `total` as the corpus's size.
     fn edits(
         pages: Vec<Vec<Value>>,
         total: usize,
@@ -2866,7 +2770,6 @@ mod tests {
         assert!(facts(&dir).get("name").is_none());
     }
 
-    /// The record a whole crawl of the two reviews [`captured`] writes leaves beside them.
     fn whole_record() -> Value {
         json!({
             "app_id": APP, "name": "A Game", "review_score_desc": "Very Positive",
@@ -3332,7 +3235,6 @@ mod tests {
         }
     }
 
-    /// Waits until `flag` is set, or ten seconds.
     async fn until_set(flag: &std::sync::atomic::AtomicBool) {
         let began = Instant::now();
         while !flag.load(std::sync::atomic::Ordering::SeqCst)
