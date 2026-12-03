@@ -60,10 +60,9 @@ DEFAULT_FOLDS = 5
 # A run's `run.json`: the fields grow with the trainer and older runs lack newer ones.
 Record = dict[str, Any]
 
-# What the ingredients have to agree on before adding their weights together means anything:
-# the same encoder, the same subjects in the same order, the same window around the claim, and
-# the same split of the same labels. Differ on any of them and two different models are being
-# added together, or one is being scored on games the other trained on.
+# What the ingredients must agree on before their weights can be added: encoder, subjects in
+# order, window, and the split of the same labels. Otherwise two models are added together, or
+# one is scored on games the other trained on.
 SHARED = (
     "backbone",
     "subjects",
@@ -80,16 +79,13 @@ SHARED = (
 
 
 class Soup:
-    """A running mean of saved weights. It holds one ingredient at a time.
+    """A running mean of saved weights, holding one ingredient at a time.
 
-    A 560M encoder is 2.2 GB of weights and the card is shared, so the ingredients are summed
-    as they are read rather than all held and averaged at the end. The sum stays in the dtype
-    the weights were saved in: a handful of fp32 tensors added together loses nothing worth the
-    second copy that a wider accumulator would cost.
+    A 560M encoder is 2.2 GB and the card is shared, so ingredients are summed as they are read.
+    The sum stays in the saved dtype: a few fp32 additions lose nothing worth a wider copy.
     """
 
     def __init__(self) -> None:
-        """Start with no ingredients."""
         self.total: dict[str, torch.Tensor] = {}
         # Anything that is not a weight, such as an integer position buffer: identical in every
         # run and meaningless averaged, so it is carried across from the first ingredient.
@@ -97,7 +93,6 @@ class Soup:
         self.count = 0
 
     def added(self, state: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-        """What the soup would be with this ingredient in it, without putting it in."""
         if not self.count:
             return dict(state)
         divisor = self.count + 1
@@ -107,7 +102,7 @@ class Soup:
         return mixed
 
     def add(self, state: dict[str, torch.Tensor]) -> None:
-        """Put one ingredient into the soup, refusing weights that do not match the first."""
+        """Raises on weights that do not match the first ingredient's."""
         if not self.count:
             for key, value in state.items():
                 if value.is_floating_point():
@@ -128,7 +123,6 @@ class Soup:
         self.count += 1
 
     def state(self) -> dict[str, torch.Tensor]:
-        """The mean of the weights added so far, with the non-weights carried across."""
         if not self.count:
             msg = "an empty soup has no weights"
             raise SystemExit(msg)
@@ -136,7 +130,7 @@ class Soup:
 
 
 def ingredients(runs: list[str]) -> list[tuple[Path, Record]]:
-    """Each run directory with its saved record, refusing a run without weights or a lone run."""
+    """Raises on a run without weights, or on a lone run."""
     found: list[tuple[Path, Record]] = []
     for run in runs:
         path = Path(run)
@@ -151,7 +145,6 @@ def ingredients(runs: list[str]) -> list[tuple[Path, Record]]:
 
 
 def must_agree(found: list[tuple[Path, Record]]) -> None:
-    """Refuse ingredients that differ on anything in `SHARED`."""
     first_path, first = found[0]
     for path, record in found[1:]:
         for key in SHARED:
@@ -166,8 +159,6 @@ def must_agree(found: list[tuple[Path, Record]]) -> None:
 
 @dataclass(frozen=True)
 class Scorer:
-    """The model and everything needed to read the validation games with a set of weights."""
-
     model: ClaimReader
     loaders: Mapping[str, DataLoader[Item]]
     device: str
@@ -178,8 +169,7 @@ class Scorer:
     def read_with(self, state: dict[str, torch.Tensor]) -> Metrics:
         """Load a set of weights into the model and read the validation games with them.
 
-        The weights arrive on the CPU, where they were averaged; `load_state_dict` copies them
-        into parameters that are already on the card, so nothing here moves a second copy across.
+        The weights are averaged on the CPU and `load_state_dict` copies them onto the card.
         """
         self.model.load_state_dict(state)
         return evaluate(
@@ -192,7 +182,6 @@ class Scorer:
 
 
 def how_it_reads(metrics: Metrics) -> str:
-    """One line on what a set of weights answers and how well it ranks."""
     answers = (
         f"answers {metrics['threshold_coverage']:.0%} at {metrics['threshold_accuracy']:.3f}"
         if metrics["threshold_coverage"]
@@ -202,17 +191,15 @@ def how_it_reads(metrics: Metrics) -> str:
 
 
 def coverage_of(metrics: Metrics) -> float:
-    """What a soup is judged by while it is being built.
+    """What a soup is judged by while it is built.
 
-    That is how much of the validation set it answers at the accuracy the threshold promises.
-    A soup that answers no more than its ingredients is not worth the averaging, whatever its
-    raw accuracy says.
+    That is how much of the validation set it answers at the promised accuracy.
     """
     return metrics["threshold_coverage"] if metrics["threshold_met"] else 0.0
 
 
 def _checked_claims(args: argparse.Namespace, first: Record) -> tuple[list[claimdata.Claim], str]:
-    """The labelled claims, refusing an export the runs did not learn."""
+    """Raises on an export the runs did not learn."""
     claims = claimdata.load(args.data)
     fingerprint = claimdata.fingerprint(claims)
     if fingerprint != first["data_fingerprint"]:
@@ -244,7 +231,6 @@ def _loaders_for(
     parts: Mapping[str, Sequence[claimdata.Claim]],
     batch_size: int,
 ) -> dict[str, DataLoader[Item]]:
-    """One unshuffled loader for the validation games and one for the held-out games."""
     return {
         name: DataLoader(
             Claims(
@@ -274,7 +260,6 @@ def _blend(
     *,
     greedy: bool,
 ) -> tuple[Soup, list[str], list[str]]:
-    """Build the soup, returning it with the ingredients it kept and refused."""
     order = sorted(found, key=lambda pair: -coverage_of(alone[str(pair[0])]))
     soup = Soup()
     kept: list[str] = []
@@ -300,7 +285,7 @@ def _blend(
 
 
 def _read_held_out(scorer: Scorer, test: Sequence[claimdata.Claim], metrics: Metrics) -> Metrics:
-    """Read the held-out games once, with the threshold the validation games chose."""
+    """Read the held-out games once, at the threshold the validation games chose."""
     held = evaluate(
         scorer.model,
         Split(scorer.loaders["test"], test),
@@ -324,7 +309,6 @@ def _read_held_out(scorer: Scorer, test: Sequence[claimdata.Claim], metrics: Met
 
 
 def main(args: argparse.Namespace) -> Record:
-    """Average the runs in `args.runs`, score the soup and write its run record."""
     started = time.time()
     found = ingredients(args.runs)
     must_agree(found)
@@ -422,7 +406,6 @@ def main(args: argparse.Namespace) -> Record:
 
 
 def parse() -> argparse.Namespace:
-    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", help="run directories to average, each with a model.bin")
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))

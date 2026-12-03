@@ -46,7 +46,6 @@ if TYPE_CHECKING:
 
 
 def saved(make: Callable[[], PreTrainedModel], path: Path) -> str:
-    """Build a model under a fixed seed, save it to `path` and return the path as text."""
     manual_seed(0)
     save_pretrained(make(), path)
     return str(path)
@@ -54,7 +53,6 @@ def saved(make: Callable[[], PreTrainedModel], path: Path) -> str:
 
 @pytest.fixture
 def backbone(tmp_path: Path) -> str:
-    """A decoder of the 4B's family, small enough to build without a download."""
     config = Qwen3Config(
         vocab_size=64,
         hidden_size=32,
@@ -70,7 +68,6 @@ def backbone(tmp_path: Path) -> str:
 
 @pytest.fixture
 def encoder(tmp_path: Path) -> str:
-    """An encoder of the e5 family, small enough to build without a download."""
     config = XLMRobertaConfig(
         vocab_size=64,
         hidden_size=32,
@@ -82,16 +79,13 @@ def encoder(tmp_path: Path) -> str:
     return saved(lambda: XLMRobertaModel(config), tmp_path / "encoder")
 
 
-# Every trunk a reader ships on, each pooled the way it is trained. A decoder-only test let a
-# change for the 4B through that every e5 reader then refused to export.
+# Every trunk a reader ships on, each pooled the way it is trained.
 @pytest.mark.parametrize(("trunk", "pooling"), [("backbone", "last"), ("encoder", "mean")])
 def test_a_reader_traces_and_answers_what_the_model_answers(
     trunk: str, pooling: str, request: pytest.FixtureRequest, tmp_path: Path
 ) -> None:
-    # Right-padded to different lengths, which is what the last-token pooling reads by, and
-    # batches of another size and another length than the trace's, which is what the dynamic
-    # axes are for. A graph checked only at the length it was traced at passed here and then
-    # refused every other length the 4B was asked about.
+    # Right-padded to different lengths, which last-token pooling reads by, and batches of a
+    # size and length other than the trace's, which is what the dynamic axes are for.
     model = ClaimReader(request.getfixturevalue(trunk), 3, pooling=pooling).eval()
     traced = torch.randint(0, 64, (2, 6))
     graph = tmp_path / "model.onnx"
@@ -239,8 +233,7 @@ def test_weights_gathered_into_one_file_answer_as_the_trace_did(
 def test_a_graph_says_how_many_claims_it_can_be_handed_at_once(
     trunk: str, pooling: str, request: pytest.FixtureRequest, tmp_path: Path
 ) -> None:
-    # The fixtures' widest weights are their MLP's, 32 by 64. The 4B's are 2560 by 9728, which
-    # gives the 172 it was measured to read where 173 failed.
+    # The fixtures' widest weights are their MLP's, 32 by 64. The 4B's are 2560 by 9728.
     model = ClaimReader(request.getfixturevalue(trunk), 3, pooling=pooling).eval()
     ids = torch.randint(0, 64, (2, 6))
     trace_graph(model, ids, torch.ones_like(ids), tmp_path / "model.onnx", 17)

@@ -26,7 +26,7 @@ SUBJECTS = ["audio", "controls", "story", "verdict"]
 
 
 class NoTokenizer:
-    """A tokenizer for tests that never encode text, so any call is a failure."""
+    """A tokenizer for tests that never encode text, so any call fails."""
 
     def __call__(
         self,
@@ -35,7 +35,6 @@ class NoTokenizer:
         /,
         **kwargs: object,
     ) -> Mapping[str, object]:
-        """Fail, because the test under way must not tokenise."""
         msg = f"tokenised {text!r}, {pair!r}, {kwargs!r}"
         raise AssertionError(msg)
 
@@ -138,7 +137,6 @@ def save_folds(
     first: int,
     order: list[str] = SUBJECTS,
 ) -> None:
-    """One fold whose subject head names `first` first on every claim, in `order`'s order."""
     subject_logits = np.full((len(logits), len(order)), -5.0)
     subject_logits[:, first] = 5.0
     np.savez(
@@ -152,10 +150,9 @@ def save_folds(
 
 
 def test_a_line_is_fitted_only_beside_the_subject_named_first(tmp_path: Path) -> None:
-    # Twenty claims chiefly about controls, which the head calls covered with certainty and
-    # the reader never names again, beside ten about audio where the head calls controls and is
-    # right on the three it is least sure of. Counted with the first, a line at 0.85 keeps its
-    # promise, 23 of 30. Counted where it is used, no line can.
+    # Twenty claims chiefly about controls, covered with certainty and never named again by the
+    # reader, beside ten about audio. Counted with the first, a line at 0.85 keeps its promise,
+    # 23 of 30. Counted where it is used, no line can.
     logits = np.full((30, len(SUBJECTS), ASPECT_ANSWERS), -50.0)
     covered = np.full((30, len(SUBJECTS)), 0.01)
     covered[:20, 1] = 0.99

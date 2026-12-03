@@ -73,7 +73,6 @@ SETTINGS = {
 
 
 def wilson(hits: float, total: int, z: float = WILSON_Z) -> tuple[float, float]:
-    """The interval around a proportion that stays inside 0 and 1 near the ends."""
     if total <= 0:
         return (0.0, 1.0)
     share = hits / total
@@ -84,13 +83,11 @@ def wilson(hits: float, total: int, z: float = WILSON_Z) -> tuple[float, float]:
 
 
 def half_width(share: float, total: int) -> float:
-    """Half the width of the Wilson interval around `share` over `total` claims."""
     low, high = wilson(share * total, total)
     return (high - low) / 2
 
 
 def runs_on(directory: Path) -> list[Run]:
-    """Every run saved under `directory`, each with its folder name as `id`."""
     found: list[Run] = []
     for record in sorted(directory.glob("*/run.json")):
         with record.open(encoding="utf-8") as handle:
@@ -116,8 +113,7 @@ def backbone_name(value: object) -> str:
 def shown(key: str, value: object, *, commas: bool = False) -> str:
     """A setting as the sentence fragment the tables use.
 
-    With `commas` a whole number gets its thousands separated, for a person reading a terminal.
-    `index` leaves it off, since the run table it writes keeps the number as the run records it.
+    `commas` separates thousands for a terminal. `index` leaves it off to match the run record.
     """
     if value is None:
         # Off by default rather than unrecorded: a run without a pool or a fold had none.
@@ -136,7 +132,6 @@ def shown(key: str, value: object, *, commas: bool = False) -> str:
 
 
 def differences(run: Run, against: Run) -> str:
-    """What `run` changed from `against`, or "the baseline" when nothing."""
     changed = [
         shown(key, setting(run, key), commas=True)
         for key in SETTINGS
@@ -146,17 +141,14 @@ def differences(run: Run, against: Run) -> str:
 
 
 def family(run: Run) -> tuple[str, ...]:
-    """Everything but the seed, so that two runs of one configuration land together."""
     return tuple(str(setting(run, key)) for key in SETTINGS)
 
 
 def transfer(found: list[Run], against: Run | None) -> None:
     """What each saved run does on the games nothing about it was chosen from.
 
-    The figure is coverage and accuracy **at the threshold the validation games chose**, not at
-    a threshold refitted on the held-out ones, because refitting is the measurement this project
-    exists to avoid. A model that promised 75% and delivers 62% has not been measured badly, it
-    has failed, and that has happened here before.
+    Coverage and accuracy are taken at the threshold the validation games chose, never refitted
+    on the held-out ones, since refitting is the measurement this project avoids.
     """
     rows = [run for run in found if run.get("test", {}).get("at_validation_threshold")]
     if not rows:
@@ -186,7 +178,6 @@ def transfer(found: list[Run], against: Run | None) -> None:
 
 
 def table(found: list[Run], against: Run | None) -> None:
-    """Print every run ranked by coverage, with the interval around each figure."""
     rows: list[dict[str, Any]] = []
     for run in found:
         result = run["validation"]
@@ -238,7 +229,6 @@ def table(found: list[Run], against: Run | None) -> None:
 
 
 def shipped_runs(sizes: Path) -> dict[str, str]:
-    """Each shipping run by the size the app offers it as."""
     with sizes.open(encoding="utf-8") as handle:
         return {size["run"]: size["name"] for size in json.load(handle)["sizes"] if size["ships"]}
 
@@ -246,10 +236,7 @@ def shipped_runs(sizes: Path) -> dict[str, str]:
 def index(found: list[Run], shipped: dict[str, str], to: Path) -> None:
     """Every run there is, on one page, so `ls` is not the only way to find out what was tried.
 
-    Written rather than printed because the question it answers is asked by somebody opening
-    the repository, who will not think to run a script. Generated rather than kept by hand for
-    the same reason every other stamp here is: a list somebody maintains is a list that is
-    wrong by the second experiment.
+    Generated rather than kept by hand, since a hand-kept list goes stale.
     """
     # What a run changed is the only thing that makes its name unnecessary, and the name is
     # what nobody can look up. Measured against the commonest configuration rather than a
@@ -321,10 +308,8 @@ def index(found: list[Run], shipped: dict[str, str], to: Path) -> None:
 def spread(found: list[Run], against: Run | None) -> None:
     """How far apart two runs of one configuration land, which is the bar a gap has to clear.
 
-    The interval beside a coverage figure is the noise in scoring one model on 2,615 claims.
-    It says nothing about training the same configuration twice, and that is much noisier: a
-    different initialisation of the two heads and a different order through the data land
-    several points apart. A configuration change worth taking has to beat this, not that.
+    It is far noisier than scoring one model: another head initialisation and data order move
+    coverage several points.
     """
     families: dict[tuple[str, ...], list[Run]] = {}
     for run in found:
@@ -374,8 +359,7 @@ def spread(found: list[Run], against: Run | None) -> None:
 def subjects(run: Run, against: Run | None, *, held_out: bool) -> None:
     """One run's score for each subject, and what another run scored on the same ones.
 
-    On the held-out games where a run has them, because a subject that reads well on the games
-    the threshold was chosen from is not a subject that reads well.
+    Held-out games are used where a run has them, since the validation games chose its threshold.
     """
     where = "test" if held_out else "validation"
     if held_out and not run.get("test", {}).get("per_subject"):
@@ -393,7 +377,6 @@ def subjects(run: Run, against: Run | None, *, held_out: bool) -> None:
 
 
 def _comparable(arguments: argparse.Namespace, found: list[Run]) -> list[Run]:
-    """The runs worth putting in one table: one set of labels, each with a coverage to rank."""
     fingerprint = arguments.fingerprint
     if not fingerprint and not arguments.all:
         fingerprint = Counter(run["data_fingerprint"] for run in found).most_common(1)[0][0]
@@ -423,7 +406,6 @@ def _comparable(arguments: argparse.Namespace, found: list[Run]) -> list[Run]:
 
 
 def main() -> None:
-    """Report the saved runs as the command line asks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=HERE / "runs")
     parser.add_argument(
