@@ -550,7 +550,8 @@ pub(super) async fn overview(app: AppHandle) -> Result<Overview, String> {
         .map_err(text)
 }
 
-/// The loop runs in the app rather than the window, so a minimised window keeps it going.
+/// How often the app looks again. The loop runs in the app rather than the window, so a
+/// minimised window keeps it going.
 pub(super) const LOOK_AGAIN_EVERY: std::time::Duration = std::time::Duration::from_mins(10);
 
 /// The question is the app's own, so it waits for the person's work.
@@ -682,7 +683,7 @@ pub(super) async fn compare(app: AppHandle, app_ids: Vec<u32>) -> Result<Vec<Com
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GroupReading {
     pub name: String,
-    /// Games with no subjects: those are in `subjects`.
+    /// Each game read, with its own `subjects` left empty: the group's are in `subjects` below.
     pub games: Vec<Compared>,
     /// Games without a reading yet, which no figure includes.
     pub unread: Vec<Named>,

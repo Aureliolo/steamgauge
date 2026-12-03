@@ -179,7 +179,6 @@ pub(super) fn new_token(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Compared in constant time, so timing does not reveal how much of the token was right.
 fn carries(headers: &header::HeaderMap, token: &str) -> bool {
     let Some(given) = headers
         .get(header::AUTHORIZATION)
@@ -191,6 +190,7 @@ fn carries(headers: &header::HeaderMap, token: &str) -> bool {
     same(given.as_bytes(), token.as_bytes())
 }
 
+/// Compared in constant time, so timing does not reveal how much of the token was right.
 fn same(given: &[u8], token: &[u8]) -> bool {
     given.len() == token.len()
         && given
