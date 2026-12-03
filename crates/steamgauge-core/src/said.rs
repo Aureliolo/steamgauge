@@ -403,7 +403,7 @@ fn shares_a_word(left: &str, right: &str) -> bool {
 /// plural in -ies is the one pair allowed to differ on both sides.
 const ENDINGS: &[&str] = &["", "s", "es", "ed", "ing"];
 
-/// Whether two words share three bytes and then differ only by endings from [`ENDINGS`].
+/// Whether two words share three bytes and then differ only by endings from `ENDINGS`.
 ///
 /// Public so a diagnostic can ask it of every counted page, to check the rule at real size.
 #[must_use]

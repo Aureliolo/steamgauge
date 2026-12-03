@@ -264,11 +264,9 @@ class Encoding(Protocol):
 class Encoder(Protocol):
     """The part of a tokenizers tokenizer the reader run calls, restated: the stub is untyped."""
 
-    def no_padding(self) -> None:
-        """Turn padding off."""
+    def no_padding(self) -> None: ...
 
-    def no_truncation(self) -> None:
-        """Turn truncation off."""
+    def no_truncation(self) -> None: ...
 
     def encode(self, sequence: str, pair: str | None = None) -> Encoding: ...
 

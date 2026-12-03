@@ -521,7 +521,7 @@ fn british(text: &str) -> String {
 
 /// Drops any sentence giving a number it was not told or quoting words no label or quote holds.
 ///
-/// `None` where fewer than [`FEWEST_SENTENCES`] are left, because one surviving clause reads as
+/// `None` where fewer than `FEWEST_SENTENCES` are left, because one surviving clause reads as
 /// the whole of what players say. Text outside quotations is British spelling.
 #[must_use]
 pub fn checked(paragraph: &str, brief: &Brief) -> Option<String> {
