@@ -272,8 +272,8 @@ function drawTimeline(months) {
   const peak = months.reduce((best, month) => (month.reviews > best.reviews ? month : best));
   const tallest = Math.max(peak.reviews, 1);
   const step = CHART.width / months.length;
-  /* A bar no wider than a column of a busy year, so two months read as two months and not as
-     two walls. Each sits centred on its month, where the line's point for it is. */
+  /* A bar is capped, so two months read as two months and not as two walls. Each sits centred on
+     its month, where the line's point for it is. */
   const bar = Math.max(Math.min(step * 0.82, 56), 0.5);
   const svg = el('timeline-svg');
   svg.replaceChildren();
@@ -606,9 +606,9 @@ function drawTopics(found) {
   const unread = found.claims > 0 ? found.unclassified_claims / found.claims : 0;
   const silent = found.reviews > 0 ? found.silent_reviews / found.reviews : 0;
 
-  /* Above the table, not below it, once the model has declined more than it answered. Every
-     rate under it is then a floor, and a reader who finds that out in a footnote has already
-     drawn the wrong conclusion. */
+  /* Above the table, not below it, once the model has left half the claims or more unfiled.
+     Every rate under it is then a floor, and a reader who finds that out in a footnote has
+     already drawn the wrong conclusion. */
   const caveat = el('topics-caveat');
   caveat.hidden = unread < 0.5;
   set(
@@ -688,7 +688,8 @@ async function drawWriteOffer(appId) {
 const SAID_FIRST = 6;
 let saidAll = false;
 
-/* They come from the vectors that prepare a game for search by meaning. */
+/* The themes come from the vectors that prepare a game for search by meaning, so a game not
+   prepared gets an offer to prepare it instead. */
 function drawSaidMost(found) {
   const section = el('said-most');
   section.hidden = false;
@@ -816,9 +817,9 @@ function evidenceLede(found, subject, narrowed, who) {
     : `${sided} about this.`;
 }
 
-/* `narrowed` is null for every point under the subject, `{side, term}` for one side's points using
-   a word from the strip, or `{side, theme, label}` for one theme. One page function serves them
-   all, so the strip filters the evidence. `who` limits it to one kind of reviewer, or null. */
+/* `narrowed` is null for every point under the subject, `{side, term}` for one side's points
+   (only those using a word from the strip when `term` is set), or `{side, theme, label}` for one
+   theme. `who` limits it to one kind of reviewer, or null. */
 async function openClaims(subject, from, narrowed = null, who = null) {
   reading = { from, narrowed, subject, who };
   go('evidence');
@@ -892,8 +893,6 @@ async function openSubject(appId, subjectId, side) {
 
 const NARROW_NONE = { side: null, subject: null };
 
-/* The window asks before preparing a game for it and recommends from what it can see: minutes
-   on a graphics card, hours on a processor. */
 let meaningFor = null;
 
 async function drawMeaning(query) {
@@ -957,6 +956,8 @@ function choiceButton(label, detail, recommended, onClick) {
   return choice;
 }
 
+/* The window asks before preparing a game for search and recommends from what it can see:
+   minutes on a graphics card, hours on a processor. */
 function drawOffer(offer, appId) {
   const where = offer.on_card ? "on this computer's graphics card" : 'on this computer';
   const download =
@@ -1331,8 +1332,8 @@ onWork(() => {
     drawMeaningJobs();
   }
 });
-/* A job that finished changed what is on disk: the game on screen is shown again where it was
-   that game, and a search that was waiting on its preparation is asked again. */
+/* A job that finished changed what is on disk: a page showing that game is drawn again, and a
+   search that was waiting on its preparation is asked again. */
 listen('library', ({ payload }) => {
   if (payload !== chosen) {
     return;

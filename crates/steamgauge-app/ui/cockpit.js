@@ -54,8 +54,6 @@ const ICONS = {
 function setUpCockpit({ openGame, openSubject }) {
   page('cockpit', el('cockpit'), load);
 
-  /* Everything running, the next few waiting, and the last few finished: a library-wide update
-     queues a job for every game, and listing seventy of them would bury the one running. */
   onWork((all) => {
     /* Fetching a model is part of the welcome, not a sign the library is under way. */
     busy = all.some((job) => job.task.kind !== 'fetch_model');
@@ -121,7 +119,8 @@ function setUpCockpit({ openGame, openSubject }) {
   }
 }
 
-/* A library-wide update queues a job for every game, so what waits is one line of names. */
+/* Everything running, the next few waiting, and the last few finished: a library-wide update
+   queues a job for every game, and listing seventy of them would bury the one running. */
 function drawWork(all) {
   const running = all.filter((job) => job.state === 'running');
   const waiting = all.filter((job) => job.state === 'queued');
