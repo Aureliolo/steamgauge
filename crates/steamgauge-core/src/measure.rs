@@ -64,7 +64,7 @@ impl SubjectAgreement {
 
     /// Subtracts the false-positive rate and divides by sensitivity less that rate.
     ///
-    /// `None` when the model finds this subject no more often in claims about it than in others:
+    /// `None` when the model finds this subject hardly more often in claims about it than in others:
     /// the observed rate then says nothing about the true one.
     #[must_use]
     pub fn corrected(&self, observed: f64) -> Option<f64> {
@@ -105,7 +105,6 @@ pub struct ClaimAgreement {
     pub contested_agreed: u64,
     pub subjects: Vec<SubjectAgreement>,
     /// Subjects beyond each claim's first, over claims whose labels say what else they cover.
-    /// All zero for a reader that names one subject per claim.
     pub beyond_the_first: Beyond,
 }
 
@@ -288,11 +287,10 @@ pub fn pooled(games: &[ClaimAgreement]) -> ClaimAgreement {
     total
 }
 
-/// A label names a span of its kept text, so it joins whichever claim of the current split
-/// covers exactly that span. Labels no claim covers are left out and counted. Readings cut by an
-/// older splitter are refused, since an index no longer names the same sentence.
 type Placed<'a> = HashMap<(&'a str, u16), crate::claims::Span>;
 
+/// A label names a span of its kept text, so it joins whichever claim of the current split
+/// covers exactly that span. Labels no claim covers are left out, for the caller to count.
 fn join_by_span<'a>(
     out_dir: &Path,
     app_id: u32,
@@ -1008,8 +1006,8 @@ mod tests {
         let thin = game(vec![labelled(ENOUGH_TO_JUDGE_A_ROW - 1)]);
         assert_eq!(thin.found("gameplay"), None);
 
-        // Seventy found of a hundred, and ten filed here of the four hundred about anything
-        // else: 22% observed is 20% corrected, as above.
+        // Seventy found of a hundred, and a tenth of the four hundred about anything else filed
+        // here: 22% observed is 20% corrected, as above.
         let corrected = |labelled| {
             game(vec![SubjectAgreement {
                 id: "gameplay",

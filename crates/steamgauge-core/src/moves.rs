@@ -1,5 +1,4 @@
-//! What changed lately in what a game's reviewers say: the last three months of a capture against
-//! the twelve before them.
+//! What changed lately in what reviewers say: the last three months against the twelve before.
 //!
 //! A change is reported only where both windows hold enough reviews and the gap is wider than those
 //! reviews can explain, so a quiet game does not lead with noise.
@@ -19,11 +18,12 @@ pub const BEFORE_MONTHS: i64 = 12;
 pub const ENOUGH_RECENT: u64 = 100;
 pub const ENOUGH_BEFORE: u64 = 300;
 
-/// How many standard errors a gap has to span: a library of seventy games tests some
-/// thousands of shares, and at two of them a few dozen would clear by chance alone.
+/// How many standard errors a gap has to span: a library tests thousands of shares, and at
+/// two of them many would clear by chance alone.
 pub const CLEAR: f64 = 3.0;
 
-/// The smallest change worth a line, in share points: a huge corpus makes tiny gaps significant.
+/// The smallest change worth a line, as a share (0.02 is two points): a huge corpus makes
+/// tiny gaps significant.
 pub const WORTH_SAYING: f64 = 0.02;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -71,7 +71,7 @@ impl Shift {
     }
 }
 
-/// Positive where the second share is the higher. Nothing where neither side holds a review or
+/// Positive where the second share is the higher. Zero where either side holds no review or
 /// every review is on the same side.
 #[expect(
     clippy::cast_precision_loss,

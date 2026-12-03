@@ -16,7 +16,7 @@ use crate::{Error, Result};
 /// Held equal across encoders so a comparison is about the encoder, not how much text each read.
 pub const MAX_TOKENS: usize = 512;
 
-/// Multilingual by necessity: most of a typical Steam corpus is not English.
+/// Multilingual by necessity: Steam reviews come in many languages.
 ///
 /// A corpus records which encoder made it, so changing this means re-embedding. Every file is
 /// pinned by SHA-256, so a third-party conversion cannot change under a corpus built from it.
@@ -238,10 +238,8 @@ pub(crate) fn pins(assets: &[Asset]) -> String {
         .join("+")
 }
 
-/// int8 is not offered.
-///
-/// It was slower on a GPU and its vectors depended on what a review was embedded alongside,
-/// since activation scales are per tensor and a tensor spans the batch. fp16 is the default and fp32 is faster on CPU-only runs.
+/// int8 is not offered: it was slower on a GPU, and its vectors depended on what a review was
+/// embedded alongside, since activation scales are per tensor and a tensor spans the batch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Precision {
     /// Indistinguishable from the full graph, and the fastest where a GPU exists.
@@ -343,7 +341,7 @@ impl Source {
 }
 
 /// The file a fetch or a removal locks in a model's folder. Each takes it first, so
-/// the window and a command in a terminal take turns. It is never removed.
+/// a fetch and a removal, from the window or a terminal, never overlap. It is never removed.
 const FETCH_LOCK: &str = "fetch.lock";
 
 /// `fetch.lock` stays, since a fetch that opened it earlier would otherwise hold a file no later

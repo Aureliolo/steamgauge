@@ -49,7 +49,8 @@ pub struct Refused {
     pub reason: String,
 }
 
-/// Nothing is fixed up: a subject with too little evidence is refused, not kept with a note.
+/// A subject that breaks a rule is refused whole, never kept with a note or with its bad
+/// evidence subtracted.
 #[must_use]
 pub fn check(returned: &Returned, handout_ids: &[String]) -> (Vec<Induced>, Vec<Refused>) {
     let known: std::collections::HashSet<&str> = handout_ids.iter().map(String::as_str).collect();
@@ -146,7 +147,7 @@ pub fn default_path(app_id: u32) -> std::path::PathBuf {
 
 /// # Errors
 ///
-/// Fails only if the file exists and is malformed. A missing file is `None`.
+/// Fails only if the file is read and is malformed. A file that cannot be read is `None`.
 pub fn load(path: &Path) -> Result<Option<InducedSet>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),

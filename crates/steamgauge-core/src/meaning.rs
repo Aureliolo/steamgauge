@@ -1,9 +1,7 @@
-//! Finds claims near a query in meaning, across languages, ranked by the reranker in
-//! [`crate::search_models`].
+//! Finds claims near a query in meaning, ranked by the reranker in [`crate::search_models`].
 //!
 //! It never counts: ranking by meaning has no line where "says this" ends. Claim vectors are
-//! prepared only on request (minutes on a card, hours on a processor), in parts small enough that
-//! stopping loses little.
+//! prepared only on request, in parts small enough that stopping loses little.
 
 use std::{
     cmp::Ordering,
@@ -740,7 +738,7 @@ impl Default for Choice {
 pub const CHOICE_FILE: &str = "meaning-choice.json";
 
 impl Choice {
-    /// None where there is no file or it cannot be read.
+    /// The default, on, where there is no file or it cannot be read.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(CHOICE_FILE))
