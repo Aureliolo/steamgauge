@@ -64,6 +64,16 @@ disagreed about. The 200th answer is left out of the figures.
 | The reader names a subject the person accepts | **98.6%** |
 | The same two, on the 46 claims the labellers disputed | 50.0% and 92.9% |
 
+A second person answered 300 English claims, blind. 129 of them are claims the first person
+answered too.
+
+| | Agreement |
+|---|---|
+| The two people, on the 129 both answered | 66.7% |
+| The second person and the labels | 60.7% (55% to 66%) |
+| The second person and the second labeller | 61.7% |
+| The second person and the labels on praise or complaint | 86.0% |
+
 A claim can fairly sit under two subjects, so the person also judged whether the reader's
 subject, where it differed, would do as well.
 
