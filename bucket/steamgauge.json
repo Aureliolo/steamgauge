@@ -1,13 +1,13 @@
 {
-  "version": "0.4.1",
+  "version": "0.4.3",
   "description": "Finds out what players of a game think, from every Steam review.",
   "homepage": "https://github.com/Aureliolo/steamgauge",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Aureliolo/steamgauge/releases/download/v0.4.1/steamgauge-0.4.1-x86_64-pc-windows-msvc.zip",
-      "hash": "ad7ea3d2f4f3b6875c92dfa9ef458c0036333fc2a94b46a93a7dcc3b248a2060",
-      "extract_dir": "steamgauge-0.4.1-x86_64-pc-windows-msvc"
+      "url": "https://github.com/Aureliolo/steamgauge/releases/download/v0.4.3/steamgauge-0.4.3-x86_64-pc-windows-msvc.zip",
+      "hash": "b9270399d45806b9a36fc9f5707b6fb747efeb5ed1875c1dfe56997e254b919a",
+      "extract_dir": "steamgauge-0.4.3-x86_64-pc-windows-msvc"
     }
   },
   "env_add_path": ".",
