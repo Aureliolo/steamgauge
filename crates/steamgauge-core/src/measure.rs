@@ -1337,6 +1337,38 @@ mod tests {
     }
 
     #[test]
+    fn a_language_scores_only_the_labels_in_it() {
+        let out = crate::tempdir::Dir::new();
+        let snapshot = crate::read::tests::read_corpus_of(out.path(), 1);
+        crate::read::tests::write_readings(
+            &snapshot.join("readings.parquet"),
+            &[(
+                "1",
+                "Bugs everywhere.",
+                (0, 16),
+                Some("bugs"),
+                "complaint",
+                None,
+            )],
+        );
+        let reference = out.path().join("reference");
+        write_labels(
+            &reference,
+            &[
+                label("1", 0, (0, 16), "bugs", "complaint", false),
+                ClaimLabel {
+                    language: "russian".to_owned(),
+                    ..label("1", 1, (17, 37), "audio", "complaint", false)
+                },
+            ],
+        );
+
+        let found = agreement_in(out.path(), 1, &reference, Some("english")).unwrap();
+        assert_eq!((found.matched, found.unjoined), (1, 0));
+        assert_eq!((found.answered, found.agreed), (1, 1));
+    }
+
+    #[test]
     fn a_claim_the_readings_hold_no_row_for_is_counted_unjoined() {
         let out = crate::tempdir::Dir::new();
         let snapshot = crate::read::tests::read_corpus_of(out.path(), 1);

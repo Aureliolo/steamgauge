@@ -417,6 +417,30 @@ mod tests {
     }
 
     #[test]
+    fn a_language_pairs_only_the_labels_in_it() {
+        let dir = crate::tempdir::Dir::new();
+        let (first, second) = (
+            dir.path().join("first.json"),
+            dir.path().join("second.json"),
+        );
+        let labels = [
+            label("1", 0, "bugs", false),
+            ClaimLabel {
+                language: "russian".to_owned(),
+                ..label("1", 1, "story", false)
+            },
+        ];
+        for path in [&first, &second] {
+            std::fs::write(path, serde_json::to_vec(&labels).unwrap()).unwrap();
+        }
+
+        let found = paired_in(&first, &second, Some("russian")).unwrap();
+        let subjects: Vec<&str> = found.both.iter().map(|(a, _)| a.subject.as_str()).collect();
+        assert_eq!(subjects, ["story"]);
+        assert_eq!((found.only_first, found.only_second), (0, 0));
+    }
+
+    #[test]
     fn two_labellings_are_paired_by_the_bytes_their_labels_name() {
         let dir = crate::tempdir::Dir::new();
         let (first, second) = (
