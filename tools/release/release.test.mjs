@@ -373,6 +373,21 @@ it('manifests merged after the last release are walked past to the code they shi
   assert.deepEqual(await checkedCode(look, 'r'), { commit: 'a', pull: 1 });
 });
 
+it('a required check its own condition skipped counts as passed, as the ruleset counts it', async () => {
+  const look = history([
+    {
+      checks: { lint: 'success', 'test (windows)': 'skipped' },
+      head: 'a-head',
+      id: 'a',
+      kind: 'code',
+      pull: 1,
+      tree: 't1',
+    },
+    { head: 'r-head', id: 'r', kind: 'version', pull: 2, tree: 't1' },
+  ]);
+  assert.deepEqual(await checkedCode(look, 'r'), { commit: 'a', pull: 1 });
+});
+
 it('a release is refused where the code it ships did not pass, or was not what was checked', async () => {
   const failed = history([
     {
