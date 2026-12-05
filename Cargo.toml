@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.2"
+version = "0.4.3"
 # The schema marks the field deprecated because crates.io no longer shows it. Cargo still reads
 # it, and the window's About page names the author from it.
 # tombi: lint.rules.deprecated.disabled = true
