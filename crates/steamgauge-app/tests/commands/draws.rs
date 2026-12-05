@@ -452,6 +452,98 @@ fn revisit_draws_the_claims_that_use_the_word() {
 }
 
 #[test]
+fn revisit_draws_only_the_claims_a_file_names_and_counts_the_rest() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    let labels: Vec<Value> =
+        serde_json::from_slice(&std::fs::read(reference.join("5").join("labels.json")).unwrap())
+            .unwrap();
+    let one = labels
+        .iter()
+        .find(|label| label["review_id"] == "501")
+        .unwrap();
+    let file = dir.path().join("claims.jsonl");
+    let row = |review: &str, start: &Value, end: &Value| {
+        format!(
+            "{{\"app_id\": 5, \"review_id\": \"{review}\", \"start\": {start}, \"end\": {end}, \"given\": \"SECRETGIVEN\"}}\n"
+        )
+    };
+    std::fs::write(
+        &file,
+        [
+            row("501", &one["start"], &one["end"]),
+            row("999", &one["start"], &one["end"]),
+        ]
+        .concat(),
+    )
+    .unwrap();
+    let done = ran(
+        dir.path(),
+        &[
+            "revisit",
+            "--claims",
+            text(&file),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        has_fields(
+            &done.out,
+            &[
+                "unplaced", "1", "named", "claims", "no", "labelled", "set", "holds"
+            ]
+        ),
+        "{}",
+        done.out
+    );
+    let sample = reference.join("5").join("revisit").join("sample.json");
+    assert_eq!(drawn(&sample), all_as(&["501"], "random"));
+    let rows: Vec<Value> = serde_json::from_slice(&std::fs::read(&sample).unwrap()).unwrap();
+    assert_eq!(rows[0]["asked"].as_array().unwrap().len(), 1);
+    for entry in std::fs::read_dir(reference.join("5").join("revisit")).unwrap() {
+        let Ok(written) = std::fs::read_to_string(entry.unwrap().path()) else {
+            continue;
+        };
+        assert!(!written.contains("SECRETGIVEN"), "{written}");
+    }
+
+    let placed = dir.path().join("placed.jsonl");
+    std::fs::write(&placed, row("501", &one["start"], &one["end"])).unwrap();
+    let done = ran(
+        dir.path(),
+        &[
+            "revisit",
+            "--claims",
+            text(&placed),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        !done.out.lines().any(|line| line.starts_with("unplaced")),
+        "{}",
+        done.out
+    );
+
+    let done = ran(
+        dir.path(),
+        &[
+            "revisit",
+            "--claims",
+            text(&file),
+            "--words",
+            "crashes",
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+}
+
+#[test]
 fn gold_asks_about_the_held_out_game_alone() {
     let dir = Dir::new();
     let (library, reference) = labelled(dir.path());

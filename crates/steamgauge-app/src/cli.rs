@@ -508,6 +508,12 @@ enum Command {
         /// narrows a row rather than naming a new one puts back in question.
         #[arg(long, num_args = 1..)]
         words: Vec<String>,
+        /// A JSON Lines file naming the claims to draw, one per row, by `app_id`, `review_id`
+        /// and the byte span `start` and `end` the label covers. Other fields are ignored and
+        /// never shown to the labeller. Only these claims are drawn. Not with --words or
+        /// --subjects.
+        #[arg(long, conflicts_with_all = ["words", "subjects"])]
+        claims: Option<PathBuf>,
         /// Only claims currently filed under these subjects. A rule moves a boundary between
         /// two rows, and a claim on neither side of it cannot cross. Every subject when none
         /// are named.
@@ -1284,13 +1290,7 @@ fn reference_work(command: &Command) -> Option<Result<()>> {
             by_neighbour: false,
             ..
         } => run_rare_claims_by_keyword(app_ids, out, *claims, *batch_size, *seed, reference, only),
-        Command::Revisit {
-            words,
-            subjects,
-            app_ids,
-            reference,
-            batch_size,
-        } => run_revisit(words, subjects, app_ids, reference, *batch_size),
+        Command::Revisit { .. } => run_revisit(command),
         Command::Gold {
             person,
             reference,
@@ -2479,6 +2479,33 @@ fn revisit_question(
     }
 }
 
+/// Reads the claims a JSON Lines file names. Every field but the four that place a claim is
+/// ignored, so a labeller is never shown what else the file says.
+fn named_claims(
+    file: &Path,
+    app_ids: &[u32],
+) -> Result<std::collections::BTreeSet<steamgauge_core::claimset::ClaimKey>> {
+    use anyhow::Context as _;
+    let text =
+        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+    let mut named = std::collections::BTreeSet::new();
+    for (number, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+    {
+        let key: steamgauge_core::claimset::ClaimKey = serde_json::from_str(line)
+            .with_context(|| format!("{} line {}", file.display(), number + 1))?;
+        if app_ids.is_empty() || app_ids.contains(&key.app_id) {
+            named.insert(key);
+        }
+    }
+    if named.is_empty() {
+        anyhow::bail!("{} names no claim to revisit", file.display());
+    }
+    Ok(named)
+}
+
 fn cleared_line(cleared: usize) -> Option<String> {
     (cleared > 0).then(|| {
         format!(
@@ -2488,17 +2515,33 @@ fn cleared_line(cleared: usize) -> Option<String> {
     })
 }
 
-fn run_revisit(
-    words: &[String],
-    subjects: &[String],
-    app_ids: &[u32],
-    reference: &Path,
-    batch_size: usize,
-) -> Result<()> {
-    let question = revisit_question(words, subjects, app_ids);
+fn run_revisit(command: &Command) -> Result<()> {
+    let Command::Revisit {
+        words,
+        claims,
+        subjects,
+        app_ids,
+        reference,
+        batch_size,
+    } = command
+    else {
+        unreachable!("only a revisit is run as one");
+    };
+    let claims = claims.as_deref();
+    let batch_size = *batch_size;
+    let mut question = revisit_question(words, subjects, app_ids);
+    if let Some(file) = claims {
+        question.claims = named_claims(file, app_ids)?;
+    }
     let drawn = steamgauge_core::claimset::draw_revisits(reference, &[question], batch_size)?;
+    if drawn.unplaced > 0 {
+        println!(
+            "unplaced   {} named claims no labelled set holds",
+            thousands(drawn.unplaced as u64)
+        );
+    }
     if drawn.sets.is_empty() {
-        anyhow::bail!("no labelled claim uses any of those words; nothing to revisit");
+        anyhow::bail!("no labelled claim matches; nothing to revisit");
     }
     let (mut reviews, mut claims, mut games) = (0, 0, std::collections::BTreeSet::new());
     for set in &drawn.sets {
@@ -4937,6 +4980,7 @@ mod tests {
         assert_eq!(question.words, ["door"]);
         assert_eq!(question.subjects, ["bugs"]);
         assert_eq!(question.apps, [5, 27]);
+        assert!(question.claims.is_empty());
     }
 
     #[test]

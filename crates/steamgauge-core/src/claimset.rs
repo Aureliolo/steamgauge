@@ -533,11 +533,36 @@ pub struct Question {
     pub answered_also: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub one_in: Option<u32>,
+    /// Claims named outright, as the labels store them. Only these are asked, and the other
+    /// fields still narrow them.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub claims: std::collections::BTreeSet<ClaimKey>,
+}
+
+/// A claim as its label stores it: the game, the review and the bytes the label covers.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ClaimKey {
+    pub app_id: u32,
+    pub review_id: String,
+    pub start: u32,
+    pub end: u32,
+}
+
+impl ClaimKey {
+    fn of(label: &ClaimLabel) -> Self {
+        Self {
+            app_id: label.app_id,
+            review_id: label.review_id.clone(),
+            start: label.start,
+            end: label.end,
+        }
+    }
 }
 
 impl Question {
-    const fn names_claims(&self) -> bool {
-        !self.words.is_empty()
+    fn names_claims(&self) -> bool {
+        !self.claims.is_empty()
+            || !self.words.is_empty()
             || !self.subjects.is_empty()
             || self.split_wrong.is_some()
             || self.ambiguous.is_some()
@@ -549,6 +574,9 @@ impl Question {
             return false;
         }
         if !self.subjects.is_empty() && !self.subjects.contains(&label.subject) {
+            return false;
+        }
+        if !self.claims.is_empty() && !self.claims.contains(&ClaimKey::of(label)) {
             return false;
         }
         if self
@@ -679,6 +707,8 @@ pub struct RevisitSet {
 pub struct RevisitDraw {
     pub sets: Vec<RevisitSet>,
     pub cleared: usize,
+    /// Named claims that no labelled set holds.
+    pub unplaced: usize,
 }
 
 /// Every set of a game is asked, not only its random draw, since teaching sets are labelled against
@@ -715,6 +745,11 @@ pub fn draw_revisits(
 
     let mut draw = RevisitDraw::default();
     let mut drew_for = Vec::new();
+    let named: std::collections::BTreeSet<&ClaimKey> = questions
+        .iter()
+        .flat_map(|question| &question.claims)
+        .collect();
+    let mut held = std::collections::HashSet::new();
     for app_id in labelled_games(reference)? {
         let asking: Vec<Question> = questions
             .iter()
@@ -728,6 +763,7 @@ pub fn draw_revisits(
         for (_, dir) in sets_of(app_id) {
             if let Ok(bytes) = std::fs::read(dir.join("labels.json")) {
                 let labels: Vec<ClaimLabel> = serde_json::from_slice(&bytes)?;
+                held.extend(labels.iter().map(ClaimKey::of));
                 reviews.extend(labels.into_iter().map(|label| label.review_id));
             }
         }
@@ -749,6 +785,8 @@ pub fn draw_revisits(
             });
         }
     }
+
+    draw.unplaced = named.iter().filter(|key| !held.contains(**key)).count();
 
     if questions.iter().any(|question| question.apps.is_empty()) {
         for app_id in labelled_games(reference)? {
@@ -2375,6 +2413,64 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_revisit_of_named_claims_draws_only_those_and_counts_the_ones_nobody_holds() {
+        let root = std::env::temp_dir().join(format!("steamgauge-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for app_id in [1_u32, 2] {
+            let dir = root.join(app_id.to_string());
+            std::fs::create_dir_all(&dir).unwrap();
+            let drawn = DrawnReview {
+                app_id,
+                ..review("r1", &["You cannot remap the keys."])
+            };
+            std::fs::write(
+                dir.join("sample.json"),
+                serde_json::to_vec(&[drawn]).unwrap(),
+            )
+            .unwrap();
+            let label = ClaimLabel {
+                end: 26,
+                ..a_label(app_id, "r1", 0, "random", "controls")
+            };
+            std::fs::write(
+                dir.join("labels.json"),
+                serde_json::to_vec(&[label]).unwrap(),
+            )
+            .unwrap();
+            kept(&dir, &[("r1", "You cannot remap the keys.")]);
+        }
+        let key = |app_id: u32, review_id: &str, end: u32| ClaimKey {
+            app_id,
+            review_id: review_id.to_owned(),
+            start: 0,
+            end,
+        };
+        let named = |keys: &[ClaimKey]| Question {
+            claims: keys.iter().cloned().collect(),
+            ..Question::default()
+        };
+
+        let drawn = draw_revisits(&root, &[named(&[key(1, "r1", 26)])], 40).unwrap();
+        let drew: Vec<u32> = drawn.sets.iter().map(|set| set.app_id).collect();
+        assert_eq!(drew, vec![1], "a claim nobody named is not asked");
+        assert_eq!(drawn.unplaced, 0, "a claim a set holds is placed");
+
+        let drawn = draw_revisits(
+            &root,
+            &[named(&[
+                key(1, "r1", 26),
+                key(1, "r9", 26),
+                key(2, "r1", 99),
+            ])],
+            40,
+        )
+        .unwrap();
+        assert_eq!(drawn.unplaced, 2);
+        assert_eq!(drawn.sets.len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
