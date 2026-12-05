@@ -16,12 +16,16 @@ const MOST_WITHOUT_CODE = 50;
 // `look` answers questions about the history: parent, kind (scope.mjs's verdict on the commit's change),
 // merged ({ number, head } of the squashed pull request, or null), tree, checks (Map of check name to
 // latest conclusion on a head) and required (the ruleset's names).
+// The conclusions GitHub's ruleset counts as passed. A job skipped by its own condition, such as
+// fuzzing a change that touches no fuzz target, reports `skipped`.
+const PASSING = new Set(['success', 'neutral', 'skipped']);
+
 async function requirePassed(look, pull, commit) {
   if ((await look.tree(pull.head)) !== (await look.tree(commit))) {
     throw new Error(`#${pull.number}'s checked head ${pull.head} is not the code ${commit} holds.`);
   }
   const checks = await look.checks(pull.head);
-  const failed = look.required.filter((name) => checks.get(name) !== 'success');
+  const failed = look.required.filter((name) => !PASSING.has(checks.get(name)));
   if (failed.length > 0) {
     const states = failed.map((name) => `${name}: ${checks.get(name) ?? 'never ran'}`);
     throw new Error(
