@@ -99,6 +99,10 @@ def test_readers_are_compared_answering_the_same_share_most_confident_first(tmp_
     assert found["accuracy_at_coverage"]["80%"]["accuracy"] == 1.0
     assert found["accuracy_at_coverage"]["90%"]["claims"] == 9
     assert found["accuracy_at_coverage"]["90%"]["accuracy"] == 8 / 9
+    assert list(found["accuracy_at_coverage"]) == ["50%", "70%", "80%", "90%", "100%"]
+    assert found["accuracy_at_coverage"]["50%"]["accuracy"] == 1.0
+    assert found["accuracy_at_coverage"]["100%"]["claims"] == 10
+    assert found["accuracy_at_coverage"]["100%"]["accuracy"] == 0.8
 
 
 def test_answers_without_confidences_have_no_shares(tmp_path: Path) -> None:
