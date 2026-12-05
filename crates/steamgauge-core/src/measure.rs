@@ -388,13 +388,29 @@ fn beyond_the_first(
 ///
 /// Fails if the labels or the readings are missing or unreadable.
 pub fn agreement(out_dir: &Path, app_id: u32, reference: &Path) -> Result<ClaimAgreement> {
-    let labels: Vec<ClaimLabel> = serde_json::from_slice(
+    agreement_in(out_dir, app_id, reference, None)
+}
+
+/// As [`agreement`], scoring only labels written in this Steam language.
+///
+/// # Errors
+///
+/// Fails if the labels or the readings are missing or unreadable.
+pub fn agreement_in(
+    out_dir: &Path,
+    app_id: u32,
+    reference: &Path,
+    language: Option<&str>,
+) -> Result<ClaimAgreement> {
+    let mut labels: Vec<ClaimLabel> = serde_json::from_slice(
         &std::fs::read(reference.join("labels.json")).map_err(|error| {
             crate::Error::unless_missing(error, || crate::Error::NoReferenceSet {
                 path: reference.join("labels.json"),
             })
         })?,
     )?;
+
+    labels.retain(|label| language.is_none_or(|only| label.language == only));
 
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
     let joined = join_by_span(out_dir, app_id, reference, &labels)?;
@@ -1318,6 +1334,38 @@ mod tests {
             Some(("Bugs and crashes", 1))
         );
         assert_eq!(row("bugs").mistaken_for, None);
+    }
+
+    #[test]
+    fn a_language_scores_only_the_labels_in_it() {
+        let out = crate::tempdir::Dir::new();
+        let snapshot = crate::read::tests::read_corpus_of(out.path(), 1);
+        crate::read::tests::write_readings(
+            &snapshot.join("readings.parquet"),
+            &[(
+                "1",
+                "Bugs everywhere.",
+                (0, 16),
+                Some("bugs"),
+                "complaint",
+                None,
+            )],
+        );
+        let reference = out.path().join("reference");
+        write_labels(
+            &reference,
+            &[
+                label("1", 0, (0, 16), "bugs", "complaint", false),
+                ClaimLabel {
+                    language: "russian".to_owned(),
+                    ..label("1", 1, (17, 37), "audio", "complaint", false)
+                },
+            ],
+        );
+
+        let found = agreement_in(out.path(), 1, &reference, Some("english")).unwrap();
+        assert_eq!((found.matched, found.unjoined), (1, 0));
+        assert_eq!((found.answered, found.agreed), (1, 1));
     }
 
     #[test]

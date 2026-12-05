@@ -368,6 +368,9 @@ enum Command {
         /// agreement.
         #[arg(long)]
         labels: Option<String>,
+        /// Score only claims whose label has this Steam language tag, such as `english`.
+        #[arg(long)]
+        language: Option<String>,
     },
 
     /// Draw the share of a labelled set that a second labeller should read.
@@ -467,6 +470,9 @@ enum Command {
         /// says how often two people answer a claim alike.
         #[arg(long)]
         base: Option<String>,
+        /// Count only claims whose label has this Steam language tag, such as `russian`.
+        #[arg(long)]
+        language: Option<String>,
     },
 
     /// Score the reader against a label two labellers both reached, and say how often they
@@ -1368,7 +1374,14 @@ fn labelled_work(command: &Command) -> Option<Result<()>> {
             out,
             reference,
             labels,
-        } => run_measure_claims(app_ids, out, reference, labels.as_deref()),
+            language,
+        } => run_measure_claims(
+            app_ids,
+            out,
+            reference,
+            labels.as_deref(),
+            language.as_deref(),
+        ),
         Command::SecondOpinion {
             app_ids,
             reference,
@@ -1391,7 +1404,14 @@ fn labelled_work(command: &Command) -> Option<Result<()>> {
             reference,
             labels,
             base,
-        } => run_compare_labels(app_ids, reference, base.as_deref(), labels),
+            language,
+        } => run_compare_labels(
+            app_ids,
+            reference,
+            base.as_deref(),
+            labels,
+            language.as_deref(),
+        ),
         Command::Ceiling {
             app_ids,
             out,
@@ -3550,6 +3570,7 @@ fn run_compare_labels(
     reference: &Path,
     base: Option<&str>,
     labels: &str,
+    language: Option<&str>,
 ) -> Result<()> {
     let base_of = |dir: &Path| {
         base.map_or_else(
@@ -3590,9 +3611,10 @@ fn run_compare_labels(
     let several = wanted.len() > 1;
     for app_id in wanted {
         let dir = reference.join(app_id.to_string());
-        let pairs = steamgauge_core::reliability::paired(
+        let pairs = steamgauge_core::reliability::paired_in(
             &base_of(&dir),
             &dir.join(labels).join("labels.json"),
+            language,
         )?;
         let found = steamgauge_core::reliability::over(&pairs);
 
@@ -3654,6 +3676,7 @@ fn run_measure_claims(
     out: &Path,
     reference: &Path,
     labels: Option<&str>,
+    language: Option<&str>,
 ) -> Result<()> {
     let mut every = Vec::new();
 
@@ -3662,7 +3685,7 @@ fn run_measure_claims(
         if let Some(which) = labels {
             set = set.join(which);
         }
-        let found = steamgauge_core::measure::agreement(out, app_id, &set)?;
+        let found = steamgauge_core::measure::agreement_in(out, app_id, &set, language)?;
 
         println!("\napp {app_id}");
         println!(

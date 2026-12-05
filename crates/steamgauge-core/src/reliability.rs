@@ -76,13 +76,28 @@ impl Paired {
 ///
 /// Fails if either file is missing or is not a list of labels.
 pub fn paired(first: &std::path::Path, second: &std::path::Path) -> Result<Paired> {
+    paired_in(first, second, None)
+}
+
+/// As [`paired`], counting only labels written in this Steam language, on both sides.
+///
+/// # Errors
+///
+/// Fails if either file is missing or is not a list of labels.
+pub fn paired_in(
+    first: &std::path::Path,
+    second: &std::path::Path,
+    language: Option<&str>,
+) -> Result<Paired> {
     let read = |path: &std::path::Path| -> Result<Vec<ClaimLabel>> {
         let bytes = std::fs::read(path).map_err(|error| {
             crate::Error::unless_missing(error, || crate::Error::NoReferenceSet {
                 path: path.to_path_buf(),
             })
         })?;
-        Ok(serde_json::from_slice(&bytes)?)
+        let mut labels: Vec<ClaimLabel> = serde_json::from_slice(&bytes)?;
+        labels.retain(|label| language.is_none_or(|only| label.language == only));
+        Ok(labels)
     };
 
     let (left, right) = (read(first)?, read(second)?);
@@ -399,6 +414,30 @@ mod tests {
         assert_eq!((contested.flagged, contested.flagged_agreed), (2, 1));
         assert!((contested.first_share.unwrap() - 0.25).abs() < 1e-9);
         assert!((contested.second_share.unwrap() - 0.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_language_pairs_only_the_labels_in_it() {
+        let dir = crate::tempdir::Dir::new();
+        let (first, second) = (
+            dir.path().join("first.json"),
+            dir.path().join("second.json"),
+        );
+        let labels = [
+            label("1", 0, "bugs", false),
+            ClaimLabel {
+                language: "russian".to_owned(),
+                ..label("1", 1, "story", false)
+            },
+        ];
+        for path in [&first, &second] {
+            std::fs::write(path, serde_json::to_vec(&labels).unwrap()).unwrap();
+        }
+
+        let found = paired_in(&first, &second, Some("russian")).unwrap();
+        let subjects: Vec<&str> = found.both.iter().map(|(a, _)| a.subject.as_str()).collect();
+        assert_eq!(subjects, ["story"]);
+        assert_eq!((found.only_first, found.only_second), (0, 0));
     }
 
     #[test]
