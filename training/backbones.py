@@ -71,6 +71,8 @@ BACKBONES: dict[str, Backbone] = {
     "jhu-clsp/mmBERT-base": Backbone("ca5b84ba39fb0531402e727a3d9a50626d9f522c"),
     # Safetensors conversion of main.
     "jhu-clsp/mmBERT-small": Backbone("461475a70b192efcbb760df5541d3825b07c4d5b"),
+    # Gated: a reader fine-tuned from it carries the Gemma Terms of Use.
+    "google/embeddinggemma-300m": Backbone("57c266a740f537b4dc058e1b0cda161fd15afa75"),
     "ibm-granite/granite-embedding-311m-multilingual-r2": Backbone(
         "44399559930365213510b1ee2eb15ded83374f0e"
     ),
