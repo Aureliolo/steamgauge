@@ -77,6 +77,11 @@ answered too.
 A claim can fairly sit under two subjects, so the person also judged whether the reader's
 subject, where it differed, would do as well.
 
+Two people name the same subject for 66.7% of English claims. That is the ceiling for a figure
+against one person. The reader's 84.8% against one person and 98.6% for a subject the person
+accepts sit beside it. `compare-labels --base gold/<one> --labels gold/<other> --language english`
+reproduces the 66.7%.
+
 ### Russian
 
 A second person answered 255 Russian claims, blind.

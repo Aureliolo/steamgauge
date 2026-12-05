@@ -214,7 +214,7 @@ def score(
 # The shares every reader is compared at. Each reader's own lines put it at its own coverage, so
 # two readers' accuracies where answered are figures for different amounts of work. Answering
 # the same share of the same claims, most confident first, they are figures for the same work.
-SHARES = (0.8, 0.9)
+SHARES = (0.5, 0.7, 0.8, 0.9, 1.0)
 
 
 def accuracy_at_shares(
