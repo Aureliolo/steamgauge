@@ -509,6 +509,25 @@ fn revisit_draws_only_the_claims_a_file_names_and_counts_the_rest() {
         assert!(!written.contains("SECRETGIVEN"), "{written}");
     }
 
+    let placed = dir.path().join("placed.jsonl");
+    std::fs::write(&placed, row("501", &one["start"], &one["end"])).unwrap();
+    let done = ran(
+        dir.path(),
+        &[
+            "revisit",
+            "--claims",
+            text(&placed),
+            "--reference",
+            text(&reference),
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        !done.out.lines().any(|line| line.starts_with("unplaced")),
+        "{}",
+        done.out
+    );
+
     let done = ran(
         dir.path(),
         &[

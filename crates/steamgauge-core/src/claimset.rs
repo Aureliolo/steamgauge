@@ -2416,6 +2416,64 @@ mod tests {
     }
 
     #[test]
+    fn a_revisit_of_named_claims_draws_only_those_and_counts_the_ones_nobody_holds() {
+        let root = std::env::temp_dir().join(format!("steamgauge-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for app_id in [1_u32, 2] {
+            let dir = root.join(app_id.to_string());
+            std::fs::create_dir_all(&dir).unwrap();
+            let drawn = DrawnReview {
+                app_id,
+                ..review("r1", &["You cannot remap the keys."])
+            };
+            std::fs::write(
+                dir.join("sample.json"),
+                serde_json::to_vec(&[drawn]).unwrap(),
+            )
+            .unwrap();
+            let label = ClaimLabel {
+                end: 26,
+                ..a_label(app_id, "r1", 0, "random", "controls")
+            };
+            std::fs::write(
+                dir.join("labels.json"),
+                serde_json::to_vec(&[label]).unwrap(),
+            )
+            .unwrap();
+            kept(&dir, &[("r1", "You cannot remap the keys.")]);
+        }
+        let key = |app_id: u32, review_id: &str, end: u32| ClaimKey {
+            app_id,
+            review_id: review_id.to_owned(),
+            start: 0,
+            end,
+        };
+        let named = |keys: &[ClaimKey]| Question {
+            claims: keys.iter().cloned().collect(),
+            ..Question::default()
+        };
+
+        let drawn = draw_revisits(&root, &[named(&[key(1, "r1", 26)])], 40).unwrap();
+        let drew: Vec<u32> = drawn.sets.iter().map(|set| set.app_id).collect();
+        assert_eq!(drew, vec![1], "a claim nobody named is not asked");
+        assert_eq!(drawn.unplaced, 0, "a claim a set holds is placed");
+
+        let drawn = draw_revisits(
+            &root,
+            &[named(&[
+                key(1, "r1", 26),
+                key(1, "r9", 26),
+                key(2, "r1", 99),
+            ])],
+            40,
+        )
+        .unwrap();
+        assert_eq!(drawn.unplaced, 2);
+        assert_eq!(drawn.sets.len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_revisit_reaches_games_labelled_only_to_teach_and_clears_what_it_replaced() {
         let root = std::env::temp_dir().join(format!("steamgauge-revisits-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
