@@ -388,13 +388,29 @@ fn beyond_the_first(
 ///
 /// Fails if the labels or the readings are missing or unreadable.
 pub fn agreement(out_dir: &Path, app_id: u32, reference: &Path) -> Result<ClaimAgreement> {
-    let labels: Vec<ClaimLabel> = serde_json::from_slice(
+    agreement_in(out_dir, app_id, reference, None)
+}
+
+/// As [`agreement`], scoring only labels written in this Steam language.
+///
+/// # Errors
+///
+/// Fails if the labels or the readings are missing or unreadable.
+pub fn agreement_in(
+    out_dir: &Path,
+    app_id: u32,
+    reference: &Path,
+    language: Option<&str>,
+) -> Result<ClaimAgreement> {
+    let mut labels: Vec<ClaimLabel> = serde_json::from_slice(
         &std::fs::read(reference.join("labels.json")).map_err(|error| {
             crate::Error::unless_missing(error, || crate::Error::NoReferenceSet {
                 path: reference.join("labels.json"),
             })
         })?,
     )?;
+
+    labels.retain(|label| language.is_none_or(|only| label.language == only));
 
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
     let joined = join_by_span(out_dir, app_id, reference, &labels)?;

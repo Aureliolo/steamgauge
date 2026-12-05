@@ -76,13 +76,28 @@ impl Paired {
 ///
 /// Fails if either file is missing or is not a list of labels.
 pub fn paired(first: &std::path::Path, second: &std::path::Path) -> Result<Paired> {
+    paired_in(first, second, None)
+}
+
+/// As [`paired`], counting only labels written in this Steam language, on both sides.
+///
+/// # Errors
+///
+/// Fails if either file is missing or is not a list of labels.
+pub fn paired_in(
+    first: &std::path::Path,
+    second: &std::path::Path,
+    language: Option<&str>,
+) -> Result<Paired> {
     let read = |path: &std::path::Path| -> Result<Vec<ClaimLabel>> {
         let bytes = std::fs::read(path).map_err(|error| {
             crate::Error::unless_missing(error, || crate::Error::NoReferenceSet {
                 path: path.to_path_buf(),
             })
         })?;
-        Ok(serde_json::from_slice(&bytes)?)
+        let mut labels: Vec<ClaimLabel> = serde_json::from_slice(&bytes)?;
+        labels.retain(|label| language.is_none_or(|only| label.language == only));
+        Ok(labels)
     };
 
     let (left, right) = (read(first)?, read(second)?);

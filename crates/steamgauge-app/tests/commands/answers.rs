@@ -780,6 +780,38 @@ fn compare_labels_counts_where_two_readings_differ() {
     assert!(!done.out.contains("pooled over every set"), "{}", done.out);
 }
 
+/// Marks the first `count` labels in a file as written in Russian.
+fn mark_russian(path: &Path, count: usize) {
+    let mut rows = array(path);
+    for row in rows.iter_mut().take(count) {
+        row["language"] = json!("russian");
+    }
+    std::fs::write(path, serde_json::to_vec(&rows).unwrap()).unwrap();
+}
+
+#[test]
+fn compare_labels_counts_one_language_with_language() {
+    let dir = Dir::new();
+    let (_, reference) = labelled(dir.path());
+    for name in ["labels.json", "second/labels.json"] {
+        mark_russian(&reference.join("5").join(name), 3);
+    }
+    let done = ran(
+        dir.path(),
+        &[
+            "compare-labels",
+            "5",
+            "--reference",
+            text(&reference),
+            "--language",
+            "russian",
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    let line = "  3 claims read twice, 0 only once";
+    assert!(has_line(&done.out, line), "{line}\n{}", done.out);
+}
+
 #[test]
 fn compare_labels_pools_the_games_it_is_given() {
     let dir = Dir::new();
@@ -869,6 +901,42 @@ fn measure_claims_says_how_many_labelled_claims_no_reading_corresponds_to() {
     let line = "  1 labelled claims have no claim holding their words in this download (cut \
                 differently by this build, edited or removed), so no reading corresponds to them";
     assert!(has_line(&done.out, line), "{line}\n{}", done.out);
+}
+
+#[test]
+fn measure_claims_scores_one_language_with_language() {
+    let dir = Dir::new();
+    let (library, reference) = labelled(dir.path());
+    let gold = reference.join("5").join("gold").join("someone");
+    std::fs::create_dir_all(&gold).unwrap();
+    std::fs::copy(
+        reference.join("5").join("labels.json"),
+        gold.join("labels.json"),
+    )
+    .unwrap();
+    mark_russian(&gold.join("labels.json"), 1);
+    let done = ran(
+        dir.path(),
+        &[
+            "measure-claims",
+            "5",
+            "--out",
+            text(&library),
+            "--reference",
+            text(&reference),
+            "--labels",
+            "gold/someone",
+            "--language",
+            "english",
+        ],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        done.out
+            .contains("  3 labelled claims found in the readings"),
+        "{}",
+        done.out
+    );
 }
 
 #[test]
