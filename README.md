@@ -25,7 +25,9 @@ Take the installer or portable archive for your system from the
 manager:
 
 ```powershell
-# Windows
+# Windows: the installer
+winget install Aureliolo.SteamGauge
+# Windows: the portable program, with a Start menu shortcut
 scoop bucket add aureliolo https://github.com/Aureliolo/steamgauge
 scoop install aureliolo/steamgauge
 ```
