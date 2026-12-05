@@ -9,6 +9,9 @@
 # because a floor promises that every version above it will do, and OSV-Scanner and Scorecard
 # read it as the version in use.
 torch>=2.13
+# torch.compile (--compile) needs Triton, which PyTorch ships only for Linux. Each torch minor
+# release is guaranteed to work with one Triton minor release only, and torch 2.15 builds against 3.9.
+triton-windows>=3.9,<3.10; sys_platform == "win32"
 # Held below 5 and 1 deliberately. Training is fine on transformers 5, and measured a shade
 # better on one epoch, but `.half()` then the TorchScript ONNX exporter leaves
 # LayerNormalization with one float input and one half one, and onnxruntime refuses the graph.

@@ -47,5 +47,6 @@ tokenizers==0.22.2
 torch==2.15.0+cu132
 tqdm==4.70.1
 transformers==4.57.6
+triton-windows==3.9.0.post30
 typing-extensions==4.16.0
 urllib3==2.8.0

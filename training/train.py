@@ -1354,6 +1354,16 @@ def refuse_graphs(args: argparse.Namespace, device: str) -> None:
         raise SystemExit(msg)
 
 
+def refuse_compile(args: argparse.Namespace, device: str) -> None:
+    """Refuse compiling where there is no card, or beside CUDA graphs."""
+    if args.compile and device != "cuda":
+        msg = "--compile builds kernels for a card, and there is none"
+        raise SystemExit(msg)
+    if args.compile and args.cuda_graphs:
+        msg = "--compile and --cuda-graphs are two ways to cut the launches of one pass: pick one"
+        raise SystemExit(msg)
+
+
 def refuse_averaging(args: argparse.Namespace) -> None:
     """Refuse a weight average beside the settings it cannot run with."""
     if args.lora_rank and args.ema > 0:
@@ -1595,6 +1605,10 @@ def training_passes(setup: Setup, micro: int) -> dict[str, Callable[..., tuple[t
         for parameter in model.parameters():
             if parameter.requires_grad:
                 parameter.grad = torch.zeros_like(parameter)
+    if args.compile:
+        # Every claim is padded to --max-length, so the shape is fixed and each pass compiles
+        # once, and again for an epoch's short last batch.
+        passes = {name: torch.compile(each, dynamic=False) for name, each in passes.items()}
     return passes
 
 
@@ -1940,6 +1954,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     hold_card_memory(args.card_memory, device)
     refuse_graphs(args, device)
+    refuse_compile(args, device)
     tokenizer: PreTrainedTokenizerBase = backbones.load(AutoTokenizer, args.backbone)
     refuse_averaging(args)
     model = prepared_reader(args, data.subjects, tokenizer, device)
@@ -2168,6 +2183,13 @@ def parse() -> argparse.Namespace:
         help="record each training pass, forward and backward, as a CUDA graph and replay it: "
         "one launch a pass rather than thousands from Python, so the card runs at its own pace "
         "whatever holds the processor. Drops each epoch's short last batch",
+    )
+    parser.add_argument(
+        "--compile",
+        action="store_true",
+        help="compile each training pass with torch.compile, which fuses its small kernels. "
+        "Every claim is already padded to --max-length, so a pass compiles once for its shape. "
+        "Needs Triton, which Windows takes from triton-windows",
     )
     parser.add_argument("--split-seed", type=int, default=1)
     parser.add_argument(
