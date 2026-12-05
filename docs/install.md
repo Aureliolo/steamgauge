@@ -13,6 +13,8 @@ portable archive for each system.
 ## With a package manager
 
 ```powershell
+# Windows: the installer
+winget install Aureliolo.SteamGauge
 # Windows: the portable program, with a Start menu shortcut
 scoop bucket add aureliolo https://github.com/Aureliolo/steamgauge
 scoop install aureliolo/steamgauge
@@ -63,7 +65,7 @@ checks out. [SECURITY.md](../SECURITY.md#updates-from-the-window) lists the chec
 
 | Installed with | Updated by |
 |---|---|
-| The Windows setup | **Update now** |
+| The Windows setup, winget | **Update now**, or `winget upgrade Aureliolo.SteamGauge` |
 | The macOS app, Homebrew | **Update now**, or `brew upgrade --cask --greedy steamgauge` |
 | The `.deb` or `.rpm` | **Update now**, which asks for your password |
 | Scoop | `scoop update steamgauge` |

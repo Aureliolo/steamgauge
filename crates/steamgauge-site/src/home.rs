@@ -89,10 +89,9 @@ struct Way {
 
 const WAYS: [Way; 5] = [
     Way {
-        id: "windows",
+        id: "winget",
         name: "Windows",
-        command: "curl.exe -fLO RELEASE/steamgauge-VERSION-windows-x64-setup.exe\n\
-                  .\\steamgauge-VERSION-windows-x64-setup.exe",
+        command: "winget install Aureliolo.SteamGauge",
         note: "Windows 10 or 11 on x64. The setup installs for your user alone, with no \
                administrator rights. Reads on any graphics card with DirectX 12, or on the \
                processor.",
@@ -206,7 +205,7 @@ pub(crate) fn html(version: &str, picture: &Picture) -> String {
     let _ = write!(
         page,
         "</div>\n<section class=\"step\">\n<h2 id=\"install\">Install</h2>\n{}\n\
-         <p class=\"note\">Scoop and Homebrew check each download against the release's signed \
+         <p class=\"note\">winget, Scoop and Homebrew check each download against the release's signed \
          <code>SHA256SUMS</code>. <a href=\"install.html\">Install</a> has the archives, how \
          to check a download, the first launch and upgrading.</p>\n\
          </section>\n\
@@ -306,7 +305,7 @@ mod tests {
             );
         }
         assert!(page.contains(
-            "id=\"pick-install-windows\" aria-controls=\"panel-install-windows\" checked>"
+            "id=\"pick-install-winget\" aria-controls=\"panel-install-winget\" checked>"
         ));
         assert!(page.contains(
             "https://github.com/Aureliolo/steamgauge/releases/download/v9.8.7/\
@@ -348,7 +347,7 @@ mod tests {
         assert!(page.contains("width=\"10\" height=\"20\""));
         let text = text("9.8.7");
         assert!(text.starts_with("# SteamGauge\n\n"), "{text}");
-        assert!(text.contains("steamgauge-9.8.7-windows-x64-setup.exe"));
+        assert!(text.contains("winget install Aureliolo.SteamGauge"));
         assert!(text.contains("See [Accuracy](accuracy.md)."));
     }
 }

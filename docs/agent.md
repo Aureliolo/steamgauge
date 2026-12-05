@@ -11,7 +11,7 @@ installer put it:
 
 | Installed with | The program |
 |---|---|
-| The Windows setup | `%LOCALAPPDATA%\SteamGauge\steamgauge.exe` |
+| The Windows setup, or winget | `%LOCALAPPDATA%\SteamGauge\steamgauge.exe` |
 | The macOS app | `/Applications/SteamGauge.app/Contents/MacOS/steamgauge` |
 | Scoop, Homebrew, the `.deb` or the `.rpm` | `steamgauge`, on the `PATH` |
 

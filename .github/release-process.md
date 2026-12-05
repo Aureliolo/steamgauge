@@ -171,9 +171,6 @@ Each run writes the manifests from the published release and tests them with the
 Only the second checks the setup program against the release and opens the pull request with
 `tools/release/winget-submit.sh`. A further dispatch for the same version finds the open pull
 request and opens no second one.
-
-The first package's pull request is already open upstream, so nothing is submitted until it merges.
-
 One-off setup for the dispatch:
 
 1. Make a **classic** token with only the `public_repo` scope and an expiry, since no
