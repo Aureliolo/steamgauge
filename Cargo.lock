@@ -5445,7 +5445,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "steamgauge-app"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "arrow",
@@ -5483,7 +5483,7 @@ dependencies = [
 
 [[package]]
 name = "steamgauge-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "arrow",
  "csv",
@@ -5513,7 +5513,7 @@ dependencies = [
 
 [[package]]
 name = "steamgauge-site"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -5526,7 +5526,7 @@ dependencies = [
 
 [[package]]
 name = "steamgauge-stand-ins"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "percent-encoding",
  "serde_json",
