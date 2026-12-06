@@ -913,6 +913,24 @@
     "split_wrong": false
   },
   {
+    "review_id": "155570155",
+    "index": 2,
+    "app_id": 1665460,
+    "language": "english",
+    "subset": "mined",
+    "start": 142,
+    "end": 196,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "licensing",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "155882595",
     "index": 0,
     "app_id": 1665460,

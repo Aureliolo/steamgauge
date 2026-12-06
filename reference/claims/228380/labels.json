@@ -2038,6 +2038,110 @@
     ]
   },
   {
+    "review_id": "190948404",
+    "index": 0,
+    "app_id": 228380,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 55,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "190948404",
+    "index": 1,
+    "app_id": 228380,
+    "language": "english",
+    "subset": "random",
+    "start": 57,
+    "end": 108,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "190948404",
+    "index": 2,
+    "app_id": 228380,
+    "language": "english",
+    "subset": "random",
+    "start": 109,
+    "end": 261,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "difficulty",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "gameplay",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "190948404",
+    "index": 3,
+    "app_id": 228380,
+    "language": "english",
+    "subset": "random",
+    "start": 262,
+    "end": 433,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "difficulty",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "190948404",
+    "index": 4,
+    "app_id": 228380,
+    "language": "english",
+    "subset": "random",
+    "start": 436,
+    "end": 685,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "gameplay",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": true,
+    "also": [
+      {
+        "subject": "difficulty",
+        "polarity": "complaint"
+      },
+      {
+        "subject": "audio",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
     "review_id": "192270756",
     "index": 0,
     "app_id": 228380,

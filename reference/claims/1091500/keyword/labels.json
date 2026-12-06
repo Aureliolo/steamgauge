@@ -329,22 +329,6 @@
     "also": []
   },
   {
-    "review_id": "122491125",
-    "index": 59,
-    "app_id": 1091500,
-    "language": "english",
-    "subset": "keyword",
-    "start": 6971,
-    "end": 7016,
-    "produced_by": "claude-fable-5-1",
-    "subject": "gameplay",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "122600166",
     "index": 1,
     "app_id": 1091500,
@@ -1830,6 +1814,24 @@
         "polarity": "complaint"
       }
     ]
+  },
+  {
+    "review_id": "202230683",
+    "index": 23,
+    "app_id": 1091500,
+    "language": "english",
+    "subset": "mined",
+    "start": 2386,
+    "end": 2451,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "offtopic",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
   },
   {
     "review_id": "202279409",

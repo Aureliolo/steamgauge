@@ -16712,29 +16712,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "184087261",
-    "index": 0,
-    "app_id": 1888930,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 19,
-    "taxonomy": "c93bb64b1f20",
-    "produced_by": "claude-fable-5-1",
-    "subject": "story",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false,
-    "also": [
-      {
-        "subject": "verdict",
-        "polarity": "praise"
-      }
-    ]
-  },
-  {
     "review_id": "184219005",
     "index": 0,
     "app_id": 1888930,
@@ -21913,29 +21890,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "218561263",
-    "index": 0,
-    "app_id": 1888930,
-    "language": "russian",
-    "subset": "random",
-    "start": 0,
-    "end": 338,
-    "taxonomy": "05cc9b670ad4",
-    "produced_by": "claude-fable-5-1",
-    "subject": "graphics",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": true,
-    "split_wrong": false,
-    "also": [
-      {
-        "subject": "performance",
-        "polarity": "praise"
-      }
-    ]
-  },
-  {
     "review_id": "218736254",
     "index": 0,
     "app_id": 1888930,
@@ -22976,5 +22930,41 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": true
+  },
+  {
+    "review_id": "236122439",
+    "index": 0,
+    "app_id": 1888930,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 111,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "237629861",
+    "index": 0,
+    "app_id": 1888930,
+    "language": "koreana",
+    "subset": "random",
+    "start": 0,
+    "end": 43,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
   }
 ]

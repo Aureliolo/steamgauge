@@ -123,7 +123,7 @@ at three in four. A language with fewer than 100 labelled claims declines every 
   reader's answer. The one exception is whether the game is VR-only, which `store-facts` records.
 - Every labeller works from one sheet, which `brief` writes from the taxonomy.
 - `second-opinion` and `compare-labels` have a second labeller read part of every set and every
-  held-out game in full: 21,449 of 33,615 claims. They agree on the subject 88.6% of the time
+  held-out game in full: 21,454 of 33,617 claims. They agree on the subject 88.6% of the time
   (Cohen's kappa 0.87) and on praise or complaint 94.9% (0.92).
 - `declined` and `rare-claims` draw teaching sets where the reader is weakest. They are never
   measured on.

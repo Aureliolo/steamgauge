@@ -241,6 +241,9 @@ in thirty.
 
 - Labels are written by Claude models from one category sheet, whose hash is recorded on every
   label. A second labeller reads part of every set blind, and every held-out game in full.
+- A review its writer deleted from Steam leaves every set, and `replace-deleted-reviews` hands
+  out the next review of its draw in its place. A `retrieved` place goes to the keyword draw. A
+  `declined` place in a game the library holds no reading of goes to the random draw.
 - Games are split into training, validation and held-out by a hash of their app ID. The held-out
   games choose nothing, and every public figure is theirs.
 - Teaching draws (`declined`, `rare-claims`, `retrieved`, `multilingual`) never count in a

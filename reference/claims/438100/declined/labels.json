@@ -375,24 +375,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "145247442",
-    "index": 2,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "declined",
-    "start": 158,
-    "end": 209,
-    "taxonomy": "05cc9b670ad4",
-    "produced_by": "claude-fable-5-1",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false,
-    "also": []
-  },
-  {
     "review_id": "145350182",
     "index": 17,
     "app_id": 438100,

@@ -1113,24 +1113,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "46479146",
-    "index": 23,
-    "app_id": 228380,
-    "language": "english",
-    "subset": "declined",
-    "start": 2265,
-    "end": 2295,
-    "taxonomy": "05cc9b670ad4",
-    "produced_by": "claude-fable-5-1",
-    "subject": "offtopic",
-    "polarity": "neutral",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": false,
-    "also": []
-  },
-  {
     "review_id": "46953597",
     "index": 0,
     "app_id": 228380,

@@ -683,22 +683,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "145526140",
-    "index": 0,
-    "app_id": 2357570,
-    "language": "schinese",
-    "subset": "declined",
-    "start": 0,
-    "end": 71,
-    "produced_by": "claude-fable-5-1",
-    "subject": "community",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": true
-  },
-  {
     "review_id": "147141534",
     "index": 39,
     "app_id": 2357570,

@@ -1100,9 +1100,12 @@ pub fn claim_in_capture(
 /// A claim goes to the first subject it matches, and the quota is filled round-robin. Every review
 /// carries `subset: "keyword"`, kept out of prevalence figures.
 ///
+/// The words are in the capture, so a game nobody has read is drawn too, cut as a reading cuts
+/// one unless told otherwise.
+///
 /// # Errors
 ///
-/// Fails if there is no capture, no reading, or the reading was cut by another splitter.
+/// Fails if there is no capture, or its reading cannot be read.
 pub fn draw_by_keyword(
     out_dir: &Path,
     app_id: u32,
@@ -1112,17 +1115,14 @@ pub fn draw_by_keyword(
     only: &[String],
 ) -> Result<KeywordDraw> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
-    let reading: crate::read::ReadReport = serde_json::from_slice(
-        &std::fs::read(snapshot.join("reading.json")).map_err(|error| {
-            crate::Error::unless_missing(error, || crate::Error::NoClassifications {
-                path: snapshot.join("reading.json"),
-            })
-        })?,
-    )?;
+    let depth = match std::fs::read(snapshot.join("reading.json")) {
+        Ok(reading) => serde_json::from_slice::<crate::read::ReadReport>(&reading)?.depth,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => crate::read::Depth::default(),
+        Err(error) => return Err(error.into()),
+    };
 
     let already = already_drawn(dir);
 
-    let depth = reading.depth;
     let mut by_subject: Vec<crate::bounded::Smallest<[u8; 32], (String, crate::claims::Span)>> =
         crate::rare_subjects::KEYWORDS
             .iter()
@@ -3250,6 +3250,49 @@ mod tests {
         counted.sort_unstable();
         assert_eq!(matched, ["compatibility", "mods", "policy", "vr"]);
         assert_eq!(counted, matched);
+    }
+
+    #[test]
+    fn a_keyword_draw_cuts_a_game_as_its_reading_did_and_an_unread_one_as_a_reading_would() {
+        let out = crate::tempdir::Dir::new();
+        let snapshot = out.path().join("appid=1").join("snapshot=1");
+        let row = serde_json::json!({"recommendationid": "0", "language": "english",
+                                     "review": "The combat is fine. DENUVO again."});
+        let mut writer =
+            crate::capture::CaptureWriter::create(&snapshot.join("shard-0000.parquet"), 1).unwrap();
+        writer.write(&[&row]).unwrap();
+        writer.close().unwrap();
+        let claims = || {
+            draw_by_keyword(out.path(), 1, &out.path().join("set"), 1, 1, &[]).map(|draw| {
+                draw.drawn
+                    .iter()
+                    .map(|review| review.claims.len())
+                    .sum::<usize>()
+            })
+        };
+
+        assert_eq!(claims().unwrap(), 2, "no reading, so a sentence is a claim");
+
+        std::fs::write(
+            snapshot.join("reading.json"),
+            serde_json::to_string(&crate::read::tests::reading_with(
+                &serde_json::json!({"depth": "shallow"}),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            claims().unwrap(),
+            1,
+            "read whole, so the review is the claim"
+        );
+
+        std::fs::remove_file(snapshot.join("reading.json")).unwrap();
+        std::fs::create_dir(snapshot.join("reading.json")).unwrap();
+        assert!(
+            claims().is_err(),
+            "a reading that cannot be read is not taken for none"
+        );
     }
 
     #[test]

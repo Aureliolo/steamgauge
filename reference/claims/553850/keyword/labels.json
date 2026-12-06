@@ -2167,6 +2167,24 @@
     "also": []
   },
   {
+    "review_id": "164630960",
+    "index": 23,
+    "app_id": 553850,
+    "language": "english",
+    "subset": "mined",
+    "start": 2445,
+    "end": 2525,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "policy",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "164643641",
     "index": 0,
     "app_id": 553850,
@@ -3215,6 +3233,33 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": false
+  },
+  {
+    "review_id": "222003022",
+    "index": 0,
+    "app_id": 553850,
+    "language": "english",
+    "subset": "mined",
+    "start": 0,
+    "end": 144,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "bugs",
+        "polarity": "complaint"
+      },
+      {
+        "subject": "verdict",
+        "polarity": "praise"
+      }
+    ]
   },
   {
     "review_id": "222688608",

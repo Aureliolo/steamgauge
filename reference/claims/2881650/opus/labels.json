@@ -3128,23 +3128,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "170798420",
-    "index": 0,
-    "app_id": 2881650,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 4,
-    "taxonomy": "dc064c24a9bb",
-    "produced_by": "claude-opus-5",
-    "subject": "offtopic",
-    "polarity": "neutral",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "171059769",
     "index": 0,
     "app_id": 2881650,
@@ -3347,6 +3330,24 @@
     "confidence": "low",
     "ambiguous": true,
     "split_wrong": false
+  },
+  {
+    "review_id": "177313941",
+    "index": 0,
+    "app_id": 2881650,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 27,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-opus-5-5",
+    "subject": "multiplayer",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
   },
   {
     "review_id": "178063433",

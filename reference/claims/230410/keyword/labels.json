@@ -1149,23 +1149,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "19246046",
-    "index": 58,
-    "app_id": 230410,
-    "language": "german",
-    "subset": "keyword",
-    "start": 5954,
-    "end": 6049,
-    "taxonomy": "a05d00cf2f39",
-    "produced_by": "claude-fable-5-1",
-    "subject": "community",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "194217766",
     "index": 4,
     "app_id": 230410,
@@ -2954,6 +2937,29 @@
     "ambiguous": false,
     "split_wrong": false,
     "also": []
+  },
+  {
+    "review_id": "53789567",
+    "index": 3,
+    "app_id": 230410,
+    "language": "english",
+    "subset": "mined",
+    "start": 367,
+    "end": 516,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "difficulty",
+        "polarity": "complaint"
+      }
+    ]
   },
   {
     "review_id": "54413333",

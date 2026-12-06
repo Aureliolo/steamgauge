@@ -1120,6 +1120,29 @@
     "split_wrong": false
   },
   {
+    "review_id": "119601402",
+    "index": 1,
+    "app_id": 438100,
+    "language": "english",
+    "subset": "mined",
+    "start": 101,
+    "end": 231,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "monetisation",
+        "polarity": "neutral"
+      }
+    ]
+  },
+  {
     "review_id": "119602652",
     "index": 6,
     "app_id": 438100,

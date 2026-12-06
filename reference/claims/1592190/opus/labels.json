@@ -288,22 +288,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "123037623",
-    "index": 0,
-    "app_id": 1592190,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 20,
-    "produced_by": "claude-opus-5",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": true,
-    "split_wrong": false
-  },
-  {
     "review_id": "123038213",
     "index": 0,
     "app_id": 1592190,
@@ -2542,6 +2526,24 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": false
+  },
+  {
+    "review_id": "130365423",
+    "index": 0,
+    "app_id": 1592190,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 46,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-opus-5-5",
+    "subject": "offtopic",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "low",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
   },
   {
     "review_id": "130509622",

@@ -476,24 +476,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "140059790",
-    "index": 0,
-    "app_id": 555160,
-    "language": "english",
-    "subset": "retrieved",
-    "start": 0,
-    "end": 44,
-    "taxonomy": "48c9082cb743",
-    "produced_by": "claude-opus-5-5",
-    "subject": "vr",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false,
-    "also": []
-  },
-  {
     "review_id": "140067410",
     "index": 13,
     "app_id": 555160,

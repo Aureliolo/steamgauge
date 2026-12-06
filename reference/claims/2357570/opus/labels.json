@@ -736,6 +736,24 @@
     "split_wrong": false
   },
   {
+    "review_id": "143975857",
+    "index": 0,
+    "app_id": 2357570,
+    "language": "schinese",
+    "subset": "random",
+    "start": 0,
+    "end": 33,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-opus-5-5",
+    "subject": "policy",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "143982837",
     "index": 0,
     "app_id": 2357570,

@@ -2406,22 +2406,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "209709429",
-    "index": 2,
-    "app_id": 1665460,
-    "language": "portuguese",
-    "subset": "retrieved",
-    "start": 68,
-    "end": 164,
-    "produced_by": "claude-fable-5-1",
-    "subject": "licensing",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "213073244",
     "index": 4,
     "app_id": 1665460,

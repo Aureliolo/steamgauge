@@ -2360,22 +2360,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "205265224",
-    "index": 0,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "retrieved",
-    "start": 0,
-    "end": 20,
-    "produced_by": "claude-fable-5-1",
-    "subject": "community",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "214625338",
     "index": 6,
     "app_id": 438100,

@@ -13552,6 +13552,47 @@
     "split_wrong": false
   },
   {
+    "review_id": "153178811",
+    "index": 0,
+    "app_id": 1372880,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 16,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-opus-5-5",
+    "subject": "verdict",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "153178811",
+    "index": 1,
+    "app_id": 1372880,
+    "language": "english",
+    "subset": "random",
+    "start": 17,
+    "end": 91,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-opus-5-5",
+    "subject": "performance",
+    "polarity": "complaint",
+    "ironic": true,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "updates",
+        "polarity": "complaint"
+      }
+    ]
+  },
+  {
     "review_id": "153184621",
     "index": 0,
     "app_id": 1372880,
@@ -14622,22 +14663,6 @@
     "confidence": "low",
     "ambiguous": true,
     "split_wrong": true
-  },
-  {
-    "review_id": "153216346",
-    "index": 0,
-    "app_id": 1372880,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 53,
-    "produced_by": "claude-opus-5",
-    "subject": "verdict",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": false
   },
   {
     "review_id": "153216638",
