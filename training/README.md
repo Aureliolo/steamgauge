@@ -68,7 +68,8 @@ export. `--greedy` adds ingredients best first and keeps one only while the soup
 ## Publishing
 
 - `claims.jsonl` holds review text and is never committed. What is published is the model and a
-  label set of review ids, claim offsets and labels, built from `reference/claims/`.
+  label set of claim offsets and labels with each review's kept text, built from
+  `reference/claims/`.
 - `publish.py` refuses a row that carries text, and gold answers from a handle
   `reference/people.json` does not name.
 - Publishing pins the three model files by hash in `crates/steamgauge-core/src/reader.rs`.

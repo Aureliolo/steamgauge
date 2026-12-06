@@ -208,8 +208,26 @@ def stage(
         (game / "second").mkdir()
         (game / "second" / "labels.json").write_text(f"[{','.join(second)}]", encoding="utf-8")
     facts_file = tmp_path / "review-facts.jsonl"
+    # U+2028 is a line break to str.splitlines and not to JSONL.
+    texts = {fact["review_id"]: f"text\u2028of {fact['review_id']}" for fact in facts}
+    (game / "reviews.jsonl").write_text(
+        "".join(json.dumps({"review_id": rid, "text": text}) + "\n" for rid, text in texts.items()),
+        encoding="utf-8",
+    )
     facts_file.write_text(
-        "".join(json.dumps({"app_id": 7, "created": 1, **fact}) + "\n" for fact in facts),
+        "".join(
+            json.dumps(
+                {
+                    "app_id": 7,
+                    "created": 1,
+                    "language": "english",
+                    "text_sha256": publish.sha256_text(texts[fact["review_id"]]),
+                    **fact,
+                }
+            )
+            + "\n"
+            for fact in facts
+        ),
         encoding="utf-8",
     )
     people = tmp_path / "people.json"
@@ -221,7 +239,8 @@ def stage(
 
 
 def lines_of(path: Path) -> list[dict[str, object]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    lines = path.read_text(encoding="utf-8").split("\n")
+    return [json.loads(line) for line in lines if line]
 
 
 def test_labels_on_a_review_with_no_facts_are_left_out_and_counted_on_the_card(
@@ -237,7 +256,7 @@ def test_labels_on_a_review_with_no_facts_are_left_out_and_counted_on_the_card(
     assert [name for name, _ in staged][-4:-1] == [
         "acceptable.jsonl",
         "review-facts.jsonl",
-        "fetch_text.py",
+        "review-text.jsonl",
     ]
     assert len(lines_of(staging / "claims.jsonl")) == 1
     assert lines_of(staging / "second-labels.jsonl") == []
@@ -394,10 +413,28 @@ def test_the_card_carries_what_the_rows_say() -> None:
         labelled_by=publish.Credits(labellers={"model-a": 7, "model-b": 3}),
     )
     assert "10 claims from 3 Steam reviews of 2 games" in card
-    assert "Run the `fetch_text.py` of the tag the files come from." in card
+    assert "`review-text.jsonl`" in card
+    assert "fetch_text" not in card
     assert "are not published" not in card
     assert "4 claims have a second label" in card
     assert "| `subject` | 75% | 0.70 |" in card
     assert "| `ambiguous` | 50% | 0.40 |" in card
     assert "model-a (7), model-b (3)" in card
     assert "`splitter`" not in card
+
+
+def test_each_published_review_goes_up_with_its_kept_text_and_nothing_of_its_author(
+    tmp_path: Path,
+) -> None:
+    _, staging = stage(tmp_path, [labelled("r"), labelled("lost")], [{"review_id": "r"}])
+
+    assert lines_of(staging / "review-text.jsonl") == [
+        {"app_id": 7, "review_id": "r", "language": "english", "text": "text\u2028of r"}
+    ]
+
+
+def test_a_review_whose_kept_text_does_not_match_its_fingerprint_stops_the_publish(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(SystemExit, match="review r has no kept text that matches"):
+        stage(tmp_path, [labelled("r")], [{"review_id": "r", "text_sha256": HASH}])

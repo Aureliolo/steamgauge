@@ -9,9 +9,9 @@ release (`v1`, `v2`, ...):
   meaning runs, from the model cache, exactly the files `search_models.rs` pins.
 - `steamgauge-writer`: the local writer's export from `export_writer.py`, the files `writer.rs`
   pins.
-- `game-review-claims`, a dataset: every label, the second labels, the person's gold answers
-  and judgements, what Steam shows about each labelled review, and `fetch_text.py`. Never the
-  review text and never the author: the words are the reviewers' and the author is a person.
+- `game-review-claims`, a dataset: every label, the second labels, the people's gold answers
+  and judgements, what Steam shows about each labelled review, and the text of each of those
+  reviews as the labels' offsets count it. Never the author: the author is a person.
 
 Publishing without pinning would be the one thing worse than not publishing. The tool fetches
 every file from the commit it is pinned to and checks it against its hash, so a model uploaded
@@ -279,9 +279,7 @@ def dataset_card(
             "point a reviewer makes. Part of",
             "[SteamGauge](https://github.com/Aureliolo/steamgauge).",
             "",
-            "The dataset contains no review text and no author information. `fetch_text.py`",
-            "fetches the labelled reviews from Steam's public web API and adds each",
-            "claim's text.",
+            "The dataset holds the text of each labelled review and no author information.",
             "",
             "## Files",
             "",
@@ -291,7 +289,7 @@ def dataset_card(
             "- `acceptable.jsonl`: for some gold claims, whether a subject other than the gold",
             "  one is also acceptable, judged by the person who gave it.",
             "- `review-facts.jsonl`: one row per published review.",
-            "- `fetch_text.py`: adds the text to the claims. Python standard library only.",
+            "- `review-text.jsonl`: one row per published review, with its text.",
             "",
             "## Fields",
             "",
@@ -341,21 +339,15 @@ def dataset_card(
             "`playtime_at_review_minutes`, and the SHA-256 (`text_sha256`) and length in bytes",
             "(`text_bytes`) of the review text the labels were written against.",
             "`censored` lists where Steam's store had put censor marks in that text, each run as",
-            "its first character and its length. The web API returns those words uncensored, so",
-            "`fetch_text.py` puts the marks back before it checks the fingerprint.",
+            "its first character and its length. The text holds those marks as they were shown.",
+            "",
+            "`review-text.jsonl`: `app_id`, `review_id`, `language` and `text`. A claim's",
+            "`start` and `end` are the UTF-8 bytes of `text` it covers, and `text_sha256` is the",
+            "SHA-256 of `text`.",
             "",
             "## Text",
             "",
-            "```",
-            "python fetch_text.py --data . --to claims-with-text.jsonl",
-            "```",
-            "",
-            "`--claims gold.jsonl` or `--claims second-labels.jsonl` does the same for another",
-            "label file. Reviews deleted or edited on Steam since labelling are left out.",
-            "",
-            "Run the `fetch_text.py` of the tag the files come from. A tag with",
-            "`review-facts.jsonl` needs its own: an earlier `fetch_text.py` opens `reviews.jsonl`",
-            "and stops.",
+            "Each review's text is the copy the labels were written against.",
             *left_out,
             "",
             "## Labels",
@@ -371,7 +363,12 @@ def dataset_card(
             "",
             "## Licence",
             "",
-            "CC BY 4.0. Review text is not included.",
+            "The labels, second labels, gold answers, judgements and review facts are CC BY 4.0.",
+            "Credit [SteamGauge](https://github.com/Aureliolo/steamgauge) and, for the gold",
+            "answers, the people named under `gold.jsonl` above.",
+            "",
+            "The review text was written by Steam users, who keep their rights in it. It is",
+            "included so the labels can be read and checked, and CC BY 4.0 does not cover it.",
         ]
     )
 
@@ -620,6 +617,37 @@ def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], li
         if fact["review_id"] in published
     ]
     return (kept[0], kept[1], kept[2], judged), facts, lost
+
+
+def review_text(reference: Path, reviews: list[Row]) -> list[Row]:
+    """Return each published review's kept text, held to the fingerprint its facts carry."""
+    kept: dict[tuple[int, str], str] = {}
+    for game in sorted(path for path in reference.iterdir() if path.is_dir()):
+        for draw in [game, *(game / name for name in TEACHING_SETS)]:
+            if (path := draw / "reviews.jsonl").is_file():
+                for line in path.read_text(encoding="utf-8").split("\n"):
+                    if line.strip():
+                        found = json.loads(line)
+                        kept[int(game.name), str(found["review_id"])] = found["text"]
+    out: list[Row] = []
+    for fact in reviews:
+        text = kept.get((fact["app_id"], str(fact["review_id"])))
+        if text is None or sha256_text(text) != fact.get("text_sha256"):
+            msg = f"review {fact['review_id']} has no kept text that matches its fingerprint"
+            raise SystemExit(msg)
+        out.append(
+            {
+                "app_id": fact["app_id"],
+                "review_id": fact["review_id"],
+                "language": fact["language"],
+                "text": text,
+            }
+        )
+    return out
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def jsonl(found: list[Row]) -> str:
@@ -884,8 +912,8 @@ def stage_dataset(
     reference: str, reviews_file: str, staging: Path, people_file: str
 ) -> list[tuple[str, Path]]:
     # The dataset is built from the reference sets, not the training export, which carries
-    # each claim's text. The reference sets carry only the claim's offsets within its review,
-    # and only that shape leaves this machine.
+    # each claim's text. The labels carry only offsets within their review, and the review's
+    # kept text goes up whole beside them, once.
     read = read_labels(Path(reference))
     rows, again, gold, acceptable = read
     if not rows:
@@ -919,6 +947,7 @@ def stage_dataset(
         "gold.jsonl": gold,
         "acceptable.jsonl": acceptable,
         "review-facts.jsonl": reviews,
+        "review-text.jsonl": review_text(Path(reference), reviews),
     }
     for name, found in files.items():
         (staging / name).write_text(jsonl(found), encoding="utf-8")
@@ -943,7 +972,6 @@ def stage_dataset(
     )
     return [
         *((name, staging / name) for name in files),
-        ("fetch_text.py", HERE / "fetch_text.py"),
         ("README.md", card),
     ]
 
