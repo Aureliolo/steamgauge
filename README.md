@@ -77,9 +77,8 @@ release tagged `v1`, `v2` and so on.
 
 The search models are fp16 ONNX exports of Qwen3-Embedding-0.6B and Qwen3-Reranker-0.6B with
 their weights unchanged. The writer is Qwen3-4B-Instruct-2507 with its weights rounded to four
-bits. The dataset holds no review text and nothing about the authors. Each labelled review
-carries a SHA-256 fingerprint of its text, and `training/fetch_text.py` fetches the text from
-Steam onto your machine.
+bits. The dataset holds the text of each labelled review and nothing about the authors. Each
+labelled review carries a SHA-256 fingerprint of its text.
 
 ## Licence
 
