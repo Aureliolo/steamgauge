@@ -2259,6 +2259,33 @@
     "split_wrong": false
   },
   {
+    "review_id": "134876399",
+    "index": 0,
+    "app_id": 1592190,
+    "language": "english",
+    "subset": "mined",
+    "start": 0,
+    "end": 266,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "genre",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "story",
+        "polarity": "praise"
+      },
+      {
+        "subject": "gameplay",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
     "review_id": "136930119",
     "index": 0,
     "app_id": 1592190,
@@ -2744,41 +2771,6 @@
     "ironic": false,
     "confidence": "low",
     "ambiguous": true,
-    "split_wrong": false,
-    "also": []
-  },
-  {
-    "review_id": "166078403",
-    "index": 1,
-    "app_id": 1592190,
-    "language": "english",
-    "subset": "keyword",
-    "start": 31,
-    "end": 231,
-    "taxonomy": "1022adc2bdd1",
-    "produced_by": "claude-fable-5-1",
-    "subject": "genre",
-    "polarity": "neutral",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
-    "review_id": "166078403",
-    "index": 15,
-    "app_id": 1592190,
-    "language": "english",
-    "subset": "keyword",
-    "start": 1503,
-    "end": 1534,
-    "taxonomy": "05cc9b670ad4",
-    "produced_by": "claude-fable-5-1",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
     "split_wrong": false,
     "also": []
   },

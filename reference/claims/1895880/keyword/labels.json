@@ -1,0 +1,20 @@
+[
+  {
+    "review_id": "207439391",
+    "index": 5,
+    "app_id": 1895880,
+    "language": "english",
+    "subset": "keyword",
+    "start": 309,
+    "end": 410,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "accessibility",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  }
+]

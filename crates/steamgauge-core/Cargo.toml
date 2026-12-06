@@ -32,6 +32,11 @@ webgpu = ["ort/webgpu"]
 name = "prepare-cost"
 test = true
 
+# What it takes out of a game's files, and which review it draws next, have tests.
+[[example]]
+name = "replace-deleted-reviews"
+test = true
+
 [dependencies]
 arrow = "=60.2.0"
 csv = "=1.4.0"

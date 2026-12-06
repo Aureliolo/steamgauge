@@ -6641,22 +6641,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "149648902",
-    "index": 0,
-    "app_id": 2399830,
-    "language": "turkish",
-    "subset": "random",
-    "start": 0,
-    "end": 114,
-    "produced_by": "claude-fable-5-1",
-    "subject": "multiplayer",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": true
-  },
-  {
     "review_id": "149742459",
     "index": 0,
     "app_id": 2399830,
@@ -18785,5 +18769,23 @@
         "polarity": "praise"
       }
     ]
+  },
+  {
+    "review_id": "235048924",
+    "index": 0,
+    "app_id": 2399830,
+    "language": "french",
+    "subset": "random",
+    "start": 0,
+    "end": 8,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
   }
 ]

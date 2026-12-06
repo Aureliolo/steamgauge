@@ -1149,22 +1149,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "82129407",
-    "index": 1,
-    "app_id": 1091500,
-    "language": "english",
-    "subset": "declined",
-    "start": 44,
-    "end": 82,
-    "produced_by": "claude-fable-5-1",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "82154623",
     "index": 0,
     "app_id": 1091500,

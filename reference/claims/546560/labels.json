@@ -8457,38 +8457,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "224798870",
-    "index": 0,
-    "app_id": 546560,
-    "language": "schinese",
-    "subset": "random",
-    "start": 0,
-    "end": 297,
-    "produced_by": "claude-fable-5-1",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
-    "review_id": "224798870",
-    "index": 1,
-    "app_id": 546560,
-    "language": "schinese",
-    "subset": "random",
-    "start": 297,
-    "end": 370,
-    "produced_by": "claude-fable-5-1",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": true,
-    "split_wrong": false
-  },
-  {
     "review_id": "228840654",
     "index": 0,
     "app_id": 546560,
@@ -20025,6 +19993,24 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": false
+  },
+  {
+    "review_id": "80883347",
+    "index": 0,
+    "app_id": 546560,
+    "language": "russian",
+    "subset": "random",
+    "start": 0,
+    "end": 68,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "genre",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
   },
   {
     "review_id": "81023821",

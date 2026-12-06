@@ -1628,6 +1628,70 @@
     "split_wrong": false
   },
   {
+    "review_id": "119468702",
+    "index": 0,
+    "app_id": 438100,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 285,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "mods",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "119468702",
+    "index": 1,
+    "app_id": 438100,
+    "language": "english",
+    "subset": "random",
+    "start": 287,
+    "end": 558,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "monetisation",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "mods",
+        "polarity": "complaint"
+      }
+    ]
+  },
+  {
+    "review_id": "119468702",
+    "index": 2,
+    "app_id": 438100,
+    "language": "english",
+    "subset": "random",
+    "start": 560,
+    "end": 820,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "updates",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "low",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "monetisation",
+        "polarity": "complaint"
+      }
+    ]
+  },
+  {
     "review_id": "119473299",
     "index": 0,
     "app_id": 438100,
@@ -3084,47 +3148,6 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": false
-  },
-  {
-    "review_id": "119614443",
-    "index": 0,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 65,
-    "taxonomy": "58c7296afde5",
-    "produced_by": "claude-opus-5-5",
-    "subject": "updates",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "low",
-    "ambiguous": true,
-    "split_wrong": false,
-    "also": []
-  },
-  {
-    "review_id": "119614443",
-    "index": 1,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "random",
-    "start": 66,
-    "end": 122,
-    "taxonomy": "c93bb64b1f20",
-    "produced_by": "claude-fable-5-1",
-    "subject": "policy",
-    "polarity": "complaint",
-    "ironic": true,
-    "confidence": "medium",
-    "ambiguous": true,
-    "split_wrong": false,
-    "also": [
-      {
-        "subject": "verdict",
-        "polarity": "complaint"
-      }
-    ]
   },
   {
     "review_id": "119616154",
@@ -5237,23 +5260,6 @@
     "polarity": "praise",
     "ironic": false,
     "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
-    "review_id": "155908180",
-    "index": 0,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 56,
-    "taxonomy": "dc064c24a9bb",
-    "produced_by": "claude-fable-5-1",
-    "subject": "offtopic",
-    "polarity": "neutral",
-    "ironic": false,
-    "confidence": "medium",
     "ambiguous": false,
     "split_wrong": false
   },
@@ -7997,6 +8003,42 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": false
+  },
+  {
+    "review_id": "235134386",
+    "index": 0,
+    "app_id": 438100,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 25,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "236282450",
+    "index": 0,
+    "app_id": 438100,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 31,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "low",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
   },
   {
     "review_id": "37710357",

@@ -18,23 +18,6 @@
     "also": []
   },
   {
-    "review_id": "103043394",
-    "index": 6,
-    "app_id": 1517290,
-    "language": "english",
-    "subset": "declined",
-    "start": 298,
-    "end": 345,
-    "taxonomy": "ef412286fa09",
-    "produced_by": "claude-opus-5",
-    "subject": "gameplay",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "low",
-    "ambiguous": true,
-    "split_wrong": false
-  },
-  {
     "review_id": "103053848",
     "index": 51,
     "app_id": 1517290,

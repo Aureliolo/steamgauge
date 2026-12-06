@@ -792,23 +792,6 @@
     ]
   },
   {
-    "review_id": "135415805",
-    "index": 8,
-    "app_id": 504230,
-    "language": "english",
-    "subset": "keyword",
-    "start": 467,
-    "end": 499,
-    "taxonomy": "ef412286fa09",
-    "produced_by": "claude-opus-5",
-    "subject": "mods",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "135444800",
     "index": 0,
     "app_id": 504230,
@@ -1312,6 +1295,33 @@
     "also": [
       {
         "subject": "language",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "155579181",
+    "index": 2,
+    "app_id": 504230,
+    "language": "english",
+    "subset": "mined",
+    "start": 102,
+    "end": 269,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "difficulty",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "gameplay",
+        "polarity": "praise"
+      },
+      {
+        "subject": "mods",
         "polarity": "praise"
       }
     ]

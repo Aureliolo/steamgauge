@@ -1356,23 +1356,6 @@
     ]
   },
   {
-    "review_id": "175320576",
-    "index": 0,
-    "app_id": 471710,
-    "language": "english",
-    "subset": "keyword",
-    "start": 0,
-    "end": 22,
-    "taxonomy": "a05d00cf2f39",
-    "produced_by": "claude-fable-5-1",
-    "subject": "community",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "175753122",
     "index": 2,
     "app_id": 471710,
@@ -2025,6 +2008,24 @@
         "polarity": "praise"
       }
     ]
+  },
+  {
+    "review_id": "226249407",
+    "index": 1,
+    "app_id": 471710,
+    "language": "english",
+    "subset": "mined",
+    "start": 69,
+    "end": 159,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
   },
   {
     "review_id": "226837596",
@@ -3485,6 +3486,29 @@
     "split_wrong": false
   },
   {
+    "review_id": "88495362",
+    "index": 0,
+    "app_id": 471710,
+    "language": "english",
+    "subset": "mined",
+    "start": 0,
+    "end": 25,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "verdict",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
     "review_id": "89476065",
     "index": 0,
     "app_id": 471710,
@@ -3795,23 +3819,6 @@
     "produced_by": "claude-fable-5-1",
     "subject": "community",
     "polarity": "complaint",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
-    "review_id": "99106885",
-    "index": 5,
-    "app_id": 471710,
-    "language": "english",
-    "subset": "keyword",
-    "start": 304,
-    "end": 326,
-    "taxonomy": "a05d00cf2f39",
-    "produced_by": "claude-fable-5-1",
-    "subject": "community",
-    "polarity": "praise",
     "ironic": false,
     "confidence": "high",
     "ambiguous": false,

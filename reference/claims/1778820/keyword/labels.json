@@ -2415,23 +2415,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "187117567",
-    "index": 0,
-    "app_id": 1778820,
-    "language": "russian",
-    "subset": "keyword",
-    "start": 0,
-    "end": 145,
-    "taxonomy": "1022adc2bdd1",
-    "produced_by": "claude-fable-5-1",
-    "subject": "offtopic",
-    "polarity": "neutral",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "191708219",
     "index": 3,
     "app_id": 1778820,
@@ -3623,5 +3606,36 @@
     "confidence": "high",
     "ambiguous": false,
     "split_wrong": false
+  },
+  {
+    "review_id": "235700209",
+    "index": 0,
+    "app_id": 1778820,
+    "language": "schinese",
+    "subset": "mined",
+    "start": 0,
+    "end": 160,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "graphics",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "tutorial",
+        "polarity": "praise"
+      },
+      {
+        "subject": "gameplay",
+        "polarity": "praise"
+      },
+      {
+        "subject": "language",
+        "polarity": "complaint"
+      }
+    ]
   }
 ]
