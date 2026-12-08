@@ -7,8 +7,8 @@
 #
 # It writes <folder>/Casks/steamgauge.rb, <folder>/bucket/steamgauge.json, and the three
 # manifests winget takes in <folder>/winget.
+# shellcheck disable=SC2311 # macOS bash 3.2 has no inherit_errexit, so the substitutions cannot opt in.
 set -euo pipefail
-shopt -s inherit_errexit
 
 if [[ $# -ne 3 ]]; then
   echo "usage: $0 <version> <SHA256SUMS> <folder to write into>" >&2

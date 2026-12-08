@@ -14,8 +14,8 @@
 # A command whose output is compared is checked by the comparison: if it fails, what it printed
 # is not what was expected.
 # shellcheck disable=SC2312
+# shellcheck disable=SC2311 # macOS bash 3.2 has no inherit_errexit, so the substitutions cannot opt in.
 set -euo pipefail
-shopt -s inherit_errexit
 
 target="$1"
 version="$2"
