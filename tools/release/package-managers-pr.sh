@@ -14,6 +14,7 @@
 #
 # Every refusal ends the job with the reason: a cask that never reaches main has to be seen.
 set -euo pipefail
+shopt -s inherit_errexit
 : "${GH_REPO:?GH_REPO names the repository}"
 
 tools="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

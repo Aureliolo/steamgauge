@@ -8,6 +8,7 @@
 # It writes <folder>/Casks/steamgauge.rb, <folder>/bucket/steamgauge.json, and the three
 # manifests winget takes in <folder>/winget.
 set -euo pipefail
+shopt -s inherit_errexit
 
 if [[ $# -ne 3 ]]; then
   echo "usage: $0 <version> <SHA256SUMS> <folder to write into>" >&2

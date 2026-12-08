@@ -13,6 +13,7 @@
 # pipefail makes a failing stage fail the pipeline it is in.
 # shellcheck disable=SC2312
 set -euo pipefail
+shopt -s inherit_errexit
 
 target="$1"
 features="$2"

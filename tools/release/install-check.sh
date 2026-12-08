@@ -15,6 +15,7 @@
 # is not what was expected.
 # shellcheck disable=SC2312
 set -euo pipefail
+shopt -s inherit_errexit
 
 target="$1"
 version="$2"
