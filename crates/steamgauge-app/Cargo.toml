@@ -41,19 +41,19 @@ bytes = "=1.12.2"
 clap = { version = "=4.6.10", features = ["derive"] }
 # The folders Tauri names the app's from, found the same way when no window is open.
 dirs = "=7.0.0"
-fs4 = "=1.1.0"
-getrandom = "=0.4.3"
+fs4 = "=1.1.1"
+getrandom = "=0.4.4"
 http-body-util = "=0.1.5"
 # The same server over HTTP on 127.0.0.1, for clients that connect no other way: off until it is
 # switched on in Settings, and every request carries a token.
-hyper = { version = "=1.13.0", features = ["http1", "server"] }
+hyper = { version = "=1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "=0.1.21", features = ["tokio"] }
 interprocess = { version = "=2.4.11", features = ["tokio"] }
 # Adding the app to an MCP client's own configuration in place, keeping that file's comments,
 # formatting and every other server: JSON with comments, TOML and YAML, each through a syntax
 # tree. serde-saphyr reads YAML strictly, so a written file is checked by a parser other than the
 # one that wrote it.
-jsonc-parser = { version = "=0.34.0", features = ["cst", "serde"] }
+jsonc-parser = { version = "=0.34.2", features = ["cst", "serde"] }
 # Desktop notifications, sent from the core's side so the window gains no permission. Tauri's own
 # notification plugin wraps this crate and drops the click on every desktop system.
 notify-rust = "=4.19.0"
@@ -61,11 +61,11 @@ rfd = { version = "=0.18.0", default-features = false, features = ["gtk3"] }
 # The Model Context Protocol server MCP clients steer the app through, on a local socket (a named
 # pipe on Windows) that only this user can reach. `steamgauge mcp` serves the client on its
 # standard input and output and is itself a client of the open app.
-rmcp = { version = "=3.12.0", default-features = false, features = ["client", "server", "transport-io", "transport-streamable-http-server"] }
+rmcp = { version = "=3.12.1", default-features = false, features = ["client", "server", "transport-io", "transport-streamable-http-server"] }
 schemars = "=1.2.3"
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
-serde-saphyr = "=2.2.0"
+serde_json = "=1.0.157"
+serde-saphyr = "=3.0.0"
 steamgauge-core.workspace = true
 tauri = { version = "=2.13.0", features = [] }
 tauri-plugin-opener = "=2.7.3"
