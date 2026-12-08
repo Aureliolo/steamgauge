@@ -39,7 +39,7 @@ for pair in "NAME=steamgauge" "VERSION=${VERSION}" "RELEASE=1" "ARCH=x86_64" "LI
   same "The .rpm's ${pair%%=*}" "$(rpm --query --package --queryformat "%{${pair%%=*}}" "${RPM}")" "${pair#*=}"
 done
 same "The .rpm's Obsoletes" "$(rpm --query --package --obsoletes "${RPM}")" "steam-gauge < 0.1.3"
-rpm --query --package --provides "${RPM}" | grep -qxF "steam-gauge = 0.1.3" \
+grep -qxF "steam-gauge = 0.1.3" <(rpm --query --package --provides "${RPM}") \
   || { echo "The .rpm does not provide steam-gauge = 0.1.3." >&2; exit 1; }
 requires="$(rpm --query --package --requires "${RPM}" | grep -v '^rpmlib(' | LC_ALL=C sort | tr '\n' ' ')"
 [[ "${requires}" =~ ^libc\.so\.6\(GLIBC_2\.[0-9]+\)\(64bit\)\ libgtk-3\.so\.0\(\)\(64bit\)\ libwebkit2gtk-4\.1\.so\.0\(\)\(64bit\)\ $ ]] \

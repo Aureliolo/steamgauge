@@ -13,6 +13,7 @@
 #                                                                  behind one up to date with main
 #
 # Every refusal ends the job with the reason: a cask that never reaches main has to be seen.
+# shellcheck disable=SC2311 # macOS bash 3.2 has no inherit_errexit, so the substitutions cannot opt in.
 set -euo pipefail
 : "${GH_REPO:?GH_REPO names the repository}"
 

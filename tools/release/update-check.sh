@@ -13,6 +13,7 @@
 # A command whose output is compared is checked by the comparison: if it fails, what it printed
 # is not what was expected.
 # shellcheck disable=SC2312
+# shellcheck disable=SC2311 # macOS bash 3.2 has no inherit_errexit, so the substitutions cannot opt in.
 set -euo pipefail
 
 kind="$1"
@@ -105,7 +106,7 @@ case "${kind}" in
     done
     same "The version Apps names" "${installed}" "${version}"
     for _ in $(seq 60); do
-      tasklist //FI "IMAGENAME eq steamgauge-${version}-windows-x64-setup.exe" | grep -qi setup || break
+      grep -qi setup <(tasklist //FI "IMAGENAME eq steamgauge-${version}-windows-x64-setup.exe") || break
       sleep 2
     done
     said_version "${program}"

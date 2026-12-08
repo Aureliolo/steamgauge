@@ -78,22 +78,25 @@ try {
     }
     return (answer.result?.result?.value ?? []).map((claim) => `${page}: ${claim}`);
   };
-  for (const page of pages) {
-    asked.length = 0;
-    // biome-ignore lint/performance/noAwaitInLoops: the pages share one browser tab, so each is navigated, awaited and checked in turn.
-    await send('Emulation.setEmulatedMedia', { media: 'screen' });
-    await send('Emulation.clearDeviceMetricsOverride', {});
-    await send('Page.navigate', { url: `${origin}/${page}` });
+  const loaded = async (page) => {
     for (let attempt = 0; attempt < 80; attempt += 1) {
       // biome-ignore lint/performance/noAwaitInLoops: a poll waits for the page to change, so each must finish before the next.
       const ready = await evaluate(
         `document.readyState === 'complete' && location.pathname === '/${page}'`,
       );
       if (ready.result?.result?.value === true) {
-        break;
+        return;
       }
       await sleep(250);
     }
+  };
+  for (const page of pages) {
+    asked.length = 0;
+    // biome-ignore lint/performance/noAwaitInLoops: the pages share one browser tab, so each is navigated, awaited and checked in turn.
+    await send('Emulation.setEmulatedMedia', { media: 'screen' });
+    await send('Emulation.clearDeviceMetricsOverride', {});
+    await send('Page.navigate', { url: `${origin}/${page}` });
+    await loaded(page);
     wrong.push(...value(await evaluate(PROBE), page));
     wrong.push(...(await audit(evaluate, `${page}, light`)));
     await send('Emulation.setDeviceMetricsOverride', {

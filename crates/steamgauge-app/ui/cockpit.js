@@ -281,10 +281,12 @@ function balance() {
       ),
     );
   };
-  const now = panels.reduce(
-    (placing, panel, at) => (panel.parentElement === right ? placing + 2 ** at : placing),
-    0,
-  );
+  let now = 0;
+  for (const [at, panel] of panels.entries()) {
+    if (panel.parentElement === right) {
+      now += 2 ** at;
+    }
+  }
   /* Even placings from two: what is new stays on the left, and the right lane is never empty. */
   let best = 2;
   for (let placing = 4; placing < 2 ** panels.length; placing += 2) {

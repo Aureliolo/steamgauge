@@ -48,7 +48,7 @@ if [[ "${carried}" != "./LICENSE ./README.md ./THIRD-PARTY-NOTICES.txt ./steamga
 fi
 
 cp "${here}/linux/nfpm.yaml" "${here}/linux/steamgauge.desktop" "${here}/linux/lintian-overrides" "${folder}/"
-cp -r "${icons}" "${folder}/icons"
+cp -R "${icons}" "${folder}/icons"
 
 # The C library version the packages ask for is the newest symbol version the program links.
 glibc="$(objdump -T "${folder}/steamgauge" | grep -o 'GLIBC_[0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1)"

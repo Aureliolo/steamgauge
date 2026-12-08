@@ -256,7 +256,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.14"
           activate-environment: true
@@ -275,7 +275,7 @@ jobs:
         working-directory: training
       # Every rule an error, against the same packages (training/ty.toml).
       - shell: bash
-        run: pipx run ty==1.0.0 check --python "$(python -c 'import sys; print(sys.executable)')" .
+        run: pipx run ty==1.3.0 check --python "$(python -c 'import sys; print(sys.executable)')" .
         working-directory: training
 
   # The report's folding, filtering, sorting and deep links only exist once a browser has run
@@ -340,8 +340,8 @@ jobs:
       - name: Install Vale
         env:
           # renovate: datasource=github-release-attachments depName=errata-ai/vale versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          VALE_TAG: v3.29.0
-          VALE_SHA256: 00356ae1bacd1160aa415664f3ed0d34ce9ef5319c61d31123a97366ea1a2f64
+          VALE_TAG: v3.30.0
+          VALE_SHA256: 7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/vale.tar.gz"
@@ -376,8 +376,8 @@ jobs:
       - name: Install cargo-deny
         env:
           # renovate: datasource=github-release-attachments depName=EmbarkStudios/cargo-deny versioning=regex:^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          CARGO_DENY_TAG: 0.22.2
-          CARGO_DENY_SHA256: dd9c0c7fa27edd2982c3681bc573d06ee91f364e5cd85f981f2bb4f9c6bb96be
+          CARGO_DENY_TAG: 0.22.3
+          CARGO_DENY_SHA256: 0663e0b464dfd6a1a04dca5d43bf60ab73272fd335761499ba8346faee27c0d0
         run: |
           set -euo pipefail
           name="cargo-deny-${CARGO_DENY_TAG}-x86_64-unknown-linux-musl"
@@ -571,8 +571,8 @@ jobs:
       - name: Install shellcheck
         env:
           # renovate: datasource=github-release-attachments depName=koalaman/shellcheck versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          SHELLCHECK_TAG: v0.11.0
-          SHELLCHECK_SHA256: b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
+          SHELLCHECK_TAG: v0.12.0
+          SHELLCHECK_SHA256: 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
         run: |
           set -euo pipefail
           name="shellcheck-${SHELLCHECK_TAG}"
@@ -602,8 +602,8 @@ jobs:
       - name: Install hadolint
         env:
           # renovate: datasource=github-release-attachments depName=hadolint/hadolint versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          HADOLINT_TAG: v2.15.1
-          HADOLINT_SHA256: c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507
+          HADOLINT_TAG: v2.16.1
+          HADOLINT_SHA256: a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244
         run: |
           set -euo pipefail
           tool="${RUNNER_TEMP}/hadolint/hadolint"
@@ -644,9 +644,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint
-        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.11.3 lint
+        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.11.4 lint
       - name: Check the format
-        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.11.3 format --check
+        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.11.4 format --check
 
   # JavaScript, CSS and JSON, held by Biome to every rule biome.jsonc does not turn off, and to its
   # format. Biome is the exact version tools/package.json pins.

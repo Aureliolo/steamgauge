@@ -12,6 +12,7 @@
 
 # pipefail makes a failing stage fail the pipeline it is in.
 # shellcheck disable=SC2312
+# shellcheck disable=SC2311 # macOS bash 3.2 has no inherit_errexit, so the substitutions cannot opt in.
 set -euo pipefail
 
 target="$1"

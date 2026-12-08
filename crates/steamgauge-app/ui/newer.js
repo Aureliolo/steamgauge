@@ -75,11 +75,9 @@ function draw() {
   el('newer-progress').hidden = !underWay(state);
   if (state === 'downloading') {
     drawProgress(update.done, update.total, downloaded(update));
-  }
-  if (state === 'verifying') {
+  } else if (state === 'verifying') {
     drawProgress(0, null, "Checking SteamGauge's release workflow built it");
-  }
-  if (state === 'installing') {
+  } else if (state === 'installing') {
     drawProgress(0, null, `SteamGauge closes and opens again as ${release.version}`);
   }
 
