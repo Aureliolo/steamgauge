@@ -15,7 +15,10 @@ pub(crate) fn builder() -> reqwest::ClientBuilder {
     static RING: Once = Once::new();
     RING.call_once(|| {
         // Refused only where a provider is already installed, which is then the one in use.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // rustls names no replacement that avoids aws-lc's C build.
+        #[expect(deprecated, reason = "ring has no post-quantum key exchange")]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
     });
     reqwest::Client::builder()
 }

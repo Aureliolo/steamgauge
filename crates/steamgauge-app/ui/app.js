@@ -269,7 +269,12 @@ function drawTimeline(months) {
     return;
   }
 
-  const peak = months.reduce((best, month) => (month.reviews > best.reviews ? month : best));
+  let [peak] = months;
+  for (const month of months) {
+    if (month.reviews > peak.reviews) {
+      peak = month;
+    }
+  }
   const tallest = Math.max(peak.reviews, 1);
   const step = CHART.width / months.length;
   /* A bar is capped, so two months read as two months and not as two walls. Each sits centred on

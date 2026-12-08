@@ -300,12 +300,10 @@
     waiting.sort((a, b) => free(a) - free(b));
     const category = waiting.shift();
     const tried = `${own(category)} ${Alphabet}`;
-    for (const ch of tried) {
-      if (Alphabet.includes(ch) && !spent[ch]) {
-        spent[ch] = true;
-        keys[category.id] = ch;
-        break;
-      }
+    const ch = tried.split('').find((letter) => Alphabet.includes(letter) && !spent[letter]);
+    if (ch) {
+      spent[ch] = true;
+      keys[category.id] = ch;
     }
   }
 
@@ -553,7 +551,8 @@
 
   function render() {
     if (at >= questions.length) {
-      return renderDone();
+      renderDone();
+      return;
     }
     // Only when the question changes: a redraw after each keypress would reset the clock and
     // every claim would look like it took as long as its last answer.
@@ -825,7 +824,8 @@
       }
       if (!(rows && rows.length > 0)) {
         notice = 'that file holds no answers';
-        return render();
+        render();
+        return;
       }
       const { loaded, others, strangers } = mergeRows(rows);
       save();

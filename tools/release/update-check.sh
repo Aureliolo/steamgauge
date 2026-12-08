@@ -105,7 +105,7 @@ case "${kind}" in
     done
     same "The version Apps names" "${installed}" "${version}"
     for _ in $(seq 60); do
-      tasklist //FI "IMAGENAME eq steamgauge-${version}-windows-x64-setup.exe" | grep -qi setup || break
+      grep -qi setup <(tasklist //FI "IMAGENAME eq steamgauge-${version}-windows-x64-setup.exe") || break
       sleep 2
     done
     said_version "${program}"

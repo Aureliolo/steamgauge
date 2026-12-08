@@ -140,7 +140,7 @@ holders() {
 # the process down, which the next write to that file can lose the race to.
 all_ended() {
   local waited=0
-  while tasklist //FI "IMAGENAME eq $1" //NH | grep -qi "$1"; do
+  while grep -qi "$1" <(tasklist //FI "IMAGENAME eq $1" //NH); do
     if [[ "${waited}" -ge 30 ]]; then
       echo "A $1 is still running 30 seconds after it was ended." >&2
       exit 1

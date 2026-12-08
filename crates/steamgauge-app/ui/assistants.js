@@ -32,8 +32,7 @@ function clientRow(client, act) {
   const actions = make('div', 'actions');
   if (client.state === 'installed') {
     actions.append(button('Add', 'connect_client'));
-  }
-  if (client.state === 'elsewhere') {
+  } else if (client.state === 'elsewhere') {
     actions.append(button('Start this copy', 'connect_client'));
   }
   if (client.state === 'added' || client.state === 'elsewhere') {
