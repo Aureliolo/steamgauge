@@ -1648,4 +1648,367 @@ mod tests {
         let done = uncensor(&game, &api_of(&[("1", "ab good.")])).unwrap();
         assert_eq!(done.left, [("1".to_owned(), Left::LabelOffCharacter)]);
     }
+
+    #[test]
+    fn a_reason_a_review_keeps_its_marks_is_named_in_words() {
+        assert_eq!(Left::NoCopy.name(), "no copy in the library");
+        assert_eq!(Left::Edited.name(), "edited since, beyond the marks");
+        assert_eq!(
+            Left::LabelOffCharacter.name(),
+            "a label does not sit on characters of the kept text"
+        );
+    }
+
+    fn unlabelled(set: &str, index: u16) -> Unlabelled {
+        Unlabelled {
+            set: set.to_owned(),
+            review_id: "1".to_owned(),
+            index,
+            start: 1,
+            end: 2,
+            text: "x".to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_sums_of_two_games_uncensored_add_field_by_field() {
+        let mut total = Uncensored {
+            uncensored: 2,
+            recut: 3,
+            labels_moved: 5,
+            labels_dropped: 7,
+            left: vec![("1".to_owned(), Left::NoCopy)],
+            unlabelled: vec![unlabelled(".", 0)],
+            samples: 11,
+        };
+        total.add(Uncensored {
+            uncensored: 13,
+            recut: 17,
+            labels_moved: 19,
+            labels_dropped: 23,
+            left: vec![("2".to_owned(), Left::Edited)],
+            unlabelled: vec![unlabelled("keyword", 1)],
+            samples: 29,
+        });
+        assert_eq!(
+            total,
+            Uncensored {
+                uncensored: 15,
+                recut: 20,
+                labels_moved: 24,
+                labels_dropped: 30,
+                left: vec![
+                    ("1".to_owned(), Left::NoCopy),
+                    ("2".to_owned(), Left::Edited)
+                ],
+                unlabelled: vec![unlabelled(".", 0), unlabelled("keyword", 1)],
+                samples: 40,
+            }
+        );
+    }
+
+    fn captured(id: &str, text: &str) -> serde_json::Value {
+        serde_json::json!({
+            "recommendationid": id,
+            "review": text,
+            "language": "english",
+            "timestamp_created": 1,
+            "timestamp_updated": 1,
+            "voted_up": true,
+            "votes_up": 1,
+        })
+    }
+
+    fn shard_in(snapshot: &Path, reviews: &[serde_json::Value]) {
+        std::fs::create_dir_all(snapshot).unwrap();
+        let mut writer =
+            crate::capture::CaptureWriter::create(&snapshot.join("shard-0000.parquet"), 7).unwrap();
+        let borrowed: Vec<&serde_json::Value> = reviews.iter().collect();
+        writer.write(&borrowed).unwrap();
+        writer.close().unwrap();
+    }
+
+    #[test]
+    fn the_api_text_of_a_review_comes_from_the_newest_snapshot_that_holds_it() {
+        let dir = crate::tempdir::Dir::new();
+        let app = dir.path().join("appid=7");
+        shard_in(
+            &app.join("snapshot=100"),
+            &[captured("1", "old one"), captured("2", "two")],
+        );
+        shard_in(&app.join("snapshot=200"), &[captured("1", "new one")]);
+        // An interrupted crawl and a stray folder are no snapshots to read.
+        std::fs::create_dir_all(app.join("snapshot=300")).unwrap();
+        std::fs::create_dir_all(app.join("notes")).unwrap();
+        let ids: std::collections::HashSet<String> =
+            ["1", "2", "3"].iter().map(|id| (*id).to_owned()).collect();
+        assert_eq!(
+            api_texts(dir.path(), 7, &ids).unwrap(),
+            api_of(&[("1", "new one"), ("2", "two")])
+        );
+    }
+
+    #[test]
+    fn older_snapshots_are_not_read_once_every_review_is_found() {
+        let dir = crate::tempdir::Dir::new();
+        let app = dir.path().join("appid=7");
+        shard_in(&app.join("snapshot=200"), &[captured("1", "new one")]);
+        put(
+            &app.join("snapshot=100").join("shard-0000.parquet"),
+            b"not parquet",
+        );
+        let ids: std::collections::HashSet<String> = ["1".to_owned()].into();
+        assert_eq!(
+            api_texts(dir.path(), 7, &ids).unwrap(),
+            api_of(&[("1", "new one")])
+        );
+        api_texts(dir.path(), 8, &ids).unwrap_err();
+    }
+
+    fn drawn(id: &str, claims: Vec<DrawnClaim>) -> DrawnReview {
+        DrawnReview {
+            id: id.to_owned(),
+            app_id: 1,
+            language: "english".to_owned(),
+            subset: "random".to_owned(),
+            claims,
+            asked: None,
+            text: String::new(),
+        }
+    }
+
+    fn kept_of(texts: &[(&str, &str)]) -> HashMap<String, KeptReview> {
+        texts
+            .iter()
+            .map(|(id, text)| {
+                let review = KeptReview {
+                    review_id: (*id).to_owned(),
+                    language: "english".to_owned(),
+                    text: (*text).to_owned(),
+                };
+                ((*id).to_owned(), review)
+            })
+            .collect()
+    }
+
+    fn held(review: &DrawnReview) -> Vec<(u32, u32, &str)> {
+        review
+            .claims
+            .iter()
+            .map(|claim| (claim.start, claim.end, claim.text.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn claims_cut_as_this_build_cuts_them_take_the_kept_text_and_its_bytes() {
+        let kept = kept_of(&[
+            ("1", "Damn it, the gun is broken.\nThe music is lovely."),
+            ("3", "Damn it."),
+        ]);
+        let marked = format!("{} it, the gun is broken.", marks(4));
+        let mut reviews = vec![
+            drawn(
+                "1",
+                vec![
+                    claim(0, 0, 33, &marked),
+                    claim(1, 34, 54, "The music is lovely."),
+                ],
+            ),
+            drawn("2", vec![claim(0, 0, 8, &format!("{} it.", marks(4)))]),
+            drawn("3", vec![claim(0, 0, 8, "Damn it.")]),
+        ];
+        assert_eq!(plain_claim_texts(&mut reviews, &kept), 2);
+        assert_eq!(
+            held(&reviews[0]),
+            [
+                (0, 27, "Damn it, the gun is broken."),
+                (28, 48, "The music is lovely.")
+            ]
+        );
+        assert_eq!(
+            held(&reviews[1]),
+            [(0, 8, format!("{} it.", marks(4)).as_str())]
+        );
+        assert_eq!(held(&reviews[2]), [(0, 8, "Damn it.")]);
+        assert_eq!(plain_claim_texts(&mut reviews, &kept), 0);
+    }
+
+    #[test]
+    fn a_claim_found_in_the_kept_text_is_looked_for_after_the_one_before_it() {
+        let first = "Damn it, the gun is broken.";
+        let second = "The music is lovely.";
+        let kept = kept_of(&[("1", &format!("{first}\n{second}\n{first}"))]);
+        let marked = format!("{} it, the gun is broken.", marks(4));
+        let mut reviews = vec![drawn(
+            "1",
+            vec![
+                claim(0, 0, 1, &marked),
+                claim(1, 0, 1, second),
+                claim(2, 0, 1, &marked),
+                claim(3, 0, 1, "Not in the text."),
+            ],
+        )];
+        // One claim more than the text holds, so the claims are met one by one.
+        assert_eq!(plain_claim_texts(&mut reviews, &kept), 3);
+        assert_eq!(
+            held(&reviews[0]),
+            [
+                (0, 27, first),
+                (28, 48, second),
+                (49, 76, first),
+                (0, 1, "Not in the text.")
+            ]
+        );
+    }
+
+    #[test]
+    fn claims_beyond_the_kept_texts_own_cut_are_still_found() {
+        let second = "The music is lovely.";
+        let kept = kept_of(&[("1", &format!("Damn it, the gun is broken.\n{second}"))]);
+        let mut reviews = vec![drawn(
+            "1",
+            vec![
+                claim(0, 0, 1, &format!("{} it, the gun is broken.", marks(4))),
+                claim(1, 0, 1, second),
+                claim(2, 0, 1, second),
+            ],
+        )];
+        assert_eq!(plain_claim_texts(&mut reviews, &kept), 3);
+        assert_eq!(
+            held(&reviews[0]),
+            [
+                (0, 27, "Damn it, the gun is broken."),
+                (28, 48, second),
+                (28, 48, second)
+            ]
+        );
+    }
+
+    #[test]
+    fn claims_out_of_order_are_found_from_the_start_of_the_kept_text() {
+        let kept = kept_of(&[("1", "Damn good.\nFine.")]);
+        let mut reviews = vec![drawn(
+            "1",
+            vec![
+                claim(0, 0, 1, "Fine."),
+                claim(1, 0, 1, &format!("{} good.", marks(4))),
+                claim(2, 0, 1, "Damn good."),
+            ],
+        )];
+        assert_eq!(plain_claim_texts(&mut reviews, &kept), 3);
+        assert_eq!(
+            held(&reviews[0]),
+            [
+                (11, 16, "Fine."),
+                (0, 10, "Damn good."),
+                (0, 10, "Damn good.")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sample_file_with_nothing_to_put_back_is_not_rewritten() {
+        let game = uncensor_game("samples-same", &[("1", "Fine.")], &[]);
+        let path = game.join("sample.json");
+        let compact = serde_json::to_vec(&[drawn("1", vec![claim(0, 0, 5, "Fine.")])]).unwrap();
+        put(&path, &compact);
+        assert_eq!(uncensor(&game, &HashMap::new()).unwrap().samples, 0);
+        assert_eq!(std::fs::read(&path).unwrap(), compact);
+    }
+
+    #[test]
+    fn the_samples_of_every_set_put_back_are_counted_together() {
+        let game = uncensor_game("samples-sets", &[("1", "Damn it.")], &[]);
+        for set in ["keyword", "second"] {
+            put(
+                &game.join(set).join("sample.json"),
+                &a_sample(&[("1", vec![claim(0, 0, 8, &format!("{} it.", marks(4)))])]),
+            );
+        }
+        assert_eq!(uncensor(&game, &HashMap::new()).unwrap().samples, 2);
+    }
+
+    #[test]
+    fn a_recut_review_is_written_to_each_set_with_its_own_asked_claims() {
+        let (game, plain) = a_recut_game("recut-sets");
+        let cut = claims_of(&plain);
+        let at = |index: usize| {
+            (
+                u32::try_from(cut[index].0.start).unwrap(),
+                u32::try_from(cut[index].0.end).unwrap(),
+            )
+        };
+        let own = |asked: Vec<u16>| {
+            let mut review = drawn(
+                "1",
+                (0..2_u16)
+                    .map(|index| {
+                        claim(
+                            index,
+                            at(usize::from(index)).0,
+                            at(usize::from(index)).1,
+                            "x",
+                        )
+                    })
+                    .collect(),
+            );
+            review.asked = Some(asked);
+            serde_json::to_vec_pretty(&[review]).unwrap()
+        };
+        put(&game.join("keyword").join("sample.json"), &own(vec![0, 1]));
+        put(&game.join("second").join("sample.json"), &own(vec![1]));
+        let censored = a_recut_review().0;
+        let in_kept = |character: u32| byte_of(&censored, character as usize).unwrap();
+        put(
+            &game.join("keyword").join("labels.json"),
+            &serde_json::to_vec_pretty(&[a_label("1", 1, in_kept(at(1).0), in_kept(at(1).1))])
+                .unwrap(),
+        );
+        let done = uncensor(&game, &api_of(&[("1", &plain)])).unwrap();
+        assert_eq!((done.labels_moved, done.labels_dropped), (1, 2));
+        let mut listed: Vec<(&str, u16, u32, u32)> = done
+            .unlabelled
+            .iter()
+            .map(|claim| (claim.set.as_str(), claim.index, claim.start, claim.end))
+            .collect();
+        listed.sort_unstable();
+        assert_eq!(
+            listed,
+            [
+                (".", 0, at(0).0, at(0).1),
+                (".", 1, at(1).0, at(1).1),
+                ("keyword", 0, at(0).0, at(0).1),
+                ("second", 1, at(1).0, at(1).1),
+            ]
+        );
+        let asked_in = |set: &str| {
+            let sample = read_sample(&game.join(set).join("sample.json")).unwrap();
+            (sample[0].asked.clone(), held(&sample[0]).len())
+        };
+        assert_eq!(asked_in("keyword"), (Some(vec![0, 1]), 2));
+        assert_eq!(asked_in("second"), (Some(vec![1]), 2));
+        let root = read_sample(&game.join("sample.json")).unwrap();
+        assert_eq!(root[0].asked, None);
+        assert_eq!(
+            held(&root[0]),
+            [
+                (at(0).0, at(0).1, cut[0].1.as_ref()),
+                (at(1).0, at(1).1, cut[1].1.as_ref())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_labels_file_without_a_label_to_change_is_not_touched() {
+        let kept = format!("{} it.", marks(4));
+        let game = uncensor_game("labels-untouched", &[("1", &kept), ("2", "Fine.")], &[]);
+        let compact = serde_json::to_vec(&[a_label("2", 0, 0, 5)]).unwrap();
+        put(&game.join("labels.json"), &compact);
+        let done = uncensor(&game, &api_of(&[("1", "Damn it.")])).unwrap();
+        assert_eq!(
+            (done.uncensored, done.labels_moved, done.labels_dropped),
+            (1, 0, 0)
+        );
+        assert_eq!(std::fs::read(game.join("labels.json")).unwrap(), compact);
+    }
 }
