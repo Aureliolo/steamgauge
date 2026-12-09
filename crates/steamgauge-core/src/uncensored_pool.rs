@@ -154,17 +154,13 @@ pub fn uncensor_pool(input: &Path, library: &Path, out: &mut impl Write) -> Resu
                 report.rows_still_marked += usize::from(row.text.contains(CENSORED));
                 writeln!(out, "{}", serde_json::to_string(&row)?)?;
             }
-        } else if group
-            .iter()
-            .any(|(_, row)| row.review.contains(CENSORED) || row.text.contains(CENSORED))
-        {
+        } else if group.iter().any(|(_, row)| row.text.contains(CENSORED)) {
             // Left under marks that no library text confirms as the writer's own.
             report.dropped += 1;
         } else {
             report.reviews += 1;
-            for (line, row) in group {
+            for (line, _) in group {
                 report.rows += 1;
-                report.rows_still_marked += usize::from(row.text.contains(CENSORED));
                 writeln!(out, "{line}")?;
             }
         }
@@ -226,5 +222,114 @@ mod tests {
             serde_json::to_string(&rows[0]).unwrap(),
             "{\"app_id\":7,\"claim_index\":0,\"language\":\"english\",\"review\":\"It is damn good. The music is fine.\",\"review_id\":\"9\",\"review_offset\":0,\"subset\":\"pool\",\"text\":\"It is damn good.\",\"headset_only\":false}"
         );
+    }
+    fn capture(out: &Path, app_id: u32, reviews: &[(&str, &str)]) {
+        let rows: Vec<serde_json::Value> = reviews
+            .iter()
+            .map(|(id, text)| {
+                serde_json::json!({
+                    "recommendationid": id, "review": text, "language": "english",
+                    "voted_up": true, "weighted_vote_score": "0.5", "votes_up": 3,
+                    "timestamp_created": 1_700_000_000,
+                    "author": {"steamid": format!("7656{id}"), "playtime_at_review": 3_000},
+                })
+            })
+            .collect();
+        crate::read::tests::capture_these(out, app_id, &rows);
+    }
+
+    fn pool_row(app_id: u32, review_id: &str, claims: &[&str]) -> Vec<String> {
+        let mut at = 0;
+        let review = claims.join(" ");
+        claims
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                let offset = at;
+                at += text.len() + 1;
+                serde_json::to_string(&Row {
+                    app_id,
+                    claim_index: u16::try_from(index).unwrap(),
+                    language: "english".to_owned(),
+                    review: review.clone(),
+                    review_id: review_id.to_owned(),
+                    review_offset: offset,
+                    subset: "pool".to_owned(),
+                    text: (*text).to_owned(),
+                    headset_only: serde_json::json!(false),
+                })
+                .unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_pool_of_reviews_from_two_games_is_rewritten_whole_and_counted() {
+        let dir = crate::tempdir::Dir::new();
+        capture(
+            dir.path(),
+            1,
+            &[
+                (
+                    "1",
+                    "The story is damn good fun. The music is far too loud.",
+                ),
+                (
+                    "2",
+                    "The story is damn poor fun. The music is far too loud.",
+                ),
+                ("3", "Bugs everywhere."),
+                ("4", "I love this game \u{2665} so much."),
+            ],
+        );
+        capture(
+            dir.path(),
+            2,
+            &[(
+                "1",
+                "The story is darn good fun. The music is far too loud.",
+            )],
+        );
+        let marked_first = format!("The story is {HEARTS} good fun.");
+        let loud = "The music is far too loud.";
+        let mut pool = Vec::new();
+        pool.extend(pool_row(1, "1", &[&marked_first, loud]));
+        pool.extend(pool_row(1, "2", &[&marked_first, loud]));
+        let plain_row = pool_row(1, "3", &["Bugs everywhere."]);
+        pool.extend(plain_row.clone());
+        let own_heart_row = pool_row(1, "4", &["I love this game \u{2665} so much."]);
+        pool.extend(own_heart_row.clone());
+        pool.extend(pool_row(2, "1", &[&marked_first, loud]));
+        pool.extend(pool_row(2, "9", &[&marked_first, loud]));
+        pool.extend(pool_row(3, "5", &[&marked_first, loud]));
+        let input = dir.path().join("pool.jsonl");
+        std::fs::write(&input, pool.join("\n") + "\n").unwrap();
+
+        let mut out = Vec::new();
+        let report = uncensor_pool(&input, dir.path(), &mut out).unwrap();
+
+        assert_eq!(
+            report,
+            Uncensored {
+                reviews: 4,
+                rows: 6,
+                uncensored: 2,
+                missing_from_library: 2,
+                not_matching: 1,
+                dropped: 3,
+                rows_still_marked: 1,
+            }
+        );
+        let written = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = written.lines().collect();
+        let first = pool_row(1, "1", &["The story is damn good fun.", loud]);
+        let second = pool_row(2, "1", &["The story is darn good fun.", loud]);
+        let expected: Vec<&String> = first
+            .iter()
+            .chain(&plain_row)
+            .chain(&own_heart_row)
+            .chain(&second)
+            .collect();
+        assert_eq!(lines, expected);
     }
 }
