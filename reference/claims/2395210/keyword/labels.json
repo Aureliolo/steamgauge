@@ -347,6 +347,47 @@
     "split_wrong": true
   },
   {
+    "review_id": "171743986",
+    "index": 0,
+    "app_id": 2395210,
+    "language": "english",
+    "subset": "mined",
+    "start": 0,
+    "end": 149,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "audio",
+    "polarity": "praise",
+    "ironic": true,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "genre",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "171743986",
+    "index": 1,
+    "app_id": 2395210,
+    "language": "english",
+    "subset": "mined",
+    "start": 150,
+    "end": 252,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "audio",
+    "polarity": "praise",
+    "ironic": true,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "177445701",
     "index": 1,
     "app_id": 2395210,

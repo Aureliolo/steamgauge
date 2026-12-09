@@ -1478,6 +1478,88 @@
     "split_wrong": false
   },
   {
+    "review_id": "62303983",
+    "index": 37,
+    "app_id": 916840,
+    "language": "english",
+    "subset": "mined",
+    "start": 2646,
+    "end": 2706,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "gameplay",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "62303983",
+    "index": 38,
+    "app_id": 916840,
+    "language": "english",
+    "subset": "mined",
+    "start": 2707,
+    "end": 2811,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "gameplay",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "genre",
+        "polarity": "neutral"
+      }
+    ]
+  },
+  {
+    "review_id": "62303983",
+    "index": 51,
+    "app_id": 916840,
+    "language": "english",
+    "subset": "mined",
+    "start": 3942,
+    "end": 4048,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "controls",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "62303983",
+    "index": 52,
+    "app_id": 916840,
+    "language": "english",
+    "subset": "mined",
+    "start": 4058,
+    "end": 4087,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "controls",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "updates",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
     "review_id": "62309566",
     "index": 5,
     "app_id": 916840,

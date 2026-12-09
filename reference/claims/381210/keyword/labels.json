@@ -2997,6 +2997,47 @@
     "split_wrong": false
   },
   {
+    "review_id": "62849538",
+    "index": 19,
+    "app_id": 381210,
+    "language": "english",
+    "subset": "mined",
+    "start": 2065,
+    "end": 2271,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "licensing",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "atmosphere",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "62849538",
+    "index": 20,
+    "app_id": 381210,
+    "language": "english",
+    "subset": "mined",
+    "start": 2272,
+    "end": 2466,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "licensing",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "63667713",
     "index": 1,
     "app_id": 381210,

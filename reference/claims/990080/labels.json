@@ -18083,6 +18083,128 @@
     "split_wrong": false
   },
   {
+    "review_id": "189326252",
+    "index": 0,
+    "app_id": 990080,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 34,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "genre",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "verdict",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "189326252",
+    "index": 1,
+    "app_id": 990080,
+    "language": "english",
+    "subset": "random",
+    "start": 35,
+    "end": 58,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "gameplay",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "189326252",
+    "index": 2,
+    "app_id": 990080,
+    "language": "english",
+    "subset": "random",
+    "start": 59,
+    "end": 159,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "story",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "189326252",
+    "index": 3,
+    "app_id": 990080,
+    "language": "english",
+    "subset": "random",
+    "start": 161,
+    "end": 328,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "genre",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "story",
+        "polarity": "complaint"
+      },
+      {
+        "subject": "verdict",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "189326252",
+    "index": 4,
+    "app_id": 990080,
+    "language": "english",
+    "subset": "random",
+    "start": 329,
+    "end": 380,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "gameplay",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "189326252",
+    "index": 5,
+    "app_id": 990080,
+    "language": "english",
+    "subset": "random",
+    "start": 381,
+    "end": 421,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "neutral",
+    "ironic": false,
+    "confidence": "low",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "189672372",
     "index": 0,
     "app_id": 990080,

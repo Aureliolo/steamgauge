@@ -422,6 +422,24 @@
     "split_wrong": false
   },
   {
+    "review_id": "128844368",
+    "index": 2,
+    "app_id": 548430,
+    "language": "english",
+    "subset": "mined",
+    "start": 61,
+    "end": 174,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "gameplay",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": true,
+    "also": []
+  },
+  {
     "review_id": "132855291",
     "index": 14,
     "app_id": 548430,

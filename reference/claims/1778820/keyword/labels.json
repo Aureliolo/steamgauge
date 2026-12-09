@@ -3290,6 +3290,24 @@
     "split_wrong": false
   },
   {
+    "review_id": "212727406",
+    "index": 8,
+    "app_id": 1778820,
+    "language": "english",
+    "subset": "mined",
+    "start": 846,
+    "end": 1126,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "community",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "212773921",
     "index": 5,
     "app_id": 1778820,

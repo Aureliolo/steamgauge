@@ -3831,6 +3831,47 @@
     "split_wrong": false
   },
   {
+    "review_id": "99606557",
+    "index": 2,
+    "app_id": 1203220,
+    "language": "english",
+    "subset": "mined",
+    "start": 253,
+    "end": 382,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "updates",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "low",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "99606557",
+    "index": 3,
+    "app_id": 1203220,
+    "language": "english",
+    "subset": "mined",
+    "start": 383,
+    "end": 423,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "policy",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "verdict",
+        "polarity": "complaint"
+      }
+    ]
+  },
+  {
     "review_id": "99709632",
     "index": 4,
     "app_id": 1203220,

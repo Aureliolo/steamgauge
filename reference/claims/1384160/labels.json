@@ -1478,6 +1478,52 @@
     "split_wrong": false
   },
   {
+    "review_id": "125031604",
+    "index": 0,
+    "app_id": 1384160,
+    "language": "english",
+    "subset": "random",
+    "start": 0,
+    "end": 173,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "story",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "verdict",
+        "polarity": "praise"
+      }
+    ]
+  },
+  {
+    "review_id": "125031604",
+    "index": 1,
+    "app_id": 1384160,
+    "language": "english",
+    "subset": "random",
+    "start": 174,
+    "end": 356,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "story",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "low",
+    "ambiguous": true,
+    "split_wrong": true,
+    "also": [
+      {
+        "subject": "community",
+        "polarity": "complaint"
+      }
+    ]
+  },
+  {
     "review_id": "128253213",
     "index": 0,
     "app_id": 1384160,

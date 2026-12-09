@@ -1980,6 +1980,51 @@
   },
   {
     "review_id": "171917536",
+    "index": 6,
+    "app_id": 2357570,
+    "language": "english",
+    "subset": "retrieved",
+    "start": 583,
+    "end": 802,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "multiplayer",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "medium",
+    "ambiguous": true,
+    "split_wrong": false,
+    "also": [
+      {
+        "subject": "content",
+        "polarity": "complaint"
+      },
+      {
+        "subject": "updates",
+        "polarity": "complaint"
+      }
+    ]
+  },
+  {
+    "review_id": "171917536",
+    "index": 7,
+    "app_id": 2357570,
+    "language": "english",
+    "subset": "retrieved",
+    "start": 803,
+    "end": 827,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "policy",
+    "polarity": "complaint",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
+    "review_id": "171917536",
     "index": 14,
     "app_id": 2357570,
     "language": "english",

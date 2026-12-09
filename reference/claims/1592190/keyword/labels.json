@@ -1023,6 +1023,24 @@
     ]
   },
   {
+    "review_id": "123235515",
+    "index": 26,
+    "app_id": 1592190,
+    "language": "english",
+    "subset": "mined",
+    "start": 2626,
+    "end": 2667,
+    "taxonomy": "14d11a13721e",
+    "produced_by": "claude-fable-5-2",
+    "subject": "verdict",
+    "polarity": "praise",
+    "ironic": false,
+    "confidence": "high",
+    "ambiguous": false,
+    "split_wrong": false,
+    "also": []
+  },
+  {
     "review_id": "123253266",
     "index": 3,
     "app_id": 1592190,
