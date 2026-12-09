@@ -1909,6 +1909,14 @@ fn say_training_export(
         )?;
     }
     print_other_words(out, report.other_words)?;
+    if report.still_marked > 0 {
+        writeln!(
+            out,
+            "{} rows held back because their review still carries Steam's censor marks over \
+             words the kept text holds plain",
+            thousands(report.still_marked as u64)
+        )?;
+    }
     if report.measured_on > 0 {
         writeln!(
             out,
@@ -4915,16 +4923,18 @@ mod tests {
             measured_on_games: [7, 8].into(),
             recut: 4,
             other_words: 5,
+            still_marked: 7,
             twice: 3,
         });
         let lines: Vec<&str> = everything.lines().collect();
-        assert_eq!(lines.len(), 6, "{everything}");
+        assert_eq!(lines.len(), 7, "{everything}");
         for (line, start) in lines.iter().zip([
             "1,234 labelled claims -> t.jsonl",
             "2 rows held back for carrying no claim",
             "3 claims two draws both handed out",
             "4 rows held back for naming bytes this build cuts no claim at",
             "5 rows held back because the kept review does not hold their words",
+            "7 rows held back because their review still carries",
             "6 teaching rows held back for sitting on 7, 8,",
         ]) {
             assert!(line.starts_with(start), "{line}");

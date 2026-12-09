@@ -1631,15 +1631,15 @@ fn labelled_claims_cut(
     for set in sets {
         let labels: Vec<ClaimLabel> =
             serde_json::from_slice(&std::fs::read(set.join("labels.json"))?)?;
-        let drawn: Vec<DrawnReview> =
+        let mut drawn: Vec<DrawnReview> =
             serde_json::from_slice(&std::fs::read(set.join("sample.json"))?)?;
-        if let Some(first) = drawn.first() {
-            let (_, ids) = wanted.entry(first.app_id).or_insert_with(|| {
-                (
-                    game_of(&set, first.app_id),
-                    std::collections::HashSet::new(),
-                )
-            });
+        if let Some(app_id) = drawn.first().map(|first| first.app_id) {
+            // A sample drawn from the censored copy holds marks the kept text no longer has.
+            let kept = kept_if_any(&game_of(&set, app_id))?;
+            crate::drawn_text::plain_claim_texts(&mut drawn, &kept);
+            let (_, ids) = wanted
+                .entry(app_id)
+                .or_insert_with(|| (game_of(&set, app_id), std::collections::HashSet::new()));
             ids.extend(labels.iter().map(|label| label.review_id.clone()));
         }
         read.push((set, labels, drawn));
@@ -1710,6 +1710,9 @@ pub struct ExportReport {
     /// Rows whose words the kept text does not hold at the label's bytes: a review edited after its
     /// draw, or a set drawn again under another cut. A censor mark stands for any one character.
     pub other_words: usize,
+    /// Rows whose exported text still holds censor marks the kept review does not: the sample
+    /// could not be read against the kept text.
+    pub still_marked: usize,
     pub twice: usize,
 }
 
@@ -1825,6 +1828,16 @@ pub fn export_training(reference_root: &Path, to: &Path) -> Result<ExportReport>
             .is_some_and(|cut| reads_at(cut, label, &claim.text, claim.drawn_at))
         {
             report.other_words += 1;
+            continue;
+        }
+        let censored = |text: &str| text.contains('\u{2665}');
+        if (censored(&claim.text) || censored(&claim.review))
+            && cuts
+                .get(&label.app_id)
+                .and_then(|cut| cut.get(label.review_id.as_str()))
+                .is_some_and(|kept| !censored(&kept.text))
+        {
+            report.still_marked += 1;
             continue;
         }
         let headset_only = *facts.entry(label.app_id).or_insert_with(|| {
@@ -3471,6 +3484,98 @@ mod tests {
             end: span.1,
             ..a_label(app_id, "r1", index, subset, subject)
         }
+    }
+
+    #[test]
+    fn the_export_writes_the_kept_text_where_the_sample_holds_censor_marks() {
+        let train = (1..u32::MAX)
+            .find(|&app_id| {
+                crate::measure::role(app_id, crate::measure::SPLIT_SEED)
+                    == crate::measure::Role::Train
+            })
+            .unwrap();
+        let dir = crate::tempdir::Dir::new();
+        let root = dir.path().join("reference");
+        let game = root.join(train.to_string());
+        kept(
+            &game,
+            &[("r1", "Fuck the gun, it is broken.\nThe music is lovely.")],
+        );
+        let marked = "\u{2665}\u{2665}\u{2665}\u{2665} the gun, it is broken.";
+        let mut drawn = drawn_at(
+            "r1",
+            "random",
+            &[
+                ("Fuck the gun, it is broken.", 0, 27),
+                ("The music is lovely.", 28, 48),
+            ],
+        );
+        drawn.claims[0].text = marked.to_owned();
+        std::fs::write(
+            game.join("sample.json"),
+            serde_json::to_vec(&[drawn]).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            game.join("labels.json"),
+            serde_json::to_vec(&[label_at(train, 0, "random", "gameplay", (0, 27))]).unwrap(),
+        )
+        .unwrap();
+
+        let to = dir.path().join("train.jsonl");
+        let report = export_training(&root, &to).unwrap();
+        assert_eq!(report.written, 1, "{report:?}");
+        let row: serde_json::Value =
+            serde_json::from_str(std::fs::read_to_string(&to).unwrap().trim()).unwrap();
+        assert_eq!(row["text"], "Fuck the gun, it is broken.");
+        assert_eq!(
+            row["review"],
+            "Fuck the gun, it is broken. The music is lovely."
+        );
+    }
+
+    #[test]
+    fn a_row_whose_review_still_holds_marks_the_kept_text_does_not_is_held_back() {
+        let train = (1..u32::MAX)
+            .find(|&app_id| {
+                crate::measure::role(app_id, crate::measure::SPLIT_SEED)
+                    == crate::measure::Role::Train
+            })
+            .unwrap();
+        let dir = crate::tempdir::Dir::new();
+        let root = dir.path().join("reference");
+        let game = root.join(train.to_string());
+        kept(
+            &game,
+            &[("r1", "Fuck the gun, it is broken.\nThe music is lovely.")],
+        );
+        let mut drawn = drawn_at(
+            "r1",
+            "random",
+            &[
+                ("Fuck the gun, it is broken.", 0, 27),
+                (
+                    "The sound is \u{2665}\u{2665}\u{2665}\u{2665}\u{2665}\u{2665}.",
+                    28,
+                    48,
+                ),
+            ],
+        );
+        drawn.claims[1].text =
+            "The sound is \u{2665}\u{2665}\u{2665}\u{2665}\u{2665}\u{2665}.".to_owned();
+        std::fs::write(
+            game.join("sample.json"),
+            serde_json::to_vec(&[drawn]).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            game.join("labels.json"),
+            serde_json::to_vec(&[label_at(train, 0, "random", "gameplay", (0, 27))]).unwrap(),
+        )
+        .unwrap();
+
+        let report = export_training(&root, &dir.path().join("train.jsonl")).unwrap();
+        assert_eq!((report.written, report.still_marked), (0, 1), "{report:?}");
     }
 
     #[test]
