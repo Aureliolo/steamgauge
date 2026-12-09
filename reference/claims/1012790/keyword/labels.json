@@ -895,23 +895,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "117530259",
-    "index": 0,
-    "app_id": 1012790,
-    "language": "english",
-    "subset": "keyword",
-    "start": 0,
-    "end": 87,
-    "taxonomy": "a05d00cf2f39",
-    "produced_by": "claude-fable-5-1",
-    "subject": "verdict",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": true
-  },
-  {
     "review_id": "117867859",
     "index": 6,
     "app_id": 1012790,

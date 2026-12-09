@@ -1072,22 +1072,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "160950232",
-    "index": 12,
-    "app_id": 553850,
-    "language": "english",
-    "subset": "keyword",
-    "start": 1810,
-    "end": 2187,
-    "produced_by": "claude-fable-5-1",
-    "subject": "policy",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": true
-  },
-  {
     "review_id": "160992878",
     "index": 1,
     "app_id": 553850,

@@ -1376,38 +1376,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "125031604",
-    "index": 0,
-    "app_id": 1384160,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 170,
-    "produced_by": "claude-opus-5",
-    "subject": "story",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "low",
-    "ambiguous": true,
-    "split_wrong": false
-  },
-  {
-    "review_id": "125031604",
-    "index": 1,
-    "app_id": 1384160,
-    "language": "english",
-    "subset": "random",
-    "start": 171,
-    "end": 364,
-    "produced_by": "claude-opus-5",
-    "subject": "story",
-    "polarity": "praise",
-    "ironic": false,
-    "confidence": "low",
-    "ambiguous": true,
-    "split_wrong": true
-  },
-  {
     "review_id": "128253213",
     "index": 0,
     "app_id": 1384160,

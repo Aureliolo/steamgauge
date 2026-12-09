@@ -4824,7 +4824,7 @@
     "language": "russian",
     "subset": "random",
     "start": 1,
-    "end": 16,
+    "end": 11,
     "produced_by": "claude-opus-5",
     "subject": "offtopic",
     "polarity": "neutral",

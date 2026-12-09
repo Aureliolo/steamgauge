@@ -30,7 +30,8 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
   kept copy when it is drawn again. A review kept from a later capture than its draw is rebuilt
   from its samples by `restore-drawn-text`, and left as kept where that cannot be done whole.
   `uncensor-kept-text` puts the web API's text over a review kept under censor marks and moves
-  its labels, where the splitter cuts that text into the same claims.
+  its labels to their claims in it. Where the splitter cuts the plain text otherwise, a label
+  follows the claim of its own characters and is dropped where there is none.
 - **A published label is cut from the kept text.** `export-review-facts` fingerprints the kept
   text and lists its censor marks, and `publish.py` puts the kept text up beside the labels,
   held to that fingerprint. A label whose words the kept text does not hold at

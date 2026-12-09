@@ -347,23 +347,6 @@
     "split_wrong": true
   },
   {
-    "review_id": "171743986",
-    "index": 0,
-    "app_id": 2395210,
-    "language": "english",
-    "subset": "keyword",
-    "start": 0,
-    "end": 162,
-    "taxonomy": "1022adc2bdd1",
-    "produced_by": "claude-fable-5-1",
-    "subject": "audio",
-    "polarity": "praise",
-    "ironic": true,
-    "confidence": "medium",
-    "ambiguous": true,
-    "split_wrong": false
-  },
-  {
     "review_id": "177445701",
     "index": 1,
     "app_id": 2395210,

@@ -5213,7 +5213,7 @@
     "language": "russian",
     "subset": "random",
     "start": 1,
-    "end": 16,
+    "end": 11,
     "produced_by": "claude-fable-5-1",
     "subject": "offtopic",
     "polarity": "neutral",

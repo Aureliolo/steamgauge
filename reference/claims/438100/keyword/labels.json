@@ -247,22 +247,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "113381462",
-    "index": 0,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "keyword",
-    "start": 0,
-    "end": 154,
-    "produced_by": "claude-fable-5-1",
-    "subject": "policy",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
-  },
-  {
     "review_id": "113932494",
     "index": 3,
     "app_id": 438100,
@@ -1102,22 +1086,6 @@
     "ambiguous": false,
     "split_wrong": false,
     "also": []
-  },
-  {
-    "review_id": "119600246",
-    "index": 2,
-    "app_id": 438100,
-    "language": "english",
-    "subset": "keyword",
-    "start": 153,
-    "end": 234,
-    "produced_by": "claude-fable-5-1",
-    "subject": "policy",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "high",
-    "ambiguous": false,
-    "split_wrong": false
   },
   {
     "review_id": "119601402",

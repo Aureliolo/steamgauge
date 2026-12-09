@@ -18083,50 +18083,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "189326252",
-    "index": 0,
-    "app_id": 990080,
-    "language": "english",
-    "subset": "random",
-    "start": 0,
-    "end": 47,
-    "taxonomy": "dc064c24a9bb",
-    "produced_by": "claude-fable-5-1",
-    "subject": "genre",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": true
-  },
-  {
-    "review_id": "189326252",
-    "index": 1,
-    "app_id": 990080,
-    "language": "english",
-    "subset": "random",
-    "start": 48,
-    "end": 429,
-    "taxonomy": "c93bb64b1f20",
-    "produced_by": "claude-fable-5-1",
-    "subject": "gameplay",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "medium",
-    "ambiguous": false,
-    "split_wrong": true,
-    "also": [
-      {
-        "subject": "story",
-        "polarity": "praise"
-      },
-      {
-        "subject": "verdict",
-        "polarity": "praise"
-      }
-    ]
-  },
-  {
     "review_id": "189672372",
     "index": 0,
     "app_id": 990080,

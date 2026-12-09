@@ -3831,24 +3831,6 @@
     "split_wrong": false
   },
   {
-    "review_id": "99606557",
-    "index": 2,
-    "app_id": 1203220,
-    "language": "english",
-    "subset": "keyword",
-    "start": 253,
-    "end": 395,
-    "taxonomy": "58c7296afde5",
-    "produced_by": "claude-opus-5-5",
-    "subject": "policy",
-    "polarity": "complaint",
-    "ironic": false,
-    "confidence": "low",
-    "ambiguous": true,
-    "split_wrong": true,
-    "also": []
-  },
-  {
     "review_id": "99709632",
     "index": 4,
     "app_id": 1203220,

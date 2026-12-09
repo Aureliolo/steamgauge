@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 
 use crate::Result;
 use crate::capture::ReviewFacts;
-use crate::claims::{censored_runs, holds_words, same_words, spans, words_at};
+use crate::claims::{
+    censored_runs, claims_of, holds_words, is_not_a_claim, same_words, spans, words_at,
+};
 use crate::claimset::{
-    ClaimLabel, Cut, CutSpans, DrawnClaim, DrawnReview, REVIEWS, kept_reviews, reads_at,
+    ClaimLabel, Cut, CutSpans, DrawnClaim, DrawnReview, KeptReview, REVIEWS, kept_reviews, reads_at,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -235,6 +237,18 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
     Ok(found)
 }
 
+fn write_kept(game: &Path, kept: &HashMap<String, KeptReview>) -> Result<()> {
+    let mut ordered: Vec<_> = kept.values().collect();
+    ordered.sort_by(|left, right| left.review_id.cmp(&right.review_id));
+    let mut body = Vec::new();
+    for review in ordered {
+        serde_json::to_writer(&mut body, review)?;
+        body.push(b'\n');
+    }
+    crate::whole_file::write(&game.join(REVIEWS), &body)?;
+    Ok(())
+}
+
 /// Puts every review of `game` whose kept text does not hold its claims back to its drawn text.
 ///
 /// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
@@ -299,14 +313,7 @@ pub fn restore(game: &Path) -> Result<Restored> {
         }
     }
 
-    let mut ordered: Vec<_> = kept.values().collect();
-    ordered.sort_by(|left, right| left.review_id.cmp(&right.review_id));
-    let mut body = Vec::new();
-    for review in ordered {
-        serde_json::to_writer(&mut body, review)?;
-        body.push(b'\n');
-    }
-    crate::whole_file::write(&game.join(REVIEWS), &body)?;
+    write_kept(game, &kept)?;
     Ok(done)
 }
 
@@ -315,7 +322,6 @@ pub fn restore(game: &Path) -> Result<Restored> {
 pub enum Left {
     NoCopy,
     Edited,
-    CutsDiffer,
     LabelOffCharacter,
 }
 
@@ -325,24 +331,42 @@ impl Left {
         match self {
             Self::NoCopy => "no copy in the library",
             Self::Edited => "edited since, beyond the marks",
-            Self::CutsDiffer => "the splitter cuts the plain text differently",
             Self::LabelOffCharacter => "a label does not sit on characters of the kept text",
         }
     }
 }
 
+/// A claim of a recut review that no label of its set answers, and that its set asks about.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Unlabelled {
+    /// The set's folder inside the game, `.` for the game's own set.
+    pub set: String,
+    pub review_id: String,
+    pub index: u16,
+    pub start: u32,
+    pub end: u32,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Uncensored {
     pub uncensored: usize,
+    /// Reviews whose claims are cut differently in the plain text.
+    pub recut: usize,
     pub labels_moved: usize,
+    pub labels_dropped: usize,
     pub left: Vec<(String, Left)>,
+    pub unlabelled: Vec<Unlabelled>,
 }
 
 impl Uncensored {
     pub fn add(&mut self, other: Self) {
         self.uncensored += other.uncensored;
+        self.recut += other.recut;
         self.labels_moved += other.labels_moved;
+        self.labels_dropped += other.labels_dropped;
         self.left.extend(other.left);
+        self.unlabelled.extend(other.unlabelled);
     }
 }
 
@@ -373,53 +397,203 @@ fn cut_at_characters(text: &str) -> Option<Vec<(usize, usize)>> {
         .collect()
 }
 
-/// The plain text for a kept text holding censor marks, or why there is none. The characters stay
-/// where they are, so the plain text must cut into the same claims.
-fn plain_for(kept: &str, api: Option<&String>) -> std::result::Result<String, Left> {
+/// A kept text under censor marks beside the plain text over it.
+struct Plain {
+    old: String,
+    new: String,
+    /// Each claim of the plain text as its characters, in cut order.
+    claims: Vec<(usize, usize)>,
+    same_cut: bool,
+}
+
+/// One label's place in the plain text, or none where its claim is no longer cut.
+fn placed(label: &ClaimLabel, plain: &Plain) -> Option<(u16, u32, u32)> {
+    let from = character_at(&plain.old, label.start)?;
+    let to = character_at(&plain.old, label.end)?;
+    let index = if plain.same_cut {
+        label.index
+    } else {
+        u16::try_from(plain.claims.iter().position(|&span| span == (from, to))?).ok()?
+    };
+    Some((index, byte_of(&plain.new, from)?, byte_of(&plain.new, to)?))
+}
+
+/// `raw` with each label's `index`, `start` and `end` replaced, in order, and every other byte kept,
+/// since files older builds wrote hold fields a rewrite would drop. A `None` drops the label.
+/// `None` unless the labels are as many as `edits`.
+fn with_labels(raw: &str, edits: &[Option<(u16, u32, u32)>]) -> Option<String> {
+    let number = |block: &str, key: &str, value: u32| -> Option<String> {
+        let marker = format!("\n    \"{key}\": ");
+        let at = block.find(&marker)? + marker.len();
+        let digits = block[at..].bytes().take_while(u8::is_ascii_digit).count();
+        Some(format!("{}{value}{}", &block[..at], &block[at + digits..]))
+    };
+    let (list, after) = raw.split_at(raw.rfind(']').map_or(0, |end| end + 1));
+    let blocks: Vec<&str> = if list == "[]" {
+        Vec::new()
+    } else {
+        list.strip_prefix("[\n")?
+            .strip_suffix("\n  }\n]")?
+            .split("\n  },\n")
+            .collect()
+    };
+    if blocks.len() != edits.len() {
+        return None;
+    }
+    let mut kept = Vec::new();
+    for (block, edit) in blocks.into_iter().zip(edits) {
+        let Some((index, start, end)) = *edit else {
+            continue;
+        };
+        let block = number(block, "index", u32::from(index))?;
+        let block = number(&block, "start", start)?;
+        let block = number(&block, "end", end)?;
+        kept.push(format!("{block}\n  }}"));
+    }
+    let list = if kept.is_empty() {
+        "[]".to_owned()
+    } else {
+        format!("[\n{}\n]", kept.join(",\n"))
+    };
+    Some(format!("{list}{after}"))
+}
+
+/// The plain text for a kept text holding censor marks, or why there is none.
+fn plain_for(kept: &str, api: Option<&String>) -> std::result::Result<Plain, Left> {
     let api = api.ok_or(Left::NoCopy)?;
     if !same_words(kept, api) {
         return Err(Left::Edited);
     }
-    match (cut_at_characters(kept), cut_at_characters(api)) {
-        (Some(before), Some(after)) if before == after => Ok(api.clone()),
-        _ => Err(Left::CutsDiffer),
-    }
-}
-
-/// `raw` with each label's `start` and `end` replaced in order and every other byte kept, since
-/// files older builds wrote hold fields a rewrite would drop. `None` unless the labels are as many
-/// as `spans`.
-fn with_spans(raw: &str, spans: &[(u32, u32)]) -> Option<String> {
-    const START: &str = "\n    \"start\": ";
-    const END: &str = ",\n    \"end\": ";
-    let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
-    let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
-    for (start, end) in spans {
-        let at = rest.find(START)? + START.len();
-        out.push_str(&rest[..at]);
-        rest = &rest[at + digits(&rest[at..])..];
-        rest = rest.strip_prefix(END)?;
-        out.push_str(&start.to_string());
-        out.push_str(END);
-        out.push_str(&end.to_string());
-        rest = &rest[digits(rest)..];
-    }
-    (!rest.contains(START)).then(|| {
-        out.push_str(rest);
-        out
+    let old = cut_at_characters(kept).ok_or(Left::Edited)?;
+    let claims = cut_at_characters(api).ok_or(Left::Edited)?;
+    Ok(Plain {
+        old: kept.to_owned(),
+        new: api.clone(),
+        same_cut: old == claims,
+        claims,
     })
 }
 
+fn invalid(what: String) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, what)
+}
+
+/// Where a person's answer or the frontier key names a review whose claims are renumbered. Those
+/// are the owner's to settle, so nothing is written while there are any.
+fn answers_naming(game: &Path, ids: &BTreeSet<&String>) -> Vec<String> {
+    let mut answers = files_named(&game.join("gold"), "labels.json");
+    answers.extend(files_named(&game.join("gold"), "acceptable.json"));
+    if let Some(reference) = game.parent().and_then(Path::parent) {
+        answers.push(reference.join("frontier-key.json"));
+    }
+    let mut named = Vec::new();
+    for path in answers {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        for id in ids {
+            if text.contains(&format!("\"{id}\"")) {
+                named.push(format!("{} names {id}", path.display()));
+            }
+        }
+    }
+    named
+}
+
+/// Writes the new cut of each recut review to every `sample.json` that holds it, and lists the
+/// claims its set asks about that no label answers.
+fn write_recut_samples(
+    game: &Path,
+    plain: &BTreeMap<String, Plain>,
+    answered: &BTreeMap<PathBuf, BTreeSet<(String, u16)>>,
+    unlabelled: &mut Vec<Unlabelled>,
+) -> Result<()> {
+    for path in files_named(game, "sample.json") {
+        let dir = path.with_file_name("");
+        let set = dir
+            .strip_prefix(game)
+            .ok()
+            .and_then(|set| set.to_str())
+            .map(|set| set.replace('\\', "/"))
+            .filter(|set| !set.is_empty())
+            .unwrap_or_else(|| ".".to_owned());
+        let mut sample = read_sample(&path)?;
+        let mut changed = false;
+        for review in &mut sample {
+            let Some(found) = plain.get(&review.id).filter(|found| !found.same_cut) else {
+                continue;
+            };
+            let old_asked = |span: (usize, usize)| {
+                review
+                    .claims
+                    .iter()
+                    .find(|claim| {
+                        character_at(&found.old, claim.start)
+                            .zip(character_at(&found.old, claim.end))
+                            == Some(span)
+                    })
+                    .map(|claim| review.asks(claim.index))
+            };
+            let mut claims = Vec::new();
+            let mut asked = Vec::new();
+            for (index, (range, text)) in claims_of(&found.new).into_iter().enumerate() {
+                let (Ok(index), Ok(start), Ok(end)) = (
+                    u16::try_from(index),
+                    u32::try_from(range.start),
+                    u32::try_from(range.end),
+                ) else {
+                    continue;
+                };
+                let was_asked = old_asked(found.claims[usize::from(index)]);
+                if was_asked != Some(false) {
+                    asked.push(index);
+                }
+                let labelled = answered
+                    .get(&dir)
+                    .is_some_and(|labels| labels.contains(&(review.id.clone(), index)));
+                if !labelled && was_asked != Some(false) && !is_not_a_claim(&text) {
+                    unlabelled.push(Unlabelled {
+                        set: set.clone(),
+                        review_id: review.id.clone(),
+                        index,
+                        start,
+                        end,
+                        text: text.to_string(),
+                    });
+                }
+                claims.push(DrawnClaim {
+                    index,
+                    start,
+                    end,
+                    text: text.into_owned(),
+                });
+            }
+            review.asked = review.asked.is_some().then_some(asked);
+            review.claims = claims;
+            changed = true;
+        }
+        if changed {
+            crate::whole_file::write(&path, &serde_json::to_vec_pretty(&sample)?)?;
+        }
+    }
+
+    Ok(())
+}
+
 /// Puts the web API's text over every kept review of `game` that holds censor marks, and moves
-/// each label of such a review to its bytes in the new text. `api` maps review ids to that text.
+/// each label of such a review to its claim in the new text. `api` maps review ids to that text.
 ///
-/// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
-/// finishes. A second run changes nothing.
+/// Where the plain text cuts other claims, a label follows the claim of its own characters under
+/// the new number, and is dropped where there is none. The review's claims are written to each
+/// `sample.json` that holds it, and the claims no label answers are listed.
+///
+/// A stop between the label files and `reviews.jsonl` leaves labels for the new text over the old,
+/// so the label files are put back from git before another run.
 ///
 /// # Errors
 ///
-/// Fails if a label file or the kept text cannot be read, or a file cannot be written.
+/// Fails if a label file or the kept text cannot be read, a file cannot be written, or a person's
+/// answer or the frontier key names a review whose claims are renumbered.
 pub fn uncensor<S: std::hash::BuildHasher>(
     game: &Path,
     api: &HashMap<String, String, S>,
@@ -430,7 +604,7 @@ pub fn uncensor<S: std::hash::BuildHasher>(
     };
     let mut done = Uncensored::default();
     let mut files = label_files(game)?;
-    let mut plain: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut plain: BTreeMap<String, Plain> = BTreeMap::new();
     let mut ids: Vec<&String> = kept.keys().collect();
     ids.sort();
     for id in ids {
@@ -439,7 +613,7 @@ pub fn uncensor<S: std::hash::BuildHasher>(
         if !review.text.contains('\u{2665}') || api.get(id) == Some(&review.text) {
             continue;
         }
-        let found = plain_for(&review.text, api.get(id)).and_then(|text| {
+        let found = plain_for(&review.text, api.get(id)).and_then(|found| {
             let reachable = files
                 .iter()
                 .flat_map(|file| &file.labels)
@@ -449,14 +623,14 @@ pub fn uncensor<S: std::hash::BuildHasher>(
                             && character_at(&review.text, label.end).is_some())
                 });
             if reachable {
-                Ok(text)
+                Ok(found)
             } else {
                 Err(Left::LabelOffCharacter)
             }
         });
         match found {
-            Ok(text) => {
-                plain.insert(id.clone(), (review.text.clone(), text));
+            Ok(found) => {
+                plain.insert(id.clone(), found);
             }
             Err(why) => done.left.push((id.clone(), why)),
         }
@@ -465,51 +639,64 @@ pub fn uncensor<S: std::hash::BuildHasher>(
     if plain.is_empty() {
         return Ok(done);
     }
+    let recut: BTreeSet<&String> = plain
+        .iter()
+        .filter(|(_, found)| !found.same_cut)
+        .map(|(id, _)| id)
+        .collect();
+    let named = answers_naming(game, &recut);
+    if !named.is_empty() {
+        return Err(invalid(named.join("; ")).into());
+    }
 
+    // The labels each set keeps, by the claim numbers of the new text.
+    let mut answered: BTreeMap<PathBuf, BTreeSet<(String, u16)>> = BTreeMap::new();
     for file in &mut files {
+        let mut edits = Vec::new();
         let mut moved = 0;
-        let mut at: Vec<(u32, u32)> = Vec::new();
+        let mut dropped = 0;
         for (label, _) in &file.labels {
-            let new_at = plain.get(&label.review_id).and_then(|(old, new)| {
-                Some((
-                    character_at(old, label.start).and_then(|at| byte_of(new, at))?,
-                    character_at(old, label.end).and_then(|at| byte_of(new, at))?,
-                ))
-            });
-            let new_at = new_at.unwrap_or((label.start, label.end));
-            moved += usize::from(new_at != (label.start, label.end));
-            at.push(new_at);
+            let at = (label.index, label.start, label.end);
+            let edit = match plain.get(&label.review_id) {
+                Some(found) => placed(label, found),
+                None => Some(at),
+            };
+            match edit {
+                Some(to) => {
+                    moved += usize::from(to != at);
+                    answered
+                        .entry(file.path.with_file_name(""))
+                        .or_default()
+                        .insert((label.review_id.clone(), to.0));
+                }
+                None => dropped += 1,
+            }
+            edits.push(edit);
         }
-        if moved > 0 {
+        if moved + dropped > 0 {
             let raw = std::fs::read_to_string(&file.path)?;
-            let patched = with_spans(&raw, &at).ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!(
-                        "{} is not a list of labels, one to a block",
-                        file.path.display()
-                    ),
-                )
+            let patched = with_labels(&raw, &edits).ok_or_else(|| {
+                invalid(format!(
+                    "{} is not a list of labels, one to a block",
+                    file.path.display()
+                ))
             })?;
             crate::whole_file::write(&file.path, patched.as_bytes())?;
             done.labels_moved += moved;
+            done.labels_dropped += dropped;
         }
     }
 
-    for (id, (_, text)) in plain {
+    write_recut_samples(game, &plain, &answered, &mut done.unlabelled)?;
+
+    for (id, found) in plain {
         if let Some(review) = kept.get_mut(&id) {
-            review.text = text;
+            review.text = found.new;
             done.uncensored += 1;
+            done.recut += usize::from(!found.same_cut);
         }
     }
-    let mut ordered: Vec<_> = kept.values().collect();
-    ordered.sort_by(|left, right| left.review_id.cmp(&right.review_id));
-    let mut body = Vec::new();
-    for review in ordered {
-        serde_json::to_writer(&mut body, review)?;
-        body.push(b'\n');
-    }
-    crate::whole_file::write(&game.join(REVIEWS), &body)?;
+    write_kept(game, &kept)?;
     Ok(done)
 }
 
@@ -801,7 +988,7 @@ mod tests {
         let mut body = String::new();
         for (id, text) in kept {
             body.push_str(
-                &serde_json::to_string(&crate::claimset::KeptReview {
+                &serde_json::to_string(&KeptReview {
                     review_id: id.to_owned(),
                     language: "english".to_owned(),
                     text: text.to_owned(),
@@ -836,7 +1023,7 @@ mod tests {
     fn keep(game: &Path, texts: &[(&str, &str)]) {
         let mut body = String::new();
         for (id, text) in texts {
-            let review = crate::claimset::KeptReview {
+            let review = KeptReview {
                 review_id: (*id).to_owned(),
                 language: "english".to_owned(),
                 text: (*text).to_owned(),
@@ -1083,7 +1270,6 @@ mod tests {
     fn a_mark_is_replaced_and_labels_move_over_characters_of_other_widths() {
         let kept = format!("Caf\u{e9} {} good. Next \u{e9}\u{e9}.", marks(4));
         let plain = "Caf\u{e9} damn good. Next \u{e9}\u{e9}.";
-        // "Next" begins after "Caf\u{e9} \u{2665}\u{2665}\u{2665}\u{2665} good. ": 5 + 12 + 1 + 5 + 1 bytes.
         let next = u32::try_from(kept.find("Next").unwrap()).unwrap();
         let whole = u32::try_from(kept.len()).unwrap();
         let game = uncensor_game(
@@ -1092,7 +1278,7 @@ mod tests {
             &[a_label("9", 0, 0, next - 1), a_label("9", 1, next, whole)],
         );
         let done = uncensor(&game, &api_of(&[("9", plain)])).unwrap();
-        assert_eq!((done.uncensored, done.labels_moved), (1, 2));
+        assert_eq!((done.uncensored, done.recut, done.labels_moved), (1, 0, 2));
         assert_eq!(done.left, []);
         let labels = labels_in(&game.join("labels.json"));
         let new_next = u32::try_from(plain.find("Next").unwrap()).unwrap();
@@ -1136,33 +1322,135 @@ mod tests {
         assert_eq!(std::fs::read(game.join(REVIEWS)).unwrap(), before);
     }
 
+    const FIRST: &str =
+        "Into the radius is one of the most intense and fun VR games I have played.";
+    const REST: &str = "hits the fan quick and you will fear for you life when it does.";
+
+    /// The marks and the word under them make the splitter cut the first two claims apart.
+    fn a_recut_review() -> (String, String) {
+        let censored = format!("{FIRST} {} {REST}", marks(4));
+        let plain = format!("{FIRST} Shit {REST}");
+        assert_ne!(
+            cut_at_characters(&censored).unwrap(),
+            cut_at_characters(&plain).unwrap(),
+            "the example must be cut differently"
+        );
+        (censored, plain)
+    }
+
+    fn a_recut_game(name: &str) -> (PathBuf, String) {
+        let (censored, plain) = a_recut_review();
+        let second = u32::try_from(censored.find("hits").unwrap()).unwrap();
+        let whole = u32::try_from(censored.len()).unwrap();
+        let game = uncensor_game(
+            name,
+            &[("1", &censored)],
+            &[
+                a_label("1", 0, 0, second - 1),
+                a_label("1", 1, second, whole),
+            ],
+        );
+        put(
+            &game.join("sample.json"),
+            &a_sample(&[(
+                "1",
+                vec![claim(0, 0, second - 1, "a"), claim(1, second, whole, "b")],
+            )]),
+        );
+        (game, plain)
+    }
+
     #[test]
-    fn a_plain_text_the_splitter_cuts_differently_is_left() {
-        let censored = marks(4);
-        let game = uncensor_game("cuts", &[("1", &censored)], &[]);
+    fn labels_on_claims_the_plain_text_cuts_otherwise_are_dropped_and_the_new_claims_listed() {
+        let (game, plain) = a_recut_game("recut");
+        let done = uncensor(&game, &api_of(&[("1", &plain)])).unwrap();
+        assert_eq!(
+            (
+                done.uncensored,
+                done.recut,
+                done.labels_moved,
+                done.labels_dropped
+            ),
+            (1, 1, 0, 2)
+        );
+        assert_eq!(labels_in(&game.join("labels.json")), []);
+        assert_eq!(
+            done.unlabelled
+                .iter()
+                .map(|claim| (claim.set.as_str(), claim.index, claim.text.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (".", 0, FIRST),
+                (
+                    ".",
+                    1,
+                    "Shit hits the fan quick and you will fear for you life when it does."
+                )
+            ]
+        );
+        let sample = read_sample(&game.join("sample.json")).unwrap();
+        assert_eq!(sample[0].claims.len(), 2);
+        assert_eq!(sample[0].claims[1].start, 75);
+        assert_eq!(
+            uncensor(&game, &api_of(&[("1", &plain)])).unwrap(),
+            Uncensored::default(),
+            "a second run changes nothing"
+        );
+    }
+
+    #[test]
+    fn a_label_follows_its_claim_to_the_number_the_new_cut_gives_it() {
+        let found = Plain {
+            old: "Aa. Bb. Cc.".to_owned(),
+            new: "Aa. Bb. Cc.".to_owned(),
+            claims: vec![(0, 3), (4, 7), (8, 11)],
+            same_cut: false,
+        };
+        assert_eq!(placed(&a_label("1", 5, 8, 11), &found), Some((2, 8, 11)));
+        assert_eq!(placed(&a_label("1", 0, 0, 7), &found), None);
+    }
+
+    #[test]
+    fn a_persons_answer_on_a_recut_review_stops_the_run_before_anything_is_written() {
+        let (game, plain) = a_recut_game("answer");
+        put(
+            &game.join("gold").join("ann").join("acceptable.json"),
+            br#"[{"review_id": "1", "index": 0}]"#,
+        );
         let before = std::fs::read(game.join(REVIEWS)).unwrap();
-        let done = uncensor(&game, &api_of(&[("1", "damn")])).unwrap();
-        assert_eq!(done.left, [("1".to_owned(), Left::CutsDiffer)]);
+        let error = uncensor(&game, &api_of(&[("1", &plain)])).unwrap_err();
+        assert!(error.to_string().contains("acceptable.json names 1"));
         assert_eq!(std::fs::read(game.join(REVIEWS)).unwrap(), before);
     }
 
     #[test]
-    fn a_labels_file_keeps_every_byte_but_its_spans() {
-        let block = |start: u32, end: u32| {
+    fn a_labels_file_keeps_every_byte_but_the_numbers_and_the_labels_dropped() {
+        let block = |index: u16, start: u32, end: u32| {
             format!(
-                "  {{\n    \"index\": 0,\n    \"start\": {start},\n    \"end\": {end},\n    \"taxonomy\": \"\",\n    \"also\": []\n  }}"
+                "  {{\n    \"index\": {index},\n    \"start\": {start},\n    \"end\": {end},\n    \"taxonomy\": \"\",\n    \"also\": []\n  }}"
             )
         };
-        let file = |spans: &[(u32, u32)]| {
-            let blocks: Vec<String> = spans.iter().map(|(s, e)| block(*s, *e)).collect();
-            format!("[\n{}\n]", blocks.join(",\n"))
+        let file = |labels: &[(u16, u32, u32)]| {
+            let blocks: Vec<String> = labels.iter().map(|&(i, s, e)| block(i, s, e)).collect();
+            if blocks.is_empty() {
+                "[]".to_owned()
+            } else {
+                format!("[\n{}\n]", blocks.join(",\n"))
+            }
         };
         assert_eq!(
-            with_spans(&file(&[(0, 9), (10, 120)]), &[(0, 5), (6, 7)]),
-            Some(file(&[(0, 5), (6, 7)]))
+            with_labels(
+                &file(&[(0, 0, 9), (3, 10, 120), (4, 1, 2)]),
+                &[Some((7, 0, 5)), None, Some((2, 6, 7))]
+            ),
+            Some(file(&[(7, 0, 5), (2, 6, 7)]))
         );
-        assert_eq!(with_spans(&file(&[(0, 9)]), &[(0, 5), (6, 7)]), None);
-        assert_eq!(with_spans(&file(&[(0, 9), (1, 2)]), &[(0, 5)]), None);
+        assert_eq!(
+            with_labels(&file(&[(0, 0, 9)]), &[None]),
+            Some("[]".to_owned())
+        );
+        assert_eq!(with_labels(&file(&[(0, 0, 9)]), &[None, None]), None);
+        assert_eq!(with_labels(&file(&[(0, 0, 9), (1, 1, 2)]), &[None]), None);
     }
 
     #[test]

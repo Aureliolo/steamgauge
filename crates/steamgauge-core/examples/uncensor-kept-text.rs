@@ -1,11 +1,12 @@
 //! Puts the web API's text over every kept review that holds Steam's censor marks.
 //!
-//! Moves the labels of such a review onto their bytes in the new text. A review with no copy in
-//! the library, edited since, or cut into other claims by the plain text keeps its line and is
-//! listed. A second run changes nothing.
+//! Moves the labels of such a review onto their claims in the new text. A review with no copy in
+//! the library, or edited since, keeps its line and is listed. Where the plain text cuts other
+//! claims, a label follows the claim of its own characters, and the claims no label answers are
+//! written to the third argument. A second run changes nothing.
 //!
 //!     cargo run --release --locked -p steamgauge-core --example uncensor-kept-text -- \
-//!         data reference/claims
+//!         data reference/claims [unlabelled.json]
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -16,8 +17,12 @@ use steamgauge_core::drawn_text::{Uncensored, api_texts, uncensor};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut named = std::env::args().skip(1);
     let (Some(library), Some(root)) = (named.next(), named.next()) else {
-        return Err("usage: uncensor-kept-text <library> <reference folder>".into());
+        return Err(
+            "usage: uncensor-kept-text <library> <reference folder> [unlabelled.json]".into(),
+        );
     };
+    let listing = named.next();
+    let mut unlabelled: Vec<serde_json::Value> = Vec::new();
     let mut games: Vec<_> = std::fs::read_dir(Path::new(&root))?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
@@ -47,7 +52,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let api = api_texts(Path::new(&library), app_id, &censored).unwrap_or_default();
         let done = uncensor(&game, &api)?;
+        for claim in &done.unlabelled {
+            let mut entry = serde_json::to_value(claim)?;
+            entry["app_id"] = app_id.into();
+            unlabelled.push(entry);
+        }
         total.add(Uncensored {
+            unlabelled: Vec::new(),
             left: done
                 .left
                 .into_iter()
@@ -57,7 +68,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     println!("uncensored {}", total.uncensored);
+    println!("recut {}", total.recut);
     println!("labels_moved {}", total.labels_moved);
+    println!("labels_dropped {}", total.labels_dropped);
+    println!("unlabelled {}", unlabelled.len());
+    if let Some(listing) = listing {
+        std::fs::write(listing, serde_json::to_vec_pretty(&unlabelled)?)?;
+    }
     let mut by_reason: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (id, why) in &total.left {
         by_reason.entry(why.name()).or_default().push(id);
