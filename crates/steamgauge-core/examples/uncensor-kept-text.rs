@@ -3,12 +3,13 @@
 //! Moves the labels of such a review onto their claims in the new text. A review with no copy in
 //! the library, or edited since, keeps its line and is listed. Where the plain text cuts other
 //! claims, a label follows the claim of its own characters, and the claims no label answers are
-//! written to the third argument. A second run changes nothing.
+//! written to the third argument. Every `sample.json` holding marks over words the kept text reads
+//! plainly is rewritten with the plain claim text. A second run changes nothing.
 //!
 //!     cargo run --release --locked -p steamgauge-core --example uncensor-kept-text -- \
 //!         data reference/claims [unlabelled.json]
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use steamgauge_core::claimset::kept_reviews;
@@ -47,10 +48,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err(steamgauge_core::Error::NoKeptText { .. }) => continue,
             Err(error) => return Err(error.into()),
         };
-        if censored.is_empty() {
-            continue;
-        }
-        let api = api_texts(Path::new(&library), app_id, &censored).unwrap_or_default();
+        let api = if censored.is_empty() {
+            HashMap::new()
+        } else {
+            api_texts(Path::new(&library), app_id, &censored).unwrap_or_default()
+        };
         let done = uncensor(&game, &api)?;
         for claim in &done.unlabelled {
             let mut entry = serde_json::to_value(claim)?;
@@ -69,6 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("uncensored {}", total.uncensored);
     println!("recut {}", total.recut);
+    println!("sample_claims {}", total.samples);
     println!("labels_moved {}", total.labels_moved);
     println!("labels_dropped {}", total.labels_dropped);
     println!("unlabelled {}", unlabelled.len());

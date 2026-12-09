@@ -357,6 +357,8 @@ pub struct Uncensored {
     pub labels_dropped: usize,
     pub left: Vec<(String, Left)>,
     pub unlabelled: Vec<Unlabelled>,
+    /// Claim texts in a `sample.json` put over the kept text.
+    pub samples: usize,
 }
 
 impl Uncensored {
@@ -367,7 +369,120 @@ impl Uncensored {
         self.labels_dropped += other.labels_dropped;
         self.left.extend(other.left);
         self.unlabelled.extend(other.unlabelled);
+        self.samples += other.samples;
     }
+}
+
+/// Where the claim reads at `start..end` of the kept text, as `text`. Returns 1 where that moved it.
+fn move_claim(claim: &mut DrawnClaim, start: u32, end: u32, text: &str) -> usize {
+    if (claim.start, claim.end, claim.text.as_str()) == (start, end, text) {
+        return 0;
+    }
+    (claim.start, claim.end) = (start, end);
+    text.clone_into(&mut claim.text);
+    1
+}
+
+/// Each claim's words found in the kept text, in order, for a sample cut other than this build
+/// cuts. A claim whose words are not there is left as it is.
+fn find_claims(kept: &str, claims: &mut [DrawnClaim]) -> usize {
+    let mut changed = 0;
+    let mut from = 0;
+    let cut = claims_of(kept);
+    for claim in claims {
+        // Markup inside a claim is no part of its text, so a claim with marks is met against the
+        // claims this build cuts.
+        if claim.text.contains('\u{2665}')
+            && let Some((range, text)) = cut
+                .iter()
+                .filter(|(range, _)| range.start >= from)
+                .chain(&cut)
+                .find(|(_, text)| same_words(&claim.text, text))
+            && let (Ok(start), Ok(end)) = (u32::try_from(range.start), u32::try_from(range.end))
+        {
+            changed += move_claim(claim, start, end, text);
+            from = range.end;
+            continue;
+        }
+        let length = claim.text.chars().count();
+        let look = |after: usize| {
+            kept.char_indices()
+                .filter(|(at, _)| *at >= after)
+                .find_map(|(at, _)| {
+                    let tail = kept.get(at..)?;
+                    let end = tail
+                        .char_indices()
+                        .nth(length)
+                        .map_or(tail.len(), |(offset, _)| offset);
+                    let words = tail.get(..end)?;
+                    same_words(&claim.text, words).then_some((at, at + end, words))
+                })
+        };
+        // Claims of an older cut can overlap or come out of order, so one past the cursor is
+        // looked for first.
+        let found = look(from).or_else(|| look(0));
+        if let Some((start, end, words)) = found
+            && let (Ok(start), Ok(end)) = (u32::try_from(start), u32::try_from(end))
+        {
+            changed += move_claim(claim, start, end, words);
+            from = end as usize;
+        }
+    }
+    changed
+}
+
+/// Puts the kept text, and the bytes it gives, over each sample claim holding censor marks.
+///
+/// A claim whose words the kept text does not hold is left. Returns the claims changed.
+pub fn plain_claim_texts<S: std::hash::BuildHasher>(
+    drawn: &mut [DrawnReview],
+    kept: &HashMap<String, KeptReview, S>,
+) -> usize {
+    let mut changed = 0;
+    for review in drawn {
+        let Some(own) = kept.get(&review.id) else {
+            continue;
+        };
+        if !review
+            .claims
+            .iter()
+            .any(|claim| claim.text.contains('\u{2665}'))
+        {
+            continue;
+        }
+        let cut = claims_of(&own.text);
+        let same = cut.len() == review.claims.len()
+            && cut
+                .iter()
+                .zip(&review.claims)
+                .all(|((_, text), claim)| same_words(&claim.text, text));
+        if same {
+            for ((range, text), claim) in cut.into_iter().zip(&mut review.claims) {
+                let (Ok(start), Ok(end)) = (u32::try_from(range.start), u32::try_from(range.end))
+                else {
+                    continue;
+                };
+                changed += move_claim(claim, start, end, &text);
+            }
+        } else {
+            changed += find_claims(&own.text, &mut review.claims);
+        }
+    }
+    changed
+}
+
+/// Rewrites every `sample.json` of the game whose claims hold marks the kept text does not.
+fn plain_samples(game: &Path, kept: &HashMap<String, KeptReview>) -> Result<usize> {
+    let mut changed = 0;
+    for path in files_named(game, "sample.json") {
+        let mut sample = read_sample(&path)?;
+        let here = plain_claim_texts(&mut sample, kept);
+        if here > 0 {
+            crate::whole_file::write(&path, &serde_json::to_vec_pretty(&sample)?)?;
+            changed += here;
+        }
+    }
+    Ok(changed)
 }
 
 fn character_at(text: &str, byte: u32) -> Option<usize> {
@@ -637,6 +752,7 @@ pub fn uncensor<S: std::hash::BuildHasher>(
     }
     done.left.sort();
     if plain.is_empty() {
+        done.samples = plain_samples(game, &kept)?;
         return Ok(done);
     }
     let recut: BTreeSet<&String> = plain
@@ -697,6 +813,7 @@ pub fn uncensor<S: std::hash::BuildHasher>(
         }
     }
     write_kept(game, &kept)?;
+    done.samples = plain_samples(game, &kept)?;
     Ok(done)
 }
 
@@ -1264,6 +1381,68 @@ mod tests {
             .iter()
             .map(|(id, text)| ((*id).to_owned(), (*text).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn a_sample_over_a_plain_kept_review_is_written_with_the_plain_claims() {
+        let game = uncensor_game(
+            "samples",
+            &[("1", "Damn it, the gun is broken.\nThe music is lovely.")],
+            &[],
+        );
+        let marked = format!("{} it, the gun is broken.", marks(4));
+        put(
+            &game.join("keyword").join("sample.json"),
+            &a_sample(&[(
+                "1",
+                vec![
+                    claim(0, 0, 33, &marked),
+                    claim(1, 34, 54, "The music is lovely."),
+                ],
+            )]),
+        );
+        let done = uncensor(&game, &HashMap::new()).unwrap();
+        assert_eq!(done.samples, 2);
+        let sample = read_sample(&game.join("keyword").join("sample.json")).unwrap();
+        assert_eq!(sample[0].claims[0].text, "Damn it, the gun is broken.");
+        assert_eq!(sample[0].claims[1].start, 28);
+        assert_eq!(uncensor(&game, &HashMap::new()).unwrap().samples, 0);
+    }
+
+    #[test]
+    fn a_sample_cut_otherwise_than_this_build_is_found_in_the_kept_text_claim_by_claim() {
+        let game = uncensor_game(
+            "samples-found",
+            &[("1", "Damn it, the gun is broken.\nThe music is lovely.")],
+            &[],
+        );
+        let first = format!("{} it,", marks(4));
+        put(
+            &game.join("sample.json"),
+            &a_sample(&[(
+                "1",
+                vec![
+                    claim(0, 0, 15, &first),
+                    claim(1, 16, 34, "the gun is broken."),
+                    claim(2, 35, 55, "The music is lovely."),
+                ],
+            )]),
+        );
+        assert_eq!(uncensor(&game, &HashMap::new()).unwrap().samples, 3);
+        let sample = read_sample(&game.join("sample.json")).unwrap();
+        let held: Vec<_> = sample[0]
+            .claims
+            .iter()
+            .map(|claim| (claim.start, claim.end, claim.text.as_str()))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                (0, 8, "Damn it,"),
+                (9, 27, "the gun is broken."),
+                (28, 48, "The music is lovely.")
+            ]
+        );
     }
 
     #[test]
