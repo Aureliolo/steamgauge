@@ -1,6 +1,6 @@
 //! Writes a training pool again with the words of each review whose store text carries censor marks.
 //!
-//! Takes them from the library and leaves a review it cannot match as it is, counting it.
+//! Takes them from the library and drops a review it cannot match that still holds a mark.
 //!
 //!     cargo run --release -p steamgauge-core --example uncensor-pool -- <pool.jsonl> <library> <out.jsonl>
 
@@ -18,6 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("uncensored {}", report.uncensored);
     println!("missing_from_library {}", report.missing_from_library);
     println!("not_matching {}", report.not_matching);
+    println!("dropped {}", report.dropped);
     println!("rows_still_marked {}", report.rows_still_marked);
     Ok(())
 }

@@ -35,6 +35,7 @@ pub struct Uncensored {
     pub uncensored: usize,
     pub missing_from_library: usize,
     pub not_matching: usize,
+    pub dropped: usize,
     pub rows_still_marked: usize,
 }
 
@@ -82,8 +83,9 @@ fn rows_of(first: &Row, claims: &[String]) -> Vec<Row> {
         .collect()
 }
 
-/// Reads the pool at `input` and writes every review to `out`, the censored ones from the library
-/// under `library` where it holds them. A review it cannot match keeps its rows as they are.
+/// Writes the pool at `input` to `out`, each censored review from the library under `library`.
+///
+/// A review it cannot match is dropped where its rows hold a mark, and keeps its rows otherwise.
 ///
 /// # Errors
 ///
@@ -131,7 +133,6 @@ pub fn uncensor_pool(input: &Path, library: &Path, out: &mut impl Write) -> Resu
     let mut report = Uncensored::default();
     for group in &groups {
         let first = &group[0].1;
-        report.reviews += 1;
         let mut replaced: Option<Vec<Row>> = None;
         if group.iter().any(|(_, row)| row.review.contains(CENSORED)) {
             match texts.get(&(first.app_id, first.review_id.clone())) {
@@ -147,12 +148,20 @@ pub fn uncensor_pool(input: &Path, library: &Path, out: &mut impl Write) -> Resu
             }
         }
         if let Some(rows) = replaced {
+            report.reviews += 1;
             for row in rows {
                 report.rows += 1;
                 report.rows_still_marked += usize::from(row.text.contains(CENSORED));
                 writeln!(out, "{}", serde_json::to_string(&row)?)?;
             }
+        } else if group
+            .iter()
+            .any(|(_, row)| row.review.contains(CENSORED) || row.text.contains(CENSORED))
+        {
+            // Left under marks that no library text confirms as the writer's own.
+            report.dropped += 1;
         } else {
+            report.reviews += 1;
             for (line, row) in group {
                 report.rows += 1;
                 report.rows_still_marked += usize::from(row.text.contains(CENSORED));
