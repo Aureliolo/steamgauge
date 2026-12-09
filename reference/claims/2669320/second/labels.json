@@ -758,7 +758,7 @@
     "language": "english",
     "subset": "random",
     "start": 0,
-    "end": 88,
+    "end": 74,
     "subject": "policy",
     "polarity": "complaint",
     "ironic": false,

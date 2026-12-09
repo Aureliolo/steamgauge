@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::Result;
 use crate::capture::ReviewFacts;
-use crate::claims::{censored_runs, holds_words, same_words, words_at};
+use crate::claims::{censored_runs, holds_words, same_words, spans, words_at};
 use crate::claimset::{
     ClaimLabel, Cut, CutSpans, DrawnClaim, DrawnReview, REVIEWS, kept_reviews, reads_at,
 };
@@ -308,6 +308,255 @@ pub fn restore(game: &Path) -> Result<Restored> {
     }
     crate::whole_file::write(&game.join(REVIEWS), &body)?;
     Ok(done)
+}
+
+/// Why a censored review keeps its kept text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Left {
+    NoCopy,
+    Edited,
+    CutsDiffer,
+    LabelOffCharacter,
+}
+
+impl Left {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NoCopy => "no copy in the library",
+            Self::Edited => "edited since, beyond the marks",
+            Self::CutsDiffer => "the splitter cuts the plain text differently",
+            Self::LabelOffCharacter => "a label does not sit on characters of the kept text",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Uncensored {
+    pub uncensored: usize,
+    pub labels_moved: usize,
+    pub left: Vec<(String, Left)>,
+}
+
+impl Uncensored {
+    pub fn add(&mut self, other: Self) {
+        self.uncensored += other.uncensored;
+        self.labels_moved += other.labels_moved;
+        self.left.extend(other.left);
+    }
+}
+
+fn character_at(text: &str, byte: u32) -> Option<usize> {
+    let byte = usize::try_from(byte).ok()?;
+    text.is_char_boundary(byte)
+        .then(|| text[..byte].chars().count())
+}
+
+fn byte_of(text: &str, character: usize) -> Option<u32> {
+    let at = text
+        .char_indices()
+        .nth(character)
+        .map_or(text.len(), |(at, _)| at);
+    u32::try_from(at).ok()
+}
+
+/// Every claim's first and last character, so two texts of the same characters compare apart
+/// from their byte lengths.
+fn cut_at_characters(text: &str) -> Option<Vec<(usize, usize)>> {
+    spans(text)
+        .into_iter()
+        .map(|span| {
+            let start = character_at(text, u32::try_from(span.start).ok()?)?;
+            let end = character_at(text, u32::try_from(span.end).ok()?)?;
+            Some((start, end))
+        })
+        .collect()
+}
+
+/// The plain text for a kept text holding censor marks, or why there is none. The characters stay
+/// where they are, so the plain text must cut into the same claims.
+fn plain_for(kept: &str, api: Option<&String>) -> std::result::Result<String, Left> {
+    let api = api.ok_or(Left::NoCopy)?;
+    if !same_words(kept, api) {
+        return Err(Left::Edited);
+    }
+    match (cut_at_characters(kept), cut_at_characters(api)) {
+        (Some(before), Some(after)) if before == after => Ok(api.clone()),
+        _ => Err(Left::CutsDiffer),
+    }
+}
+
+/// `raw` with each label's `start` and `end` replaced in order and every other byte kept, since
+/// files older builds wrote hold fields a rewrite would drop. `None` unless the labels are as many
+/// as `spans`.
+fn with_spans(raw: &str, spans: &[(u32, u32)]) -> Option<String> {
+    const START: &str = "\n    \"start\": ";
+    const END: &str = ",\n    \"end\": ";
+    let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    for (start, end) in spans {
+        let at = rest.find(START)? + START.len();
+        out.push_str(&rest[..at]);
+        rest = &rest[at + digits(&rest[at..])..];
+        rest = rest.strip_prefix(END)?;
+        out.push_str(&start.to_string());
+        out.push_str(END);
+        out.push_str(&end.to_string());
+        rest = &rest[digits(rest)..];
+    }
+    (!rest.contains(START)).then(|| {
+        out.push_str(rest);
+        out
+    })
+}
+
+/// Puts the web API's text over every kept review of `game` that holds censor marks, and moves
+/// each label of such a review to its bytes in the new text. `api` maps review ids to that text.
+///
+/// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
+/// finishes. A second run changes nothing.
+///
+/// # Errors
+///
+/// Fails if a label file or the kept text cannot be read, or a file cannot be written.
+pub fn uncensor<S: std::hash::BuildHasher>(
+    game: &Path,
+    api: &HashMap<String, String, S>,
+) -> Result<Uncensored> {
+    let mut kept = match kept_reviews(game) {
+        Err(crate::Error::NoKeptText { .. }) => HashMap::new(),
+        other => other?,
+    };
+    let mut done = Uncensored::default();
+    let mut files = label_files(game)?;
+    let mut plain: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut ids: Vec<&String> = kept.keys().collect();
+    ids.sort();
+    for id in ids {
+        let review = &kept[id];
+        // The writer's own hearts are in the web API's text too.
+        if !review.text.contains('\u{2665}') || api.get(id) == Some(&review.text) {
+            continue;
+        }
+        let found = plain_for(&review.text, api.get(id)).and_then(|text| {
+            let reachable = files
+                .iter()
+                .flat_map(|file| &file.labels)
+                .all(|(label, _)| {
+                    label.review_id != *id
+                        || (character_at(&review.text, label.start).is_some()
+                            && character_at(&review.text, label.end).is_some())
+                });
+            if reachable {
+                Ok(text)
+            } else {
+                Err(Left::LabelOffCharacter)
+            }
+        });
+        match found {
+            Ok(text) => {
+                plain.insert(id.clone(), (review.text.clone(), text));
+            }
+            Err(why) => done.left.push((id.clone(), why)),
+        }
+    }
+    done.left.sort();
+    if plain.is_empty() {
+        return Ok(done);
+    }
+
+    for file in &mut files {
+        let mut moved = 0;
+        let mut at: Vec<(u32, u32)> = Vec::new();
+        for (label, _) in &file.labels {
+            let new_at = plain.get(&label.review_id).and_then(|(old, new)| {
+                Some((
+                    character_at(old, label.start).and_then(|at| byte_of(new, at))?,
+                    character_at(old, label.end).and_then(|at| byte_of(new, at))?,
+                ))
+            });
+            let new_at = new_at.unwrap_or((label.start, label.end));
+            moved += usize::from(new_at != (label.start, label.end));
+            at.push(new_at);
+        }
+        if moved > 0 {
+            let raw = std::fs::read_to_string(&file.path)?;
+            let patched = with_spans(&raw, &at).ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!(
+                        "{} is not a list of labels, one to a block",
+                        file.path.display()
+                    ),
+                )
+            })?;
+            crate::whole_file::write(&file.path, patched.as_bytes())?;
+            done.labels_moved += moved;
+        }
+    }
+
+    for (id, (_, text)) in plain {
+        if let Some(review) = kept.get_mut(&id) {
+            review.text = text;
+            done.uncensored += 1;
+        }
+    }
+    let mut ordered: Vec<_> = kept.values().collect();
+    ordered.sort_by(|left, right| left.review_id.cmp(&right.review_id));
+    let mut body = Vec::new();
+    for review in ordered {
+        serde_json::to_writer(&mut body, review)?;
+        body.push(b'\n');
+    }
+    crate::whole_file::write(&game.join(REVIEWS), &body)?;
+    Ok(done)
+}
+
+/// The web API's text of each review in `ids`, from the newest snapshot of `app_id` that holds it.
+///
+/// # Errors
+///
+/// Fails if the game has no capture or a shard cannot be read.
+pub fn api_texts<S: std::hash::BuildHasher>(
+    library: &Path,
+    app_id: u32,
+    ids: &std::collections::HashSet<String, S>,
+) -> Result<HashMap<String, String>> {
+    let app_dir = library.join(format!("appid={app_id}"));
+    let mut snapshots: Vec<(i64, PathBuf)> = std::fs::read_dir(&app_dir)?
+        .filter_map(std::result::Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            let stamp = path
+                .file_name()?
+                .to_str()?
+                .strip_prefix("snapshot=")?
+                .parse()
+                .ok()?;
+            Some((stamp, path))
+        })
+        .collect();
+    snapshots.sort_by_key(|snapshot| std::cmp::Reverse(snapshot.0));
+    let mut found: HashMap<String, String> = HashMap::new();
+    for (_, snapshot) in snapshots {
+        let wanted: std::collections::HashSet<String> = ids
+            .iter()
+            .filter(|id| !found.contains_key(*id))
+            .cloned()
+            .collect();
+        if wanted.is_empty() {
+            break;
+        }
+        if !std::fs::read_dir(&snapshot)?
+            .filter_map(std::result::Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("shard-"))
+        {
+            continue;
+        }
+        found.extend(crate::capture::texts_for(&snapshot, &wanted)?);
+    }
+    Ok(found)
 }
 
 #[cfg(test)]
@@ -804,5 +1053,132 @@ mod tests {
             "a second restore changes nothing"
         );
         std::fs::remove_dir_all(game.parent().unwrap()).unwrap();
+    }
+
+    fn uncensor_game(name: &str, texts: &[(&str, &str)], labels: &[ClaimLabel]) -> PathBuf {
+        let game = std::env::temp_dir()
+            .join(format!(
+                "steamgauge-uncensor-{}-{}",
+                std::process::id(),
+                name
+            ))
+            .join("1");
+        let _ = std::fs::remove_dir_all(&game);
+        keep(&game, texts);
+        put(
+            &game.join("labels.json"),
+            &serde_json::to_vec_pretty(labels).unwrap(),
+        );
+        game
+    }
+
+    fn api_of(texts: &[(&str, &str)]) -> HashMap<String, String> {
+        texts
+            .iter()
+            .map(|(id, text)| ((*id).to_owned(), (*text).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn a_mark_is_replaced_and_labels_move_over_characters_of_other_widths() {
+        let kept = format!("Caf\u{e9} {} good. Next \u{e9}\u{e9}.", marks(4));
+        let plain = "Caf\u{e9} damn good. Next \u{e9}\u{e9}.";
+        // "Next" begins after "Caf\u{e9} \u{2665}\u{2665}\u{2665}\u{2665} good. ": 5 + 12 + 1 + 5 + 1 bytes.
+        let next = u32::try_from(kept.find("Next").unwrap()).unwrap();
+        let whole = u32::try_from(kept.len()).unwrap();
+        let game = uncensor_game(
+            "moves",
+            &[("9", &kept), ("8", "Fine.")],
+            &[a_label("9", 0, 0, next - 1), a_label("9", 1, next, whole)],
+        );
+        let done = uncensor(&game, &api_of(&[("9", plain)])).unwrap();
+        assert_eq!((done.uncensored, done.labels_moved), (1, 2));
+        assert_eq!(done.left, []);
+        let labels = labels_in(&game.join("labels.json"));
+        let new_next = u32::try_from(plain.find("Next").unwrap()).unwrap();
+        assert_eq!(
+            (
+                labels[0].start,
+                labels[0].end,
+                labels[1].start,
+                labels[1].end
+            ),
+            (
+                0,
+                new_next - 1,
+                new_next,
+                u32::try_from(plain.len()).unwrap()
+            )
+        );
+        assert!(kept_lines(&game)[1].contains("damn good"));
+        let again = uncensor(&game, &api_of(&[("9", plain)])).unwrap();
+        assert_eq!(again, Uncensored::default());
+    }
+
+    #[test]
+    fn a_review_without_a_copy_or_edited_since_is_left_and_named() {
+        let censored = format!("{} good. Fine.", marks(4));
+        let game = uncensor_game(
+            "left",
+            &[("1", &censored), ("2", &censored), ("3", "Fine.")],
+            &[a_label("1", 0, 0, 5)],
+        );
+        let before = std::fs::read(game.join(REVIEWS)).unwrap();
+        let done = uncensor(&game, &api_of(&[("2", "damn bad. Fine.")])).unwrap();
+        assert_eq!(
+            done.left,
+            [
+                ("1".to_owned(), Left::NoCopy),
+                ("2".to_owned(), Left::Edited)
+            ]
+        );
+        assert_eq!((done.uncensored, done.labels_moved), (0, 0));
+        assert_eq!(std::fs::read(game.join(REVIEWS)).unwrap(), before);
+    }
+
+    #[test]
+    fn a_plain_text_the_splitter_cuts_differently_is_left() {
+        let censored = marks(4);
+        let game = uncensor_game("cuts", &[("1", &censored)], &[]);
+        let before = std::fs::read(game.join(REVIEWS)).unwrap();
+        let done = uncensor(&game, &api_of(&[("1", "damn")])).unwrap();
+        assert_eq!(done.left, [("1".to_owned(), Left::CutsDiffer)]);
+        assert_eq!(std::fs::read(game.join(REVIEWS)).unwrap(), before);
+    }
+
+    #[test]
+    fn a_labels_file_keeps_every_byte_but_its_spans() {
+        let block = |start: u32, end: u32| {
+            format!(
+                "  {{\n    \"index\": 0,\n    \"start\": {start},\n    \"end\": {end},\n    \"taxonomy\": \"\",\n    \"also\": []\n  }}"
+            )
+        };
+        let file = |spans: &[(u32, u32)]| {
+            let blocks: Vec<String> = spans.iter().map(|(s, e)| block(*s, *e)).collect();
+            format!("[\n{}\n]", blocks.join(",\n"))
+        };
+        assert_eq!(
+            with_spans(&file(&[(0, 9), (10, 120)]), &[(0, 5), (6, 7)]),
+            Some(file(&[(0, 5), (6, 7)]))
+        );
+        assert_eq!(with_spans(&file(&[(0, 9)]), &[(0, 5), (6, 7)]), None);
+        assert_eq!(with_spans(&file(&[(0, 9), (1, 2)]), &[(0, 5)]), None);
+    }
+
+    #[test]
+    fn hearts_the_writer_typed_are_not_censor_marks() {
+        let game = uncensor_game("hearts", &[("1", "I \u{2665}\u{2665} it.")], &[]);
+        let before = std::fs::read(game.join(REVIEWS)).unwrap();
+        let done = uncensor(&game, &api_of(&[("1", "I \u{2665}\u{2665} it.")])).unwrap();
+        assert_eq!(done, Uncensored::default());
+        assert_eq!(std::fs::read(game.join(REVIEWS)).unwrap(), before);
+    }
+
+    #[test]
+    fn a_label_inside_a_character_leaves_the_review() {
+        let censored = format!("{} good.", marks(2));
+        let game = uncensor_game("off", &[("1", &censored)], &[a_label("1", 0, 1, 8)]);
+        let done = uncensor(&game, &api_of(&[("1", "ab good.")])).unwrap();
+        assert_eq!(done.left, [("1".to_owned(), Left::LabelOffCharacter)]);
     }
 }
