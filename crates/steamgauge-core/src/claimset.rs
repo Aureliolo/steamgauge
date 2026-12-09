@@ -88,6 +88,35 @@ pub fn draw(
     subset: &str,
     game: &Path,
 ) -> Result<Vec<DrawnReview>> {
+    draw_cut_from(
+        out_dir,
+        app_id,
+        wanted,
+        english_share,
+        seed,
+        subset,
+        game,
+        true,
+    )
+}
+
+/// A review is cut from its kept copy where `under_kept_marks` is set and the kept copy holds the
+/// capture's words under censor marks, so labels keep their bytes. Otherwise it is cut from the
+/// capture, which holds the words as written.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments of draw, and whether to cut under kept marks"
+)]
+fn draw_cut_from(
+    out_dir: &Path,
+    app_id: u32,
+    wanted: usize,
+    english_share: f64,
+    seed: u64,
+    subset: &str,
+    game: &Path,
+    under_kept_marks: bool,
+) -> Result<Vec<DrawnReview>> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
     let kept = kept_if_any(game)?;
     // Two draws so the language mix is decided rather than inherited: the reports default to
@@ -108,7 +137,11 @@ pub fn draw(
         crate::bounded::Smallest::new(wanted.saturating_sub(english_wanted));
 
     crate::capture::for_each_body(&snapshot, |id, language, captured| {
-        let text = text_to_cut(&kept, id, captured);
+        let text = if under_kept_marks {
+            text_to_cut(&kept, id, captured)
+        } else {
+            captured
+        };
         let found = crate::claims::claims_of(text);
         if found.is_empty() {
             return Ok(());
@@ -1879,7 +1912,8 @@ pub fn export_pool(
     let labelled = reviews_in_sets(game_sets)?;
     let headset_only =
         crate::facts::of_game(out_dir, game_sets, app_id).map(|facts| facts.headset_only);
-    let drawn = draw(
+    // A pool is never censored: its text is the capture's, not a kept copy under marks.
+    let drawn = draw_cut_from(
         out_dir,
         app_id,
         wanted,
@@ -1887,6 +1921,7 @@ pub fn export_pool(
         seed,
         "pool",
         game_sets,
+        false,
     )?;
     let mut report = PoolReport::default();
     for review in drawn {
@@ -4030,6 +4065,18 @@ mod tests {
         let sample: Vec<DrawnReview> =
             serde_json::from_slice(&std::fs::read(game.join("sample.json")).unwrap()).unwrap();
         assert_eq!(spans(&sample[0]), [(0, 35), (36, 62)]);
+    }
+
+    #[test]
+    fn a_pool_is_cut_from_the_captured_words_never_from_a_copy_under_censor_marks() {
+        let out = crate::tempdir::Dir::new();
+        let game = captured(out.path(), &[("1", PLAIN)]);
+        kept(&game, &[("1", MARKED)]);
+        let mut rows = Vec::new();
+        export_pool(out.path(), 1, &game, 5, 1.0, 1, &mut rows).unwrap();
+        let written = String::from_utf8(rows).unwrap();
+        assert!(!written.contains('\u{2665}'), "{written}");
+        assert!(written.contains("damn"), "{written}");
     }
 
     #[test]
