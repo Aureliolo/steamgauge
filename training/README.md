@@ -88,6 +88,9 @@ run. Every script loads through it and refuses a name it does not list. A direct
 - `remote_code=True` only if `config.json` at that commit has an `auto_map`
 - the commit of the repository that code lives in, when it is not the model's own
 
+EmbeddingGemma-300m is not listed. It does no better than `multilingual-e5-base` on the held-out
+games, takes five times as long to train and passes the Gemma terms on to users.
+
 ## What is recorded
 
 `runs/README.md` indexes every run with its encoder, labels and scores, and marks the shipped one.
