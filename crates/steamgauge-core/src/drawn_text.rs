@@ -1447,8 +1447,8 @@ mod tests {
 
     #[test]
     fn a_mark_is_replaced_and_labels_move_over_characters_of_other_widths() {
-        let kept = format!("Caf\u{e9} {} good. Next \u{e9}\u{e9}.", marks(4));
-        let plain = "Caf\u{e9} damn good. Next \u{e9}\u{e9}.";
+        let kept = format!("Nai\u{e9} {} good. Next \u{e9}\u{e9}.", marks(4));
+        let plain = "Nai\u{e9} damn good. Next \u{e9}\u{e9}.";
         let next = u32::try_from(kept.find("Next").unwrap()).unwrap();
         let whole = u32::try_from(kept.len()).unwrap();
         let game = uncensor_game(
