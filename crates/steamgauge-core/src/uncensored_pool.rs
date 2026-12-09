@@ -303,7 +303,7 @@ mod tests {
         pool.extend(pool_row(2, "9", &[&marked_first, loud]));
         pool.extend(pool_row(3, "5", &[&marked_first, loud]));
         let input = dir.path().join("pool.jsonl");
-        std::fs::write(&input, pool.join("\n") + "\n").unwrap();
+        std::fs::write(&input, format!("{}\n", pool.join("\n"))).unwrap();
 
         let mut out = Vec::new();
         let report = uncensor_pool(&input, dir.path(), &mut out).unwrap();
