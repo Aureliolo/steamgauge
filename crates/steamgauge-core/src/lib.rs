@@ -48,6 +48,7 @@ pub mod state;
 pub mod taxonomy;
 pub mod themes;
 pub mod time;
+pub mod uncensored_pool;
 pub mod updates;
 pub mod who;
 pub mod whole_file;
