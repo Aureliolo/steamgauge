@@ -5,6 +5,7 @@
 //
 //   cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
 //   node tools/gold-check/served.mjs sample-gold.html
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
@@ -54,9 +55,7 @@ const server = createServer((request, reply) => {
   }
   reply.writeHead(404).end();
 });
-await new Promise((ok) => {
-  server.listen(0, '127.0.0.1', ok);
-});
+await once(server.listen(0, '127.0.0.1'), 'listening');
 const served = `http://127.0.0.1:${server.address().port}/`;
 
 // Returns the subject picked, so the answer the server receives can be checked against it.

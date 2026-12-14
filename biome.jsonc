@@ -102,6 +102,7 @@
             "noUnmodifiedLoopCondition": "off", // the loop leaves through its return, not through its condition
             "noUnreadableForOfExpression": "off", // destructured entries in a for-of are how these loops are written
             "noUselessSpread": "off", // the copy is needed where the loop deletes from the set it walks
+            "noUnsafeMemberAccess": "off", // Biome reads no JSDoc, so untyped JavaScript has nothing to type JSON and Map values with
             "noUnsafeReturn": "off", // plain JavaScript has no types to be unsafe in
             "noUnusedClasses": "off", // classes are used from the scripts and from HTML written by Rust
             "noUselessAssignment": "off", // a value set before a try is what its catch leaves in place

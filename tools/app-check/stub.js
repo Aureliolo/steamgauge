@@ -1073,8 +1073,8 @@ const STUB_DELTA_SEARCH = /delta/iu;
       fill.addColorStop(1, `hsl(${(hue + 50) % 360} 60% 55%)`);
       paint.fillStyle = fill;
       paint.fillRect(0, 0, 460, 215);
-      const picture = await new Promise((done) => {
-        canvas.toBlob(done, 'image/png');
+      const picture = await new Promise((resolve) => {
+        canvas.toBlob(resolve, 'image/png');
       });
       return picture.arrayBuffer();
     },

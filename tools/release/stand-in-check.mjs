@@ -5,6 +5,7 @@
 //
 //   node tools/release/stand-in-check.mjs <program>
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer } from 'node:net';
 import process from 'node:process';
 import { isMain } from './github.mjs';
@@ -35,10 +36,7 @@ function listener() {
       resolve({
         origin: `http://127.0.0.1:${server.address().port}`,
         heard: () => heard,
-        close: () =>
-          new Promise((closed) => {
-            server.close(closed);
-          }),
+        close: () => once(server.close(), 'close'),
       });
     });
   });

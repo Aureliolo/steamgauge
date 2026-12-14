@@ -140,7 +140,8 @@ jobs:
           curl -fsSL --proto '=https' --tlsv1.2 --retry 6 --retry-all-errors -o "${package}" \
             "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.binskim/${BINSKIM_VERSION}/microsoft.codeanalysis.binskim.${BINSKIM_VERSION}.nupkg"
           echo "${BINSKIM_SHA256}  ${package}" | sha256sum --check --strict
-          unzip -q "${package}" -d .binskim
+          mkdir .binskim
+          (cd .binskim && cmake -E tar xf "${package}")
           if [[ "${RUNNER_OS}" == Linux ]]; then
             chmod +x .binskim/tools/*/linux-x64/BinSkim
           fi

@@ -128,9 +128,11 @@ async function seeGame(appId) {
   const still = () => chosen === appId && showing() === 'game';
   await drawSinceLine(appId, openSubject, still);
   if (still() && document.visibilityState === 'visible') {
-    invoke('looked', { appId }).catch(() => {
+    try {
+      await invoke('looked', { appId });
+    } catch {
       // The look is only a note for the next "since" line, so a failure costs nothing visible.
-    });
+    }
   }
 }
 

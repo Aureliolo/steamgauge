@@ -43,33 +43,30 @@
   let posting = false;
   let changedSince = false;
 
-  function post() {
+  async function post() {
     if (posting) {
       changedSince = true;
       return;
     }
     posting = true;
     const rows = exportable();
-    fetch('answers', {
-      body: JSON.stringify(rows),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    })
-      .then((reply) => {
-        kept = reply.ok ? 'saved' : 'not saved';
-      })
-      .catch(() => {
-        kept = 'not saved';
-      })
-      .then(() => {
-        posting = false;
-        if (changedSince) {
-          changedSince = false;
-          post();
-          return;
-        }
-        paintKept();
+    try {
+      const reply = await fetch('answers', {
+        body: JSON.stringify(rows),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
       });
+      kept = reply.ok ? 'saved' : 'not saved';
+    } catch {
+      kept = 'not saved';
+    }
+    posting = false;
+    if (changedSince) {
+      changedSince = false;
+      post();
+      return;
+    }
+    paintKept();
   }
 
   function paintKept() {
@@ -415,10 +412,13 @@
         escapeHtml(question.was.polarity) +
         '</button></div>',
     );
-    const named = [question.was.subject].concat((question.shown || []).map((said) => said.subject));
+    const named = new Set([
+      question.was.subject,
+      ...(question.shown || []).map((said) => said.subject),
+    ]);
     html.push('<div class="rules">');
     for (const category of categories) {
-      if (!named.includes(category.id)) {
+      if (!named.has(category.id)) {
         continue;
       }
       html.push(
@@ -923,16 +923,17 @@
   render();
 
   if (Served) {
-    fetch('answers')
-      .then((reply) => (reply.ok ? reply.json() : []))
-      .then((rows) => {
+    (async () => {
+      try {
+        const reply = await fetch('answers');
+        const rows = reply.ok ? await reply.json() : [];
         if (rows && rows.length > 0) {
           adopt(rows);
         }
-      })
-      .catch(() => {
+      } catch {
         kept = 'not saved';
         paintKept();
-      });
+      }
+    })();
   }
 })();
