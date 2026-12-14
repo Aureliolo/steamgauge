@@ -8,9 +8,9 @@ ignore = [
   "single-line-implicit-string-concatenation",  # implicit-concatenation rule fights `ruff format`
   "missing-copyright-notice",  # no per-file copyright headers here (the licence file covers the repository)
   "print",  # these are command-line scripts, so printing to stdout is their interface
-  "raise-vanilla-args",  # long messages at the raise site are the Python idiom, a class per message is not
-  "docstring-missing-returns",  # a Returns section would restate the annotation, which the comment rule drops
-  "docstring-missing-exception",  # a Raises section would restate the raise statement, and SystemExit is the exit path of a script
+  "raise-exception-with-message",  # long messages at the raise site are the Python idiom, a class per message is not
+  "missing-docstring-returns-section",  # a Returns section would restate the annotation, which the comment rule drops
+  "undocumented-raised-exception",  # a Raises section would restate the raise statement, and SystemExit is the exit path of a script
   "too-many-locals",  # the training and report functions are one linear pass, and splitting them only passes state around
   "float-equality-comparison",  # tests assert exact sentinel results, and the two source sites compare against an exact 1.0
   "non-augmented-assignment",  # `+=` on a tensor updates it in place, which changes what autograd records
@@ -33,7 +33,7 @@ convention = "google"
 [lint.per-file-ignores]
 "typings/**/*.pyi" = [
   "any-type",  # stubs mirror libraries whose own signatures are untyped (sparse matrices, run options)
-  "invalid-argument-name",  # parameter names (X, C) must match the library's keyword arguments
+  "non-lowercase-parameter-name",  # parameter names (X, C) must match the library's keyword arguments
 ]
 "test_*.py" = [
   "assert",  # pytest tests use bare assert
