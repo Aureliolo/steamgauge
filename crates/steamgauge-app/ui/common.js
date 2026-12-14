@@ -67,15 +67,16 @@ const ART_AT_ONCE = 4;
 const { invoke } = globalThis.__TAURI__.core;
 const { listen } = globalThis.__TAURI__.event;
 
-function loadArt({ appId, settle }) {
+async function loadArt({ appId, settle }) {
   artInFlight += 1;
-  invoke('art', { appId })
-    .then((bytes) => settle(URL.createObjectURL(new Blob([bytes]))))
-    .catch(() => settle(null))
-    .finally(() => {
-      artInFlight -= 1;
-      nextArt();
-    });
+  try {
+    settle(URL.createObjectURL(new Blob([await invoke('art', { appId })])));
+  } catch {
+    settle(null);
+  } finally {
+    artInFlight -= 1;
+    nextArt();
+  }
 }
 
 function nextArt() {
@@ -88,8 +89,8 @@ function artUrl(appId) {
   if (!pictures.has(appId)) {
     pictures.set(
       appId,
-      new Promise((settle) => {
-        waitingForArt.push({ appId, settle });
+      new Promise((resolve) => {
+        waitingForArt.push({ appId, settle: resolve });
         nextArt();
       }),
     );
@@ -307,7 +308,8 @@ export function verdictPill(verdict) {
 export function art(appId, holder = make('span', 'art')) {
   holder.replaceChildren();
   holder.dataset.app = String(appId);
-  artUrl(appId).then((url) => {
+  (async () => {
+    const url = await artUrl(appId);
     if (!url || holder.dataset.app !== String(appId)) {
       return;
     }
@@ -317,7 +319,7 @@ export function art(appId, holder = make('span', 'art')) {
     picture.addEventListener('load', () => picture.classList.add('loaded'));
     picture.src = url;
     holder.replaceChildren(picture);
-  });
+  })();
   return holder;
 }
 

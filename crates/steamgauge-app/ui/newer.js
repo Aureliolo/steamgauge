@@ -113,10 +113,14 @@ export async function showNewer() {
 }
 
 /* Update now, from the notice or the About page: both draw from the same events. */
-export function startUpdate() {
+export async function startUpdate() {
   update = { done: 0, left: null, rate: null, state: 'downloading', total: null };
   draw();
-  invoke('update_now').catch(() => showNewer());
+  try {
+    await invoke('update_now');
+  } catch {
+    await showNewer();
+  }
 }
 
 export function setUpNewer() {
@@ -126,11 +130,13 @@ export function setUpNewer() {
     }
   });
   el('newer-update').addEventListener('click', startUpdate);
-  el('newer-show').addEventListener('click', () =>
-    invoke('show_update_file').catch(() => {
+  el('newer-show').addEventListener('click', async () => {
+    try {
+      await invoke('show_update_file');
+    } catch {
       // The file may already be gone, and there is nothing more to show then.
-    }),
-  );
+    }
+  });
   /* Asked again rather than drawn from the event, in case the setting was turned off while the
      question was out. */
   listen('newer-version', showNewer);

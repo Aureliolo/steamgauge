@@ -35,8 +35,8 @@ function browser() {
 }
 
 const sleep = (ms) =>
-  new Promise((done) => {
-    setTimeout(done, ms);
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
   });
 
 const START_LIMIT_MS = 90_000;
@@ -86,7 +86,7 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
   const started = Date.now();
   while (Date.now() - started < START_LIMIT_MS) {
     // biome-ignore lint/performance/noAwaitInLoops: each poll reads the file as it is now
-    const [port] = (await readFile(active, 'utf8').catch(() => '')).split('\n');
+    const [port] = (await readText(active)).split('\n');
     if (port) {
       const took = (Date.now() - started) / 1000;
       if (took > 5) {
@@ -95,7 +95,7 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
       return { chrome, close: () => close(chrome, profile), port: Number(port) };
     }
     if (stopped) {
-      await rm(profile, { force: true, recursive: true }).catch(() => undefined);
+      await removeQuietly(profile);
       throw new Error(`headless Chrome ${stopped} before it opened a debugging port\n${said}`);
     }
     await sleep(100);
@@ -111,20 +111,36 @@ async function close(chrome, profile) {
   // Chrome holds its profile open for a moment after the signal, and on Windows unlinking a
   // file it still has is an error rather than a wait. A Chrome that ignores the signal is
   // taken down for good, because the next check would find its port and its profile.
-  const gone = new Promise((done) => {
-    chrome.once('exit', done);
+  const gone = new Promise((resolve) => {
+    chrome.once('exit', resolve);
   });
   const forced = setTimeout(() => chrome.kill('SIGKILL'), 5000);
   await gone;
   clearTimeout(forced);
-  await rm(profile, { force: true, recursive: true }).catch(() => undefined);
+  await removeQuietly(profile);
+}
+
+async function readText(path) {
+  try {
+    return await readFile(path, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+async function removeQuietly(path) {
+  try {
+    await rm(path, { force: true, recursive: true });
+  } catch {
+    // A profile that will not go is left for the temporary folder's own clean-up.
+  }
 }
 
 async function debuggerUrl(port) {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: a retry starts only after the previous attempt failed
-      const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
       const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (page) {
         return page.webSocketDebuggerUrl;
@@ -139,9 +155,9 @@ async function debuggerUrl(port) {
 
 async function connect(url) {
   const socket = new WebSocket(url);
-  await new Promise((ok, bad) => {
-    socket.addEventListener('open', ok, { once: true });
-    socket.addEventListener('error', bad, { once: true });
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
   });
   let id = 0;
   const waiting = new Map();
@@ -173,17 +189,20 @@ async function connect(url) {
     }
   });
   const send = (method, params) =>
-    new Promise((ok) => {
+    new Promise((resolve) => {
       id += 1;
-      waiting.set(id, ok);
+      waiting.set(id, resolve);
       socket.send(JSON.stringify({ id, method, params }));
     });
   const evaluate = async (expression) => {
     if (hidden) {
-      const pages = await fetch(`${new URL(url).origin.replace('ws:', 'http:')}/json/list`)
-        .then((r) => r.json())
-        .then((list) => list.filter((t) => t.type === 'page').map((t) => t.url))
-        .catch(() => []);
+      let pages = [];
+      try {
+        const reply = await fetch(`${new URL(url).origin.replace('ws:', 'http:')}/json/list`);
+        pages = (await reply.json()).filter((t) => t.type === 'page').map((t) => t.url);
+      } catch {
+        // The list is only for the message, so a failure to fetch it leaves it empty.
+      }
       throw new Error(
         `the page under test went hidden; the browser's pages:\n  ${pages.join('\n  ')}`,
       );

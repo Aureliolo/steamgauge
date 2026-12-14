@@ -6,6 +6,7 @@
 //   cargo run -p steamgauge-site -- build --out site --shots <shots> --report sample-report.html
 //   node tools/site-check/check.mjs site
 
+import { once } from 'node:events';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -43,9 +44,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end();
   }
 });
-await new Promise((ready) => {
-  server.listen(0, '127.0.0.1', ready);
-});
+await once(server.listen(0, '127.0.0.1'), 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 const pages = (await readdir(folder))

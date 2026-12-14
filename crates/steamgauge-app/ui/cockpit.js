@@ -112,9 +112,11 @@ function setUpCockpit({ openGame, openSubject }) {
     draw(overview, { openGame, openSubject });
     /* Only a cockpit somebody can see has been looked at: a window behind others redraws too. */
     if (overview.games > 0 && document.visibilityState === 'visible') {
-      invoke('looked', { appId: null }).catch(() => {
+      try {
+        await invoke('looked', { appId: null });
+      } catch {
         // The look is only a note for the next "since" line, so a failure costs nothing visible.
-      });
+      }
     }
   }
 }

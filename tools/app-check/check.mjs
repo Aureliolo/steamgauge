@@ -4,6 +4,7 @@
 // by axe-core (`npm ci` in tools/ first). `--shots` saves a picture of each. Chrome is found through CHROME_PATH.
 //
 //   node tools/app-check/check.mjs [--shots <folder>]
+import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
@@ -57,9 +58,7 @@ const server = createServer(async (request, response) => {
     response.end();
   }
 });
-await new Promise((ready) => {
-  server.listen(0, '127.0.0.1', ready);
-});
+await once(server.listen(0, '127.0.0.1'), 'listening');
 const page = `http://127.0.0.1:${server.address().port}/index.html`;
 
 // Runs in the page and returns every failure, not just the first.

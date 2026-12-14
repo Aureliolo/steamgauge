@@ -271,9 +271,11 @@ async function shown() {
     askChanges();
   }
   if (about?.updated && !about.updated.seen) {
-    invoke('saw_what_changed').catch(() => {
+    try {
+      await invoke('saw_what_changed');
+    } catch {
       // The rail is cleared locally either way, so a failed note changes nothing the person sees.
-    });
+    }
     about.updated.seen = true;
     drawRail();
   }

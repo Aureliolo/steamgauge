@@ -12,9 +12,13 @@ let source = null;
 
 // Every rule `where` breaks, one line each. `evaluate` is the connection's, which awaits and returns by value.
 export async function audit(evaluate, where) {
-  source ??= await readFile(AXE, 'utf8').catch(() => {
-    throw new Error(`${AXE} is missing: run \`npm ci\` in tools/`);
-  });
+  if (source === null) {
+    try {
+      source = await readFile(AXE, 'utf8');
+    } catch (error) {
+      throw new Error(`${AXE} is missing: run \`npm ci\` in tools/`, { cause: error });
+    }
+  }
   const present = await evaluate("typeof window.axe === 'object'");
   if (present.result?.result?.value !== true) {
     await evaluate(source);
