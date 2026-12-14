@@ -297,11 +297,11 @@ jobs:
       # header, so the manifests are checked by a current one: the program and the packages it
       # runs on, both from its release.
       # renovate: datasource=github-release-attachments depName=microsoft/winget-cli versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-      WINGET_TAG: v1.29.380
-      WINGET_SHA256: 65dea9c01ce08ee7b763366b27c0e651f97db857c11ca9b9c301826c10092f2e
+      WINGET_TAG: v1.30.320
+      WINGET_SHA256: b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c
       # renovate: datasource=github-release-attachments depName=microsoft/winget-cli versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-      WINGET_DEPENDENCIES_TAG: v1.29.380
-      WINGET_DEPENDENCIES_SHA256: ba875afe9d190f61218985ac0292a99d1db710bf93e13c68944ca9d89f0d82d1
+      WINGET_DEPENDENCIES_TAG: v1.30.320
+      WINGET_DEPENDENCIES_SHA256: 30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0
 
     steps:
       - name: Take the files under test

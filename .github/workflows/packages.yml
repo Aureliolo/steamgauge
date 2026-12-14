@@ -97,8 +97,8 @@ jobs:
         if: runner.os == 'Linux' && env.CHECKS == 'true'
         env:
           # renovate: datasource=github-release-attachments depName=goreleaser/nfpm versioning=semver
-          NFPM_TAG: v2.49.0
-          NFPM_SHA256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
+          NFPM_TAG: v2.49.2
+          NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/nfpm.tar.gz"
@@ -115,8 +115,8 @@ jobs:
         shell: bash
         env:
           # renovate: datasource=github-release-attachments depName=tauri-apps/tauri versioning=regex:^tauri-cli-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          TAURI_CLI_TAG: tauri-cli-v2.13.0
-          TAURI_CLI_SHA256: bc23ef46bd4fa12d8492a7b47c671b3da91aaff1599d127a39782d6fbd87d154
+          TAURI_CLI_TAG: tauri-cli-v2.13.1
+          TAURI_CLI_SHA256: b4ecddd30c3150e0c9ca829a2b65d8c56e03adfb94bb9bb2437cafb2c0b32f3c
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/cargo-tauri.zip"
@@ -130,8 +130,8 @@ jobs:
         if: runner.os == 'macOS' && env.CHECKS == 'true'
         env:
           # renovate: datasource=github-release-attachments depName=tauri-apps/tauri versioning=regex:^tauri-cli-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          TAURI_CLI_TAG: tauri-cli-v2.13.0
-          TAURI_CLI_SHA256: 222e3bf173cb79d80075dcabdc8df6c4def0776bdcd9229893cb410c64b635f4
+          TAURI_CLI_TAG: tauri-cli-v2.13.1
+          TAURI_CLI_SHA256: 226c0e0983c7f94df459997f673a8a118c63771b0175f6acf5a21b9307f2f468
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/cargo-tauri.zip"
