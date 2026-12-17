@@ -1,9 +1,4 @@
-"""What a recorded training pass is built from must read a claim exactly as the eager reader does.
-
-The recording itself needs a card and is measured there. These hold on any machine.
-
-python -m pytest test_cuda_graphs.py
-"""
+"""A recorded training pass reads a claim exactly as the eager reader does."""
 
 from __future__ import annotations
 
@@ -24,7 +19,6 @@ type Claim = tuple[torch.Tensor, torch.Tensor]
 
 @pytest.fixture
 def backbone(tmp_path: Path) -> str:
-    """An encoder small enough to build without a download."""
     config = BertConfig(
         vocab_size=64,
         hidden_size=32,

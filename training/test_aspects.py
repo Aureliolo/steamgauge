@@ -1,7 +1,4 @@
-"""A claim names every subject it covers, and the reader learns to say so beside the first.
-
-python -m pytest test_aspects.py
-"""
+"""A claim names every subject it covers, and the reader learns to say so beside the first."""
 
 from __future__ import annotations
 
@@ -26,8 +23,6 @@ SUBJECTS = ["audio", "controls", "story", "verdict"]
 
 
 class NoTokenizer:
-    """A tokenizer for tests that never encode text, so any call fails."""
-
     def __call__(
         self,
         text: str,
@@ -49,7 +44,6 @@ def answered(**change: object) -> tuple[list[int], list[bool]]:
 
 def test_every_subject_a_claim_covers_is_charged_with_its_own_polarity() -> None:
     answer, known = answered(also=(("controls", "complaint"),))
-    # absent is 0, and 1 + i is POLARITIES[i]: praise 1, complaint 2.
     assert answer == [1, 2, 0, 0]
     assert all(known)
 
@@ -96,7 +90,6 @@ def test_the_scores_count_what_lies_beyond_the_first_subject_on_its_own() -> Non
     assert scores["beyond_the_first"]["recall"] == pytest.approx(1.0)  # ty: ignore[invalid-typed-dict-key]
     assert scores["polarity_where_both_say_covered"] == pytest.approx(1.0)  # ty: ignore[invalid-typed-dict-key]
 
-    # Missing the second subject costs the part beyond the first and nothing else.
     logits[0, 1] = torch.tensor([9.0, -9.0, -9.0, -9.0])
     missed = aspect_scores(logits, claims, SUBJECTS)
     assert "beyond_the_first" in missed
@@ -115,9 +108,6 @@ def test_a_polarity_outside_the_known_three_is_scored_as_neutral() -> None:
 
 
 def test_a_line_per_subject_keeps_the_promise_or_is_not_drawn(tmp_path: Path) -> None:
-    # Six held-out claims. Controls is covered by the three the head is surest of, and called
-    # on a fourth it is not: a line at 0.8 keeps every call right. Story is never covered, so
-    # no line can keep any promise about it.
     covered = np.array([0.95, 0.9, 0.8, 0.7, 0.2, 0.1])
     logits = np.full((6, len(SUBJECTS), ASPECT_ANSWERS), -50.0)
     logits[:, :, 0] = np.log(1 - covered)[:, None]
@@ -151,9 +141,6 @@ def save_folds(
 
 
 def test_a_line_is_fitted_only_beside_the_subject_named_first(tmp_path: Path) -> None:
-    # Twenty claims chiefly about controls, covered with certainty and never named again by the
-    # reader, beside ten about audio. Counted with the first, a line at 0.85 keeps its promise,
-    # 23 of 30. Counted where it is used, no line can.
     logits = np.full((30, len(SUBJECTS), ASPECT_ANSWERS), -50.0)
     covered = np.full((30, len(SUBJECTS)), 0.01)
     covered[:20, 1] = 0.99

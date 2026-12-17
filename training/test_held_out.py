@@ -1,7 +1,4 @@
-"""The held-out score, from the model's logits to the share it answers and how often it is right.
-
-python -m pytest test_held_out.py
-"""
+"""The held-out score, from the model's logits to the share it answers and how often it is right."""
 
 from __future__ import annotations
 
@@ -19,7 +16,6 @@ if TYPE_CHECKING:
 
     from train import Item
 
-# Between the steps of the sweep, so no step lands on a claim's confidence.
 CONFIDENCE = np.array([0.955, 0.905, 0.605, 0.305])
 CORRECT = np.array([1.0, 1.0, 0.0, 1.0])
 
@@ -62,32 +58,23 @@ def test_a_threshold_answers_what_clears_it_and_is_scored_on_those() -> None:
 
 
 def test_calibration_error_weighs_each_bin_by_its_claims() -> None:
-    # Bin (0, 0.5]: one claim at 0.1, never right, off by 0.1. Bin (0.5, 1]: two at 0.9, right
-    # half the time, off by 0.4. Weighted: 1/3 * 0.1 + 2/3 * 0.4 = 0.3.
     error = expected_calibration_error(np.array([0.9, 0.9, 0.1]), np.array([1.0, 0.0, 0.0]), 2)
     assert error == pytest.approx(0.3)
-    # A bin holds its upper edge: 0.5 is in the first, off by 0.5, and 1.0 in the second, off
-    # by 1. Each is half the claims.
     edges = expected_calibration_error(np.array([1.0, 0.5]), np.array([0.0, 1.0]), 2)
     assert edges == pytest.approx(0.75)
 
 
 class GivenLogits:
-    """A model that answers each batch with the next of the logits it holds."""
-
     def __init__(self, batches: list[list[list[float]]]) -> None:
-        """Hold the logits, one list per batch."""
         self.batches: Iterator[list[list[float]]] = iter(batches)
         self.evaluating = False
 
     def eval(self) -> None:
-        """Note that the model was put in evaluation mode."""
         self.evaluating = True
 
     def __call__(
         self, input_ids: torch.Tensor, attention_mask: torch.Tensor
     ) -> tuple[torch.Tensor, ...]:
-        """Return the next batch's subject logits first, and other heads' after them."""
         del attention_mask
         logits = torch.tensor(next(self.batches))
         assert len(logits) == len(input_ids)

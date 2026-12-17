@@ -1,7 +1,4 @@
-"""Holding less on the card must not change what a run learns.
-
-python -m pytest test_card_memory.py
-"""
+"""Holding less on the card must not change what a run learns."""
 
 from __future__ import annotations
 
@@ -20,7 +17,6 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def backbone(tmp_path: Path) -> str:
-    """An encoder small enough to build without a download."""
     config = BertConfig(
         vocab_size=64,
         hidden_size=32,
