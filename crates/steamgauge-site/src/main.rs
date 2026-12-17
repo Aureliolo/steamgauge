@@ -23,44 +23,32 @@ use anyhow::{Context as _, Result, bail};
 use clap::Parser;
 use steamgauge_core::figure_text::thousands;
 
-/// Where the site is published.
 pub const SITE: &str = env!("CARGO_PKG_HOMEPAGE");
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
-/// One page of the site, in the order the navigation lists them.
 #[derive(Debug)]
 pub struct Page {
-    /// Its file name in the site, without `.html` or `.md`.
     pub file: &'static str,
     pub source: Source,
-    /// Its name in the navigation.
     pub label: &'static str,
-    /// What it holds, as the README's list and a search result say it: lower case, no full stop.
     pub description: &'static str,
     pub layout: Layout,
-    /// Whether the navigation lists it. The guide written for assistants is reached from the
-    /// text a person pastes to one, and from `llms.txt`.
     pub nav: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// The front page, made by `home`.
     Home,
-    /// A Markdown file, from the repository root.
     Markdown(&'static str),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
-    /// Running text.
     Prose,
-    /// A reference, each third-level heading and what follows it a card of its own.
     Cards,
 }
 
 impl Page {
-    /// Its Markdown, for a page written as one.
     #[must_use]
     pub const fn markdown(&self) -> Option<&'static str> {
         match self.source {
@@ -157,8 +145,6 @@ pub const PAGES: &[Page] = &[
     },
 ];
 
-/// Every Markdown file holding generated parts: the README, whose list of pages is one, and
-/// every page written as Markdown.
 fn sources() -> impl Iterator<Item = &'static str> {
     std::iter::once("README.md").chain(PAGES.iter().filter_map(Page::markdown))
 }
@@ -213,8 +199,6 @@ fn write(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Every Markdown source, once each is current, holds nothing that hides or reorders text, and
-/// `docs/` holds no page the site leaves out.
 fn read_sources(root: &Path) -> Result<BTreeMap<&'static str, String>> {
     let mut problems = Vec::new();
     let mut texts = BTreeMap::new();
@@ -345,8 +329,6 @@ fn listed(problems: &[String]) -> String {
     said
 }
 
-/// A page under `docs/` the site does not list would be in the repository and nowhere on the
-/// site.
 fn orphans(root: &Path) -> Result<Vec<String>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(root.join("docs"))? {
@@ -365,7 +347,6 @@ fn orphans(root: &Path) -> Result<Vec<String>> {
     Ok(found)
 }
 
-/// Empties the folder a build goes into, which has to be one nothing else lives in.
 fn clear(out: &Path) -> Result<()> {
     if !out.exists() {
         return Ok(());
@@ -384,7 +365,6 @@ fn clear(out: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The window as the home page shows it, in each colour scheme.
 struct Window {
     light: Vec<u8>,
     dark: Vec<u8>,
@@ -426,7 +406,6 @@ impl Window {
     }
 }
 
-/// A PNG's width and height, from its header.
 fn png_size(bytes: &[u8]) -> Result<(u32, u32)> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     if bytes.len() < 24 || &bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
@@ -437,7 +416,6 @@ fn png_size(bytes: &[u8]) -> Result<(u32, u32)> {
     Ok((number(16), number(20)))
 }
 
-/// A page needs its own contents only once it is long enough to scroll past them.
 const CONTENTS_FROM: usize = 3;
 
 fn page_html(
@@ -515,7 +493,6 @@ fn canonical(page: &Page) -> String {
     }
 }
 
-/// A description as a sentence of its own: capitalised, with its full stop.
 fn sentence(description: &str) -> String {
     let mut chars = description.chars();
     let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
@@ -529,7 +506,6 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The site's index for language models, in the shape llmstxt.org gives it.
 fn llms(twins: &[(&Page, String, String)]) -> String {
     let mut text = format!(
         "# SteamGauge\n\n> {}\n\n## Docs\n\n",

@@ -1,7 +1,3 @@
-/* The documentation site. The window's own palette and type, so the site and the app read as
-   one thing. System fonts only, so a page fetches nothing from another host. The scheme follows
-   the reader's system, as the window does. */
-
 :root {
   --bg: #f7f4ef;
   --surface: #fffdfa;
@@ -16,7 +12,6 @@
   --accent-hover: #a8350a;
   --accent-soft: #fcede5;
   --accent-ink: #ffffff;
-  /* Code sits on dark in either scheme, as a terminal does. */
   --code-bg: #1a1714;
   --code-ink: #f3eee6;
   --code-quiet: #aaa196;
@@ -103,8 +98,6 @@ a:hover {
   padding: 8px 12px;
   background: var(--surface);
 }
-
-/* The bar along the top and the one along the bottom. */
 
 .bar {
   max-width: var(--page);
@@ -207,8 +200,6 @@ a:hover {
   color: var(--ink-3);
 }
 
-/* Code, the same everywhere. */
-
 code {
   padding: 0.05em 0.35em;
   font-family: var(--mono);
@@ -218,7 +209,6 @@ code {
   border-radius: 4px;
 }
 
-/* A link's ink is drawn for the page. On the sunken ground of code it reads too faint. */
 a code {
   background: transparent;
 }
@@ -246,8 +236,6 @@ pre .comment {
   font-style: italic;
   color: var(--code-quiet);
 }
-
-/* The front page. */
 
 .home {
   width: 100%;
@@ -313,7 +301,6 @@ figure.window {
   margin: 48px 0 0;
 }
 
-/* The top of the cockpit, which is what it opens on. The picture runs on well past it. */
 figure.window img {
   display: block;
   width: 100%;
@@ -422,9 +409,6 @@ figure.window figcaption {
   color: var(--ink-4);
 }
 
-/* The install picker: radio inputs ahead of their chips and panels, so choosing needs no
-   script. The rules tying each input to its own are appended by the build. */
-
 .picker {
   padding: 14px;
   background: var(--surface);
@@ -474,9 +458,6 @@ figure.window figcaption {
   font-size: 14.5px;
   color: var(--ink-3);
 }
-
-/* The documentation pages: the page's own contents beside it on a wide screen, above it on a
-   narrow one. */
 
 .doc {
   display: grid;
@@ -628,8 +609,6 @@ figure.window figcaption {
 .wide tr:last-child td {
   border-bottom: 0;
 }
-
-/* A reference page: each entry a card of its own. */
 
 .reference .card {
   padding: 16px 20px 6px;

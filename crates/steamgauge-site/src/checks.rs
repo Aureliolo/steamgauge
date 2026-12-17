@@ -1,14 +1,8 @@
-//! What the built site is held to before anything is written: every link inside it lands on a
-//! file and a heading that exist, no id is given twice, nothing is fetched from another host, no
-//! page runs a script or carries a style the content security policy would drop, and no text
-//! holds a character that would hide or reorder what a reader sees.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::SITE;
 use crate::render::external;
 
-/// Everything wrong with the pages, given every file name the site will hold.
 pub(crate) fn check(pages: &BTreeMap<String, String>, files: &BTreeSet<String>) -> Vec<String> {
     let ids: BTreeMap<&str, BTreeSet<String>> = pages
         .iter()
@@ -105,8 +99,6 @@ pub(crate) fn check(pages: &BTreeMap<String, String>, files: &BTreeSet<String>) 
     problems
 }
 
-/// Where a text holds a control character, a byte-order mark, or a bidirectional override or
-/// isolate, any of which can make what a reader sees differ from what the file says.
 pub(crate) fn controls(text: &str) -> impl Iterator<Item = String> + '_ {
     text.lines().enumerate().flat_map(|(number, line)| {
         line.chars()
@@ -135,8 +127,6 @@ impl Element {
     }
 }
 
-/// Every opening tag, with its attributes unescaped. Comments are skipped. Text never holds a
-/// bare `<`, since the renderer escapes it.
 fn tags(html: &str) -> Vec<Element> {
     let mut found = Vec::new();
     let mut rest = html;
@@ -201,7 +191,6 @@ fn unescaped(value: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// A URL's percent-escapes put back, as the file names and anchors they stand for.
 fn decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

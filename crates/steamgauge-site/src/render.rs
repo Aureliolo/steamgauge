@@ -1,7 +1,3 @@
-//! One page's Markdown as the site's HTML and as its Markdown twin. A link to another page goes to
-//! that page on the site, and a link to any other file of the repository goes to it on GitHub at
-//! this version's tag, so a page read on the site never sends anyone to a file it cannot open.
-
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -12,20 +8,16 @@ use crate::{Layout, PAGES, Page, REPOSITORY};
 
 #[derive(Debug)]
 pub(crate) struct Site<'a> {
-    /// The repository's root folder.
     pub root: &'a Path,
     pub version: &'a str,
 }
 
 #[derive(Debug)]
 pub(crate) struct Rendered {
-    /// The page's first top-level heading.
     pub title: String,
     pub html: String,
     pub markdown: String,
-    /// The repository's files the page shows, by their path from its root.
     pub assets: BTreeSet<String>,
-    /// Each second-level heading, as its anchor and its words, for the page's contents.
     pub contents: Vec<(String, String)>,
 }
 
@@ -101,7 +93,6 @@ pub(crate) fn render(site: &Site<'_>, page: &Page, text: &str) -> Result<Rendere
                 html_events.push(image.clone());
                 twin_events.push(image);
             }
-            // A table wider than a phone scrolls inside a box a keyboard can reach.
             Event::Start(Tag::Table(_)) => {
                 html_events.push(Event::Html("<div class=\"wide\" tabindex=\"0\">\n".into()));
                 html_events.push(event.clone());
@@ -124,7 +115,6 @@ pub(crate) fn render(site: &Site<'_>, page: &Page, text: &str) -> Result<Rendere
     let title = title.with_context(|| format!("{source} has no top-level heading"))?;
     let mut html = String::new();
     pulldown_cmark::html::push_html(&mut html, html_events.into_iter());
-    // A code block wider than the page scrolls too, and has to be reachable the same way.
     let html = html.replace("<pre><code", "<pre tabindex=\"0\"><code");
     let mut markdown = String::new();
     pulldown_cmark_to_cmark::cmark(twin_events.iter(), &mut markdown, options())
@@ -139,8 +129,6 @@ pub(crate) fn render(site: &Site<'_>, page: &Page, text: &str) -> Result<Rendere
     })
 }
 
-/// On a reference page, closes the card a heading ends and opens the one a third-level heading
-/// starts.
 fn card_edge(events: &mut Vec<Event<'_>>, open: &mut bool, level: HeadingLevel) {
     if !matches!(level, HeadingLevel::H2 | HeadingLevel::H3) {
         return;
@@ -154,8 +142,6 @@ fn card_edge(events: &mut Vec<Event<'_>>, open: &mut bool, level: HeadingLevel) 
     }
 }
 
-/// How a link is written back into the twin: inline, since the twin carries no reference
-/// definitions, unless it is an address written as itself and left unchanged.
 const fn written_back(link_type: LinkType, unchanged: bool) -> LinkType {
     match link_type {
         LinkType::Autolink | LinkType::Email if unchanged => link_type,
@@ -168,7 +154,6 @@ pub(crate) fn external(destination: &str) -> bool {
 }
 
 impl Site<'_> {
-    /// Where a link written in `folder` goes on the site and in the Markdown twin.
     fn link(&self, folder: &str, destination: &str) -> Result<(String, String)> {
         if external(destination) || destination.starts_with('#') {
             return Ok((destination.to_owned(), destination.to_owned()));
@@ -211,8 +196,6 @@ impl Site<'_> {
         Ok((url.clone(), url))
     }
 
-    /// A picture as the site shows it, from its copy under `files/`, and the repository file it
-    /// copies.
     fn picture<'a>(
         &self,
         source: &str,
@@ -246,7 +229,6 @@ impl Site<'_> {
         Ok((image, path))
     }
 
-    /// A path written in `folder`, from the repository root, if it names something there.
     fn file(&self, folder: &str, path: &str) -> Result<String> {
         let mut parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
         for part in path.split('/') {
@@ -268,7 +250,6 @@ impl Site<'_> {
     }
 }
 
-/// The words of the heading the events open on.
 fn heading_text(events: &[Event<'_>]) -> String {
     let mut words = String::new();
     for event in events {
@@ -281,7 +262,6 @@ fn heading_text(events: &[Event<'_>]) -> String {
     words
 }
 
-/// The anchor GitHub gives a heading, so a link written for the repository works on the site.
 pub(crate) fn slug(words: &str) -> String {
     words
         .to_lowercase()
@@ -291,7 +271,6 @@ pub(crate) fn slug(words: &str) -> String {
         .collect()
 }
 
-/// Anchors in the order a page gives them, the second of a name with `-1` after it.
 #[derive(Debug, Default)]
 struct Slugs(HashMap<String, usize>);
 
@@ -309,7 +288,6 @@ impl Slugs {
     }
 }
 
-/// Every heading anchor a Markdown file has.
 fn anchors(text: &str) -> BTreeSet<String> {
     let events: Vec<Event<'_>> = Parser::new_ext(text, options()).collect();
     let mut slugs = Slugs::default();
