@@ -1,18 +1,3 @@
-//! Takes reviews their writers deleted from Steam out of a game's labelled sets, and hands out
-//! the next review of the same draw in place of each.
-//!
-//! The random and the multilingual set draw from the lost review's side of the language split,
-//! and the keyword set from the lost claim's subject. A retrieved claim is found with an encoder,
-//! so its place goes to the keyword set. A declined claim is known from a reading, so in a game
-//! the library holds none of its place goes to the random set. No review on the list is drawn,
-//! so a replacement Steam no longer holds as captured is added to it and the run repeated.
-//!
-//!     cargo run --release --locked -p steamgauge-core --example replace-deleted-reviews -- \
-//!         data reference/claims deleted.json
-//!
-//! `deleted.json` maps an app id to the ids of its deleted reviews. The answers come back through
-//! `steamgauge ingest-claims`, and a second reading through `steamgauge second-opinion`.
-
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -21,10 +6,8 @@ use steamgauge_core::rare_subjects::{KEYWORDS, keyword_subject};
 
 type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
 
-/// The seed every reference draw is made with, so the next review here is the next of that draw.
 const SEED: u64 = 1;
 const REVIEWS_PER_BATCH: usize = 40;
-/// Past this a game has no more reviews to give, and a draw is one pass over its capture.
 const LARGEST_DRAW: usize = 1 << 16;
 
 fn main() -> Outcome<()> {
@@ -101,9 +84,6 @@ fn replace(library: &Path, app_id: u32, game: &Path, gone: &BTreeSet<String>) ->
     Ok(())
 }
 
-/// One review for each a set lost, with the set it goes to. What the reader declines is known
-/// only from a reading of the game, so where the library holds none the place goes to the
-/// random set, on the lost review's side of the language split.
 fn next_for<'set>(
     library: &Path,
     app_id: u32,
@@ -159,7 +139,6 @@ fn next_for<'set>(
                 next_by_keyword(library, app_id, game, &lost, &taken)?,
             ),
         };
-        // A set carries one mark, and some were drawn under an earlier name for it.
         let mark = sets
             .iter()
             .find(|(set, _)| *set == into)
@@ -192,9 +171,6 @@ fn sample_in(dir: &Path) -> Outcome<Vec<DrawnReview>> {
     }
 }
 
-/// The next `wanted` reviews of a ranked draw that nobody has read. A draw of more holds every
-/// draw of fewer and at most one review more for each one asked, so the smallest draw holding
-/// that many unread reviews holds the ones the draw itself would have taken next.
 fn next_of(
     mut draw: impl FnMut(usize) -> Outcome<Vec<DrawnReview>>,
     first: usize,
@@ -228,8 +204,6 @@ fn next_of(
     Ok(found)
 }
 
-/// English and the rest are two draws, so each side replaces its own. `sample` is the set drawn
-/// for, which gives the mark and says how far down the ranking its side has been taken.
 fn next_by_language(
     library: &Path,
     app_id: u32,
@@ -270,8 +244,6 @@ fn next_by_language(
     Ok(drawn)
 }
 
-/// The subject whose keywords the lost claim holds, else the subject its label names where that
-/// one has keywords, else any: the round-robin order then decides.
 fn next_by_keyword(
     library: &Path,
     app_id: u32,
@@ -352,9 +324,6 @@ fn names_any(bytes: &[u8], gone: &BTreeSet<String>) -> bool {
     gone.iter().any(|id| text.contains(&format!("\"{id}\"")))
 }
 
-/// A labels file without the labels of deleted reviews, and how many it lost. The file is what is
-/// published and older builds wrote fields this one leaves out, so the labels that stay keep
-/// their bytes.
 fn labels_without(bytes: &[u8], gone: &BTreeSet<String>) -> Outcome<(Vec<u8>, usize)> {
     let text = std::str::from_utf8(bytes)?;
     let (list, after) = text.split_at(text.rfind(']').map_or(0, |end| end + 1));
@@ -380,8 +349,6 @@ fn labels_without(bytes: &[u8], gone: &BTreeSet<String>) -> Outcome<(Vec<u8>, us
     Ok((format!("{list}{after}").into_bytes(), removed))
 }
 
-/// Every file of the game that names a deleted review, with how many entries it loses. A person's
-/// answers are never rewritten, and nothing is written unless every file can be.
 fn remove(game: &Path, gone: &BTreeSet<String>) -> Outcome<Vec<(String, usize)>> {
     let mut rewritten: Vec<(PathBuf, Vec<u8>, usize)> = Vec::new();
     let answers = game.join("gold");

@@ -1,11 +1,3 @@
-//! Draws a revisit as `steamgauge revisit` does, with several questions at once and no app build.
-//! The command asks one, and a second draw over the same game replaces the first. The questions
-//! file is a JSON array of `{"words": [...], "subjects": [...], "apps": [...]}`, each field
-//! optional, words or subjects required.
-//!
-//!     tools/cargo-beside-training.sh run -p steamgauge-core --example draw-revisit -- \
-//!         <questions.json> [reference dir] [reviews per batch]
-
 use steamgauge_core::figure_text::thousands;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

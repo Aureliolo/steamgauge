@@ -1,10 +1,3 @@
-//! Where two readings of the same corpus disagree, claim by claim.
-//!
-//! In half precision batch padding and fused kernels can move an answer a rate is too coarse to
-//! show. Joins on the claim, not the row, so a claim in only one file is reported as such.
-//!
-//!     cargo run --release -p steamgauge-core --example diff-readings -- a.parquet b.parquet
-
 use std::collections::HashMap;
 
 use steamgauge_core::figure_text::thousands;

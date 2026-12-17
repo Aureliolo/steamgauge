@@ -1,10 +1,3 @@
-//! What a search finds in one read game, and how long it takes to find it.
-//!
-//! The window runs the same search while somebody waits, and it walks the whole capture, so
-//! the time is as much the answer as the counts are.
-//!
-//!     cargo run --release -p steamgauge-core --example search-check -- data 920210 "steam deck"
-
 use steamgauge_core::{
     figure_text::thousands,
     search::{Phrase, Readings, search},

@@ -1,13 +1,3 @@
-//! Does this corpus say a particular thing, and how often?
-//!
-//! Counted by reviewer as well as by claim, since nine mentions by one person are one voice.
-//! Matching is by substring, lowercased: blunt on purpose, since a stemmer needs a language and
-//! the corpora this is pointed at are not in one.
-//!
-//!     cargo run --release -p steamgauge-core --example find-claims -- 3553210 "too easy" "no content"
-//!     LANGUAGE=japanese SHOW=6 cargo run --release -p steamgauge-core --example find-claims -- \
-//!         3553210 飽き
-
 use std::collections::{HashMap, HashSet};
 
 use steamgauge_core::{figure_text::thousands, read::Depth};

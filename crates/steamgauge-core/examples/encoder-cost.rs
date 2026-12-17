@@ -1,11 +1,3 @@
-//! What the processor half of a reading costs, and where inside it the time goes.
-//!
-//! A reading is a card running the graph and a processor finding each claim's window and making
-//! token ids. Which one a reading waits on decides what is worth changing, so it is measured.
-//!
-//!     cargo run --release -p steamgauge-core --example encoder-cost -- \
-//!         data models/game-review-reader 245170
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -47,8 +39,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .is_some_and(|facts| facts.headset_only);
     let snapshot = steamgauge_core::embed::latest_snapshot(std::path::Path::new(&out), app_id)?;
 
-    // The window the reading pass fills, sorted by length as the pass sorts it: the card sees
-    // batches of claims of a size, and a mixed batch pads to its longest member.
     let mut queued: Vec<Queued> = Vec::with_capacity(wanted);
     steamgauge_core::capture::for_each_row(&snapshot, |row, text| {
         if queued.len() >= wanted {
