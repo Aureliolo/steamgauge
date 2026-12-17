@@ -15,9 +15,8 @@ fn main() {
         "cargo::rustc-link-arg=/MANIFESTINPUT:{}",
         manifest.display()
     );
-    // tauri-build links the app with the C runtime built in, and puts an empty msvcrt.lib on the
-    // search path every program linking the app library inherits. Its arguments choosing the
-    // static runtime reach only the app's own programs, so this one names it the same way.
+    // tauri-build links the static C runtime and leaves an empty msvcrt.lib on the search path,
+    // so this program names the same libraries out or it fails to link.
     for library in [
         "libvcruntimed.lib",
         "vcruntime.lib",

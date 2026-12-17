@@ -1,8 +1,3 @@
-//! A row of chips, each choosing one panel: radio inputs ahead of their chips and panels, so
-//! choosing needs no script, which the site's content security policy forbids. The rules tying
-//! each input to its own chip and panel are written with them, in a `<style-rules>` element the
-//! build moves into the stylesheet, since a page carries no inline style.
-
 use std::fmt::Write as _;
 
 use crate::escape;
@@ -11,14 +6,10 @@ use crate::escape;
 pub(crate) struct Choice {
     pub id: String,
     pub name: String,
-    /// What to type, shown as it is.
     pub code: String,
-    /// What it does, in the little Markdown `inline` reads.
     pub note: String,
 }
 
-/// The picker for `choices`, the first chosen to start with. `group` keeps its ids apart from
-/// another picker's on the same page.
 #[must_use]
 pub(crate) fn html(group: &str, choices: &[Choice]) -> String {
     let mut inputs = String::new();
@@ -59,7 +50,6 @@ pub(crate) fn html(group: &str, choices: &[Choice]) -> String {
     )
 }
 
-/// `page` without its pickers' rules, and the rules, for the stylesheet.
 #[must_use]
 pub(crate) fn rules(page: &str) -> (String, String) {
     let mut kept = String::with_capacity(page.len());
@@ -76,7 +66,6 @@ pub(crate) fn rules(page: &str) -> (String, String) {
     (kept, rules)
 }
 
-/// Code with its shell comments marked, so the stylesheet can set them apart.
 #[must_use]
 pub(crate) fn commented(code: &str) -> String {
     code.lines()
@@ -91,7 +80,6 @@ pub(crate) fn commented(code: &str) -> String {
         .join("\n")
 }
 
-/// The little Markdown the cards and notes use: `code` and **strong**.
 #[must_use]
 pub(crate) fn inline(text: &str) -> String {
     let mut out = String::new();

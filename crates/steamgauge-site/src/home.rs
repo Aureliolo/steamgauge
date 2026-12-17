@@ -1,7 +1,3 @@
-//! The front page: what the program does, the window, three things it holds itself to, and the
-//! way in. It is looked at rather than read, so it is made here rather than written as Markdown,
-//! and its Markdown twin says the same in prose.
-
 use std::fmt::Write as _;
 
 use steamgauge_app::reference;
@@ -47,11 +43,8 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-/// The reader sizes table the Accuracy page shows, for the timing the first steps quote.
 const READER_SIZES: &str = include_str!("../../../reference/reader-sizes.json");
 
-/// How many claims the largest shipped reader read in one large game on the graphics card, and
-/// in how many seconds.
 fn card_timing() -> (String, u64) {
     let sizes: serde_json::Value =
         serde_json::from_str(READER_SIZES).expect("reference/reader-sizes.json is JSON");
@@ -74,10 +67,8 @@ fn card_timing() -> (String, u64) {
     (claims, seconds)
 }
 
-/// Where a way's command or note names the version, filled in with the one being built.
 const VERSION: &str = "VERSION";
 
-/// Where a way names the release's downloads.
 const RELEASE: &str = "RELEASE";
 
 struct Way {
@@ -162,14 +153,12 @@ steamgauge report 1145350";
 const SMALLPRINT: &str = "Apache-2.0. Not affiliated with or endorsed by Valve. Steam is a \
                           trademark of Valve Corporation.";
 
-/// The window as the page shows it, in each colour scheme.
 #[derive(Debug)]
 pub(crate) struct Picture {
     pub width: u32,
     pub height: u32,
 }
 
-/// The front page, as the site's HTML.
 #[must_use]
 pub(crate) fn html(version: &str, picture: &Picture) -> String {
     let assistants = crate::blocks::named_assistants();
@@ -237,8 +226,6 @@ pub(crate) fn html(version: &str, picture: &Picture) -> String {
     page
 }
 
-/// The ways to install, one chip each, Windows first, as the system most people read Steam
-/// reviews on.
 fn installs(version: &str) -> String {
     let choices: Vec<Choice> = WAYS
         .iter()
@@ -252,7 +239,6 @@ fn installs(version: &str) -> String {
     picker::html("install", &choices)
 }
 
-/// The front page as Markdown.
 #[must_use]
 pub(crate) fn text(version: &str) -> String {
     let mut page = format!("# SteamGauge\n\n{HEADLINE} {LEDE}\n\n");
