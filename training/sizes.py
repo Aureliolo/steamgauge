@@ -30,7 +30,6 @@ THOUSAND = 1000
 MIB_IN_MB = 1.048576
 KIB_IN_MIB = 1024
 SECONDS_PER_MINUTE = 60
-# From ten minutes up a duration is shown in minutes.
 MINUTES_FROM = 600
 
 
@@ -64,8 +63,6 @@ def _parameters(count: int) -> str:
 
 
 def _download(mib: int) -> str:
-    # In the decimal units a download is shown in everywhere else. A card's memory is sold in
-    # binary ones, and `_memory` keeps those.
     megabytes = mib * MIB_IN_MB
     return f"{megabytes / THOUSAND:.1f} GB" if megabytes >= THOUSAND else f"{megabytes:.0f} MB"
 
@@ -87,10 +84,6 @@ def _memory(mib: int | None) -> str:
 
 
 def table(sizes: Sizes) -> str:
-    """Return the shipped sizes as a Markdown table, with what each column was measured on.
-
-    A size that does not ship stays in the data file but is left off: nobody can check it.
-    """
     measured = sizes["measured"]
     rows = [
         (

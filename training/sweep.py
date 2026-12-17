@@ -31,18 +31,11 @@ from typing import Any
 
 WILSON_Z = 1.96
 
-# A training run's `run.json` plus its directory name as `id`. The fields grow with the trainer
-# and older runs lack newer ones, so the shape is read key by key.
 Run = dict[str, Any]
 
 HERE = Path(__file__).resolve().parent
-# The committed record of what ships, so the page says the same on every machine whatever
-# reader happens to be installed on it.
 SIZES = HERE.parent / "reference" / "reader-sizes.json"
 
-# Everything `train.py` records that describes the configuration rather than the outcome, and
-# for each the behaviour a run that predates the setting had. The seed is not here: it is not
-# a configuration but a draw from one, and it is reported as a spread instead.
 SETTINGS = {
     "backbone": None,
     "epochs": None,
@@ -66,8 +59,6 @@ SETTINGS = {
     "pool": None,
     "pool_weight": None,
     "pool_temperature": None,
-    # A fold is another validation set, so two folds of one configuration are two
-    # experiments, not a spread: their gap says how much the games differ, not about the seed.
     "fold": None,
 }
 
@@ -98,25 +89,18 @@ def runs_on(directory: Path) -> list[Run]:
 
 
 def setting(run: Run, key: str) -> object:
-    """What the run was configured as. A run older than the setting is taken at its default."""
     if key in run:
         return run[key]
     return SETTINGS[key]
 
 
 def backbone_name(value: object) -> str:
-    """A backbone that `tapt.py` wrote is named by its run, not by the directory inside it."""
     parts = str(value).replace("\\", "/").rstrip("/").split("/")
     return parts[-2] if parts[-1] == "backbone" and len(parts) > 1 else parts[-1]
 
 
 def shown(key: str, value: object, *, commas: bool = False) -> str:
-    """A setting as the sentence fragment the tables use.
-
-    `commas` separates thousands for a terminal. `index` leaves it off to match the run record.
-    """
     if value is None:
-        # Off by default rather than unrecorded: a run without a pool or a fold had none.
         if SETTINGS.get(key, 0) is None:
             return f"no {key.replace('_', ' ')}"
         return f"{key.replace('_', ' ')} unrecorded"
@@ -145,11 +129,6 @@ def family(run: Run) -> tuple[str, ...]:
 
 
 def transfer(found: list[Run], against: Run | None) -> None:
-    """What each saved run does on the games nothing about it was chosen from.
-
-    Coverage and accuracy are taken at the threshold the validation games chose, never refitted
-    on the held-out ones, since refitting is the measurement this project avoids.
-    """
     rows = [run for run in found if run.get("test", {}).get("at_validation_threshold")]
     if not rows:
         print("no run here was trained with the held-out games evaluated; train with --save")
@@ -213,8 +192,6 @@ def table(found: list[Run], against: Run | None) -> None:
         line = f"{row['id']:<{width}}{mark} "
         if against:
             line += f"{row['what']:<{what}}  "
-        # A run whose interval overlaps the best run's is not distinguishable from it, and
-        # saying so is the whole point of printing the interval.
         same = row["coverage"] + row["coverage_error"] >= best["coverage"] - best["coverage_error"]
         line += (
             f"{row['coverage']:6.1%} +-{row['coverage_error']:4.1%}{'=' if same else ' '} "
@@ -234,12 +211,6 @@ def shipped_runs(sizes: Path) -> dict[str, str]:
 
 
 def index(found: list[Run], shipped: dict[str, str], to: Path) -> None:
-    """Every run there is, on one page, so `ls` is not the only way to find out what was tried.
-
-    Generated rather than kept by hand, since a hand-kept list goes stale.
-    """
-    # The baseline is the commonest configuration, backbone aside, so a row lists only what
-    # differs from where most of the work was done.
     usual = Counter(
         tuple((key, str(setting(run, key))) for key in SETTINGS if key != "backbone")
         for run in found
@@ -305,15 +276,8 @@ def index(found: list[Run], shipped: dict[str, str], to: Path) -> None:
 
 
 def spread(found: list[Run], against: Run | None) -> None:
-    """How far apart two runs of one configuration land, which is the bar a gap has to clear.
-
-    It is far noisier than scoring one model: another head initialisation and data order move
-    coverage several points.
-    """
     families: dict[tuple[str, ...], list[Run]] = {}
     for run in found:
-        # A run from before the seed was recorded has no known seed, so it cannot join the
-        # spread: nothing says it is a repeat of a named one.
         if "seed" in run:
             families.setdefault(family(run), []).append(run)
     repeated = [runs for runs in families.values() if len(runs) > 1]
@@ -332,9 +296,6 @@ def spread(found: list[Run], against: Run | None) -> None:
         print(f"  {gap:5.1%} apart: {names}" + (f"   ({what})" if what else ""))
         return gap
 
-    # Two runs of one configuration on one seed are the same experiment twice, so they are
-    # listed apart from the spread over seeds. The trainer is not bit-for-bit repeatable on
-    # this card.
     reruns: list[list[Run]] = []
     for runs in repeated:
         by_seed: dict[int, list[Run]] = {}
@@ -355,10 +316,6 @@ def spread(found: list[Run], against: Run | None) -> None:
 
 
 def subjects(run: Run, against: Run | None, *, held_out: bool) -> None:
-    """One run's score for each subject, and what another run scored on the same ones.
-
-    With `held_out` the held-out games are scored instead, and a run without them is refused.
-    """
     where = "test" if held_out else "validation"
     if held_out and not run.get("test", {}).get("per_subject"):
         msg = f"{run['id']} was trained without the held-out games evaluated"
@@ -393,8 +350,6 @@ def _comparable(arguments: argparse.Namespace, found: list[Run]) -> list[Run]:
             print(f"{len(skipped):,} runs on other labels are not comparable and are left out")
         print()
 
-    # Runs from before the reader could abstain have no coverage at a promise, so a table
-    # ranked by coverage leaves them out.
     unranked = [run for run in found if "threshold_coverage" not in run["validation"]]
     if unranked:
         found = [run for run in found if "threshold_coverage" in run["validation"]]

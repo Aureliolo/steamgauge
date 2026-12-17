@@ -1,7 +1,4 @@
-"""What may be fetched from the Hub, at which commit, and with whose code.
-
-python -m pytest test_backbones.py
-"""
+"""What may be fetched from the Hub, at which commit, and with whose code."""
 
 from __future__ import annotations
 
@@ -29,8 +26,6 @@ HERE = Path(__file__).resolve().parent
 
 
 class Recorder:
-    """Stands in for a transformers class: answers with what it was asked for."""
-
     def __init__(self, name: str | Path, options: dict[str, object]) -> None:
         self.name = name
         self.options = options
@@ -38,7 +33,6 @@ class Recorder:
 
     @classmethod
     def from_pretrained(cls, name: str | Path, /, **options: object) -> Self:
-        """Return an instance that remembers the name and options it was given."""
         return cls(name, options)
 
 
@@ -118,8 +112,6 @@ def test_remote_code_is_off_unless_asked_for() -> None:
 
 
 def test_remote_code_is_on_only_for_the_architectures_transformers_does_not_ship() -> None:
-    # Each of these has an auto_map in its config.json at the pinned commit. Adding a name here
-    # is a decision to run that repository's Python, and belongs in the same change as the pin.
     assert {name for name, backbone in BACKBONES.items() if backbone.remote_code} == {
         "Alibaba-NLP/gte-multilingual-base",
         "nomic-ai/nomic-embed-text-v2-moe",
@@ -149,8 +141,6 @@ def called_name(call: ast.Call) -> str | None:
 
 
 SOURCES = sorted(path for path in HERE.glob("*.py") if path.name != "backbones.py")
-# Hub calls that write to a repository. A tag names the commit it points at with `revision`,
-# which is the same word a pinned load uses, and nothing comes down.
 WRITES = {"create_tag", "create_branch"}
 
 

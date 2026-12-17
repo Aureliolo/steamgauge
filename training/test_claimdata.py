@@ -1,7 +1,4 @@
-"""What the split has to guarantee, because every number reported rests on it.
-
-python -m pytest training/test_claimdata.py
-"""
+"""What the split has to guarantee, because every number reported rests on it."""
 
 from __future__ import annotations
 
@@ -39,9 +36,6 @@ def roles(claims: list[claimdata.Claim]) -> dict[int, str]:
 
 
 def test_adding_a_game_moves_no_other_game() -> None:
-    # The property a held-out set needs and the shuffle did not have: a game's role depends
-    # on nothing but itself. Measured before the fix, adding four games to eleven moved a
-    # held-out game into training.
     games = list(range(1000, 1040))
     before = roles([claim(g) for g in games[:20]])
     after = roles([claim(g) for g in games])
@@ -90,8 +84,6 @@ def test_the_folds_answer_every_game_the_held_out_set_does_not_hold() -> None:
 
 
 def test_no_fold_is_left_with_nothing_to_hold_out() -> None:
-    # Hashing each game into a bucket independently put one of thirty-six real app ids in the
-    # first of five folds and left that fold's training run measuring nothing.
     for count in (12, 28, 36, 60):
         claims = [claim(g) for g in range(3000, 3000 + count)]
         for fold in range(5):

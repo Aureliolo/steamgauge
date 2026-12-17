@@ -1,8 +1,4 @@
-"""A run given part of the card rests in proportion to its work, keeps no more of its memory than
-it is allowed, and learns from the same batches.
-
-python -m pytest test_card_share.py
-"""
+"""A run given part of the card rests in proportion to its work, keeps no more of its memory than"""
 
 from __future__ import annotations
 
@@ -21,8 +17,6 @@ class Card:
 
 
 class Rows(Dataset[Item]):
-    """The numbers 0 to n - 1, one per item, in the dict form `Paced` batches."""
-
     def __init__(self, count: int) -> None:
         self.count = count
 

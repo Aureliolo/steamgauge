@@ -32,8 +32,6 @@ def test_a_null_line_is_declined_outright() -> None:
 
 
 def test_a_claim_the_reader_was_never_handed_is_not_charged_against_it(tmp_path: Path) -> None:
-    # A key drawn before the splitter last changed names spans this build cuts no claim at, and
-    # the reader is never asked those. Counted as unanswered, they read as the reader declining.
     key = tmp_path / "key.json"
     key.write_text(
         json.dumps(
@@ -68,8 +66,6 @@ def test_a_claim_the_reader_was_never_handed_is_not_charged_against_it(tmp_path:
 
 
 def test_readers_are_compared_answering_the_same_share_most_confident_first(tmp_path: Path) -> None:
-    # Ten claims, the guesses right on the eight most confident and wrong on the last two. The
-    # reader's own line declines everything below 0.5, which is not what the shares look at.
     key = tmp_path / "key.json"
     key.write_text(
         json.dumps([{"id": str(n), "subject": "vr", "polarity": "praise"} for n in range(10)]),
@@ -106,7 +102,6 @@ def test_readers_are_compared_answering_the_same_share_most_confident_first(tmp_
 
 
 def test_answers_without_confidences_have_no_shares(tmp_path: Path) -> None:
-    # A frontier model's answers carry no confidence, and a share ranked by nothing is invented.
     key = tmp_path / "key.json"
     key.write_text(json.dumps([{"id": "a", "subject": "vr", "polarity": "praise"}]), "utf-8")
     answers = tmp_path / "answers.json"
@@ -118,9 +113,6 @@ def test_answers_without_confidences_have_no_shares(tmp_path: Path) -> None:
 def test_every_row_of_the_benchmark_counts_the_claims_a_reader_can_be_handed(
     tmp_path: Path,
 ) -> None:
-    # A frontier model answered every key row when it was asked. A reader is handed only the
-    # rows the export still holds. Scored over different rows, the two figures are not a
-    # comparison, so the key is cut to the survivors for both.
     key = tmp_path / "key.json"
     key.write_text(
         json.dumps(

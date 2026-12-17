@@ -57,12 +57,8 @@ HERE = Path(__file__).resolve().parent
 MIN_INGREDIENTS = 2
 DEFAULT_FOLDS = 5
 
-# A run's `run.json`: the fields grow with the trainer and older runs lack newer ones.
 Record = dict[str, Any]
 
-# What the ingredients must agree on before their weights can be added: encoder, subjects in
-# order, pooling, window, and the split of the same labels. Otherwise two models are added
-# together, or one is scored on games the other trained on.
 SHARED = (
     "backbone",
     "subjects",
@@ -79,16 +75,8 @@ SHARED = (
 
 
 class Soup:
-    """A running mean of saved weights, holding one ingredient at a time.
-
-    A 560M encoder is 2.2 GB and the card is shared, so ingredients are summed as they are read.
-    The sum stays in the saved dtype: a few fp32 additions lose nothing worth a wider copy.
-    """
-
     def __init__(self) -> None:
         self.total: dict[str, torch.Tensor] = {}
-        # Anything that is not a weight, such as an integer position buffer: identical in every
-        # run and meaningless averaged, so it is carried across from the first ingredient.
         self.fixed: dict[str, torch.Tensor] = {}
         self.count = 0
 
@@ -102,7 +90,6 @@ class Soup:
         return mixed
 
     def add(self, state: dict[str, torch.Tensor]) -> None:
-        """Raises on weights that do not match the first ingredient's."""
         if not self.count:
             for key, value in state.items():
                 if value.is_floating_point():
@@ -130,7 +117,6 @@ class Soup:
 
 
 def ingredients(runs: list[str]) -> list[tuple[Path, Record]]:
-    """Raises on a run without weights, or on a lone run."""
     found: list[tuple[Path, Record]] = []
     for run in runs:
         path = Path(run)
@@ -167,10 +153,6 @@ class Scorer:
     min_accuracy: float
 
     def read_with(self, state: dict[str, torch.Tensor]) -> Metrics:
-        """Load a set of weights into the model and read the validation games with them.
-
-        The weights are averaged on the CPU and `load_state_dict` copies them onto the card.
-        """
         self.model.load_state_dict(state)
         return evaluate(
             self.model,
@@ -191,15 +173,10 @@ def how_it_reads(metrics: Metrics) -> str:
 
 
 def coverage_of(metrics: Metrics) -> float:
-    """What a soup is judged by while it is built.
-
-    That is how much of the validation set it answers at the promised accuracy.
-    """
     return metrics["threshold_coverage"] if metrics["threshold_met"] else 0.0
 
 
 def _checked_claims(args: argparse.Namespace, first: Record) -> tuple[list[claimdata.Claim], str]:
-    """Raises on an export the runs did not learn."""
     claims = claimdata.load(args.data)
     fingerprint = claimdata.fingerprint(claims)
     if fingerprint != first["data_fingerprint"]:
@@ -216,7 +193,6 @@ def _checked_claims(args: argparse.Namespace, first: Record) -> tuple[list[claim
 
 
 def _open_tokenizer(first: Record) -> PreTrainedTokenizerBase:
-    """The ingredients' tokenizer, padded on the right as the readers were trained."""
     tokenizer = backbones.load(AutoTokenizer, first["backbone"])
     if first["pooling"] == "last" and tokenizer.pad_token_id is None:  # pyright: ignore[reportUnknownMemberType]  # transformers types pad_token_id partly Unknown
         tokenizer.pad_token = tokenizer.eos_token  # pyright: ignore[reportUnknownMemberType]  # same untyped property family
@@ -285,7 +261,6 @@ def _blend(
 
 
 def _read_held_out(scorer: Scorer, test: Sequence[claimdata.Claim], metrics: Metrics) -> Metrics:
-    """Read the held-out games once, at the threshold the validation games chose."""
     held = evaluate(
         scorer.model,
         Split(scorer.loaders["test"], test),
@@ -333,9 +308,6 @@ def main(args: argparse.Namespace) -> Record:
     loaders = _loaders_for(first, tokenizer, subjects, parts, args.batch_size)
     scorer = Scorer(model, loaders, device, subjects, parts, args.min_accuracy)
 
-    # Each ingredient is read on its own first, under this export and this loader rather than
-    # whatever its own run.json remembers, because that is the only way the order the greedy
-    # soup adds them in, and the comparison the soup is judged against, mean anything.
     alone: dict[str, Metrics] = {}
     for path, _ in found:
         ingredient: dict[str, torch.Tensor] = torch.load(path / "model.bin", map_location="cpu")
@@ -349,8 +321,6 @@ def main(args: argparse.Namespace) -> Record:
     metrics = scorer.read_with(state)
     print(f"\nsoup of {soup.count:,}: {how_it_reads(metrics)}")
 
-    # The held-out games, read once, by the soup that was already chosen. Reading them per
-    # ingredient would turn the one set nothing is picked on into a set something was picked on.
     held: Metrics | None = _read_held_out(scorer, test, metrics) if args.held_out else None
 
     record: Record = {

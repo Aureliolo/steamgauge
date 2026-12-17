@@ -52,19 +52,15 @@ SEARCH_RS = CORE / "search_models.rs"
 MODEL_FILES = ["model.onnx", "tokenizer.json", "reader.json"]
 SEARCH_FILES = ["model.onnx", "tokenizer.json"]
 DATASET = "game-review-claims"
-# Each size's repository, and the constant in reader.rs its files are pinned in.
 READERS = {
     "standard": ("game-review-reader", "STANDARD_FILES"),
     "small": ("game-review-reader-small", "SMALL_FILES"),
 }
-# Each search model's cache directory, repository, constant in search_models.rs and what it was
-# exported from.
 SEARCH = {
     "search-encoder": ("steamgauge-search-encoder", "ENCODER", "Qwen/Qwen3-Embedding-0.6B"),
     "search-reranker": ("steamgauge-search-reranker", "RERANKER", "Qwen/Qwen3-Reranker-0.6B"),
 }
 WRITER_RS = CORE / "writer.rs"
-# The writer's cache directory, repository, constant in writer.rs and what it was exported from.
 WRITER = ("writer", "steamgauge-writer", "WRITER", "Qwen/Qwen3-4B-Instruct-2507")
 WRITER_FILES = ["model.onnx", "model.onnx.data", "tokenizer.json"]
 REPOSITORIES = [
@@ -84,16 +80,10 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-# The draws beside a game's random one that train the reader, as the Rust side names them in
-# `claimset::TEACHING_SETS`. Named rather than "every subdirectory holding labels": the second
-# labels answer claims the set already has, and go up as their own file.
 TEACHING_SETS = ["declined", "keyword", "retrieved", "multilingual"]
-# `claimset::SECOND_LABELS`, in its order: the first to answer a claim gives its second label.
 SECOND_LABELS = ["second", "opus"]
 
 KEY = ("app_id", "review_id", "index")
-# What two labels of one claim share. Each draw numbers a review's claims by its own handout, so
-# the index tells a published row apart and never joins two labels.
 CLAIM = ("app_id", "review_id", "start", "end")
 
 
@@ -105,9 +95,6 @@ def claim_of(row: Row) -> tuple[Any, ...]:
     return tuple(row[name] for name in CLAIM)
 
 
-# Every field a published file may carry. A field outside these stops the publish rather than
-# going up: a text or author field arriving in a later version of a format would otherwise be
-# published before anyone noticed.
 LABEL_FIELDS = {
     *KEY,
     "start",
@@ -146,8 +133,6 @@ REVIEW_FIELDS = {
     "text_bytes",
     "censored",
 }
-# What `export-review-facts` writes beside the published fields, for this script to act on. The
-# kept text decides which labels go up and at which bytes, and neither list goes up itself.
 UNPUBLISHED_FACTS = {"other_words", "tidied"}
 
 
@@ -165,10 +150,6 @@ def kappa(pairs: list[tuple[str, str]]) -> float:
 
 
 def agreement(rows: list[Row], again: list[Row]) -> dict[str, float]:
-    """Compare the second labeller's answers with the first's, computed at publish time.
-
-    The figures move with every second reading, so the card takes them from the rows.
-    """
     first: dict[tuple[Any, ...], Row] = {}
     for row in rows:
         first.setdefault(claim_of(row), row)
@@ -567,11 +548,6 @@ type Labels = tuple[list[Row], list[Row], list[Row], list[Row]]
 
 
 def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], list[Row]]:
-    """Return what can be published, the facts of its reviews, and the labels left out.
-
-    A label goes up only where its review has facts and its bytes are not among the facts'
-    `other_words`, at the bytes `tidied` gives. A judgement goes only with its gold answer.
-    """
     rows, again, gold, acceptable = read
     spans = {
         fact["review_id"]: {tuple(span) for span in fact.get("other_words", ())} for fact in reviews
@@ -620,7 +596,6 @@ def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], li
 
 
 def review_text(reference: Path, reviews: list[Row]) -> list[Row]:
-    """Return each published review's kept text, held to the fingerprint its facts carry."""
     kept: dict[tuple[int, str], str] = {}
     for game in sorted(path for path in reference.iterdir() if path.is_dir()):
         for draw in [game, *(game / name for name in TEACHING_SETS)]:
@@ -689,7 +664,6 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-# What goes where: each repository's kind and its files as (path in the repository, path here).
 Uploads = dict[str, tuple[str, list[tuple[str, Path]]]]
 
 
@@ -698,8 +672,6 @@ def _stage_readers(
 ) -> dict[str, dict[str, tuple[str, int]]]:
     reader_files: dict[str, dict[str, tuple[str, int]]] = {}
 
-    # export imports torch and transformers, which a dry run of the search and dataset
-    # repositories does not otherwise need.
     import export  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only when a reader is staged
 
     for size in sizes.load()["sizes"]:
@@ -748,8 +720,6 @@ def _check_pinned_files(
         if not (directory / file).is_file():
             msg = f"{directory / file} is missing; {writer} writes it"
             raise SystemExit(msg)
-        # Only the bytes the tool already pins go up: an export run again is not the same
-        # file, and publishing one would publish something nothing was measured on.
         if sha256(directory / file) != pinned[file]:
             msg = f"{directory / file} is not the file {constant} pins"
             raise SystemExit(msg)
@@ -790,7 +760,6 @@ def _stage_writer(
 
 
 def _upload(owner: str, tag: str, uploads: Uploads) -> dict[str, str]:
-    # A dry run needs no Hugging Face client, or the token it reads.
     from huggingface_hub import CommitOperationAdd, HfApi  # ruff: ignore[import-outside-top-level] loaded only to upload
 
     api = HfApi()
@@ -820,9 +789,6 @@ def _pin_sources(
     sources: tuple[str, str, str],
 ) -> None:
     reader_rs, search_rs, writer_rs = sources
-    # Pinned to the commits the uploads made and the hashes taken before them from the same
-    # files. If a byte changes between here and the hub, the tool refuses the download, which
-    # is the failure this arrangement exists to make loud.
     for size, files in reader_files.items():
         repo, constant = READERS[size]
         release = (f"{args.owner}/{repo}", commits[repo], args.tag)
@@ -893,16 +859,12 @@ def _check_rows(read: Labels, reviews: list[Row]) -> None:
         (reviews, REVIEW_FIELDS | UNPUBLISHED_FACTS, "review facts"),
     ):
         checked(found, fields, f"the {what}")
-    # A label written before labels recorded their sheet holds either nothing or an empty
-    # string. Both go up as one null so a reader of the file has a single case to handle. A
-    # fingerprint guessed from a commit date would be the stamping the ingest refuses to do.
     for row in rows + again:
         row["taxonomy"] = row.get("taxonomy") or None
     for name in (*KEY, "start", "end", "subject", "polarity", "produced_by"):
         if any(name not in row for row in rows + again):
             msg = f"a row has no {name}; nothing can be joined back from it"
             raise SystemExit(msg)
-    # The gold page stamps every answer with the sheet it showed, so one without is broken.
     if any(not row.get("taxonomy") for row in gold):
         msg = "a gold answer has no taxonomy; the sheet it answered is not known"
         raise SystemExit(msg)
@@ -911,9 +873,6 @@ def _check_rows(read: Labels, reviews: list[Row]) -> None:
 def stage_dataset(
     reference: str, reviews_file: str, staging: Path, people_file: str
 ) -> list[tuple[str, Path]]:
-    # The dataset is built from the reference sets, not the training export, which carries
-    # each claim's text. The labels carry only offsets within their review, and the review's
-    # kept text goes up whole beside them, once.
     read = read_labels(Path(reference))
     rows, again, gold, acceptable = read
     if not rows:
@@ -935,8 +894,6 @@ def stage_dataset(
             f"{len(lost):,} labels left out, on {left_reviews:,} reviews: no kept text holds them"
         )
     names = json.loads(Path(people_file).read_text(encoding="utf-8"))
-    # A person's answers go up under the name they asked to be credited by, so one with no
-    # name written down is not published under a guess.
     unnamed = sorted({row["produced_by"] for row in gold} - names.keys())
     if unnamed:
         msg = f"no name to credit in {people_file} for {', '.join(unnamed)}"

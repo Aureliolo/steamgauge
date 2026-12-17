@@ -1,7 +1,4 @@
-"""The published labels get their text back only where it is the text they were written against.
-
-python -m pytest test_fetch_text.py
-"""
+"""The published labels get their text back only where it is the text they were written against."""
 
 from __future__ import annotations
 
