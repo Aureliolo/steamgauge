@@ -1,8 +1,3 @@
-/* About SteamGauge, opened from the sidebar or from its name at the top of it: which version this
-   computer has and the newest release GitHub last named, what each release in between changes,
-   this copy's details for a report of a problem and whether its build was checked, what
-   SteamGauge is built on, and SteamGauge's own pages. */
-
 import { el, go, invoke, LOCALE, listen, openOutside, page, set, setWithCode } from './common.js';
 import { startUpdate } from './newer.js';
 
@@ -10,7 +5,6 @@ let about = null;
 let update = { state: 'idle', why: null };
 let asking = false;
 let failure = null;
-/* What GitHub said changed, for the span it was asked about, so reopening the page asks nothing. */
 let changes = { asking: false, list: null, span: null, why: null };
 let noticesFailure = null;
 
@@ -18,12 +12,9 @@ const underWay = (state) =>
   state === 'downloading' || state === 'verifying' || state === 'installing';
 
 const medium = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
-/* British English shortens September to "Sept" alone, beside three letters for every other month. */
 const when = { format: (date) => medium.format(date).replace('Sept', 'Sep') };
 const at = (seconds) => when.format(new Date(seconds * 1000));
 
-/* The versions the list covers: up to the newer release where there is one, and otherwise since
-   the version this copy was updated from. */
 function span() {
   if (about?.newer) {
     return { coming: true, from: about.running, to: about.newer.version };
@@ -62,7 +53,6 @@ function askedLine() {
   if (about.answered === about.asked) {
     return `GitHub last answered on ${at(about.answered)}.`;
   }
-  /* GitHub has never answered: every question so far failed. */
   if (about.answered === null) {
     return `GitHub was last asked on ${at(about.asked)}.`;
   }
@@ -173,7 +163,6 @@ function drawDetails() {
   );
 }
 
-/* A list read as a sentence: "a, b and c". */
 function listed(parts) {
   return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
@@ -206,7 +195,6 @@ async function openNotices() {
   drawCredits();
 }
 
-/* The rail points at what changed after an update until the person has seen it. */
 function drawRail() {
   const told = about?.updated && !about.updated.seen && !about.newer;
   el('rail-updated').hidden = !told;
@@ -262,8 +250,6 @@ async function load() {
   draw();
 }
 
-/* Shown: the list is asked for where the person lets SteamGauge ask by itself, and an update's
-   changes count as seen. */
 async function shown() {
   await load();
   const covered = span();

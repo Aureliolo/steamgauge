@@ -1,5 +1,3 @@
-//! The commands that work on a library: `brief`, `read`, `recount`, `report` and `export-data`.
-
 use std::path::Path;
 
 use serde_json::Value;
@@ -184,8 +182,6 @@ fn recount_needs_the_record_and_no_graph() {
     let library = read_library(dir.path());
     let model = reader(dir.path());
     std::fs::remove_file(model.join("model.onnx")).unwrap();
-    // A recount starts from the reading it replaces, so its figures are emptied first and only
-    // a recount that writes its own brings them back.
     let mut emptied = reading(&library, 5);
     emptied["subjects"] = Value::Array(Vec::new());
     std::fs::write(
@@ -221,7 +217,6 @@ fn recount_needs_the_record_and_no_graph() {
     );
     assert!(has_line(&done.err, "run          run-1"), "{}", done.err);
 
-    // A reader that names no run says none.
     let mut record: Value =
         serde_json::from_slice(&std::fs::read(model.join("reader.json")).unwrap()).unwrap();
     record["run_id"] = Value::from("");
