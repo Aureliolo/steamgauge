@@ -1,9 +1,3 @@
-//! Durable crawl state, so an interrupted corpus resumes instead of restarting.
-//!
-//! The shard is the unit of atomicity: it either finishes and its Parquet file is sealed,
-//! or it is redone from the start. Resuming mid-file would mean trusting a Parquet footer
-//! that was never written, and a shard is capped small enough that redoing one is cheap.
-
 use std::{
     path::Path,
     sync::Mutex,
@@ -53,7 +47,6 @@ pub struct ShardRecord {
     pub shard: Shard,
 }
 
-/// A crawl that was interrupted and can be continued.
 #[derive(Debug, Clone)]
 pub struct ResumableCrawl {
     pub id: i64,
@@ -65,8 +58,6 @@ pub struct ResumableCrawl {
 
 impl CrawlState {
     /// # Errors
-    ///
-    /// Fails if the database cannot be created or the schema cannot be applied.
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -80,8 +71,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if the row cannot be written.
     pub fn begin_crawl(
         &self,
         app_id: u32,
@@ -99,8 +88,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if any shard row cannot be written.
     pub fn record_shards(&self, crawl_id: i64, shards: &[Shard]) -> Result<()> {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
@@ -122,11 +109,7 @@ impl CrawlState {
         Ok(())
     }
 
-    /// The most recent unfinished crawl for an app, if there is one.
-    ///
     /// # Errors
-    ///
-    /// Fails if the query cannot be run.
     pub fn resumable(&self, app_id: u32) -> Result<Option<ResumableCrawl>> {
         let conn = self.lock();
         let found = conn
@@ -167,16 +150,9 @@ impl CrawlState {
         }))
     }
 
-    /// Shards still to do, with anything left mid-flight by a previous process reset.
-    ///
     /// # Errors
-    ///
-    /// Fails if the query cannot be run.
     pub fn pending_shards(&self, crawl_id: i64) -> Result<Vec<ShardRecord>> {
         let conn = self.lock();
-        // A shard marked running belongs to a process that is gone, as a live crawl holds its
-        // game's `crawl.lock`. A half-written Parquet file has no footer, so it starts over
-        // rather than resuming mid-file.
         conn.execute(
             "UPDATE shard SET status = 'pending' WHERE crawl_id = ?1 AND status = 'running'",
             params![crawl_id],
@@ -202,8 +178,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if the row cannot be updated.
     pub fn mark_running(&self, crawl_id: i64, idx: i64) -> Result<()> {
         self.lock().execute(
             "UPDATE shard SET status = 'running' WHERE crawl_id = ?1 AND idx = ?2",
@@ -213,8 +187,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if the row cannot be updated.
     pub fn mark_done(
         &self,
         crawl_id: i64,
@@ -241,8 +213,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if the query cannot be run.
     pub fn completed_totals(&self, crawl_id: i64) -> Result<(u64, u32)> {
         let conn = self.lock();
         let (rows, pages): (i64, i64) = conn.query_row(
@@ -258,8 +228,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if the query cannot be run.
     pub fn all_shards_done(&self, crawl_id: i64) -> Result<bool> {
         let conn = self.lock();
         let remaining: i64 = conn.query_row(
@@ -270,11 +238,7 @@ impl CrawlState {
         Ok(remaining == 0)
     }
 
-    /// Keeps the newest edit Steam served as the crawl began.
-    ///
     /// # Errors
-    ///
-    /// Fails if the row cannot be written.
     pub fn record_newest_edit(&self, crawl_id: i64, unix: i64) -> Result<()> {
         self.lock().execute(
             "INSERT OR REPLACE INTO newest_edit (crawl_id, unix) VALUES (?1, ?2)",
@@ -283,11 +247,7 @@ impl CrawlState {
         Ok(())
     }
 
-    /// The newest edit Steam served as the crawl began, or none where none was kept.
-    ///
     /// # Errors
-    ///
-    /// Fails if the query cannot be run.
     pub fn newest_edit(&self, crawl_id: i64) -> Result<Option<i64>> {
         Ok(self
             .lock()
@@ -300,8 +260,6 @@ impl CrawlState {
     }
 
     /// # Errors
-    ///
-    /// Fails if the rows cannot be updated.
     pub fn finish_crawl(&self, crawl_id: i64) -> Result<()> {
         self.lock().execute(
             "UPDATE crawl SET finished_unix = ?2 WHERE id = ?1",
@@ -310,12 +268,7 @@ impl CrawlState {
         Ok(())
     }
 
-    /// Drops every crawl of a game and its shards, for a game whose files are removed or gone:
-    /// a record left behind counts reviews no capture holds.
-    ///
     /// # Errors
-    ///
-    /// Fails if the rows cannot be deleted.
     pub fn forget(&self, app_id: u32) -> Result<()> {
         let mut conn = self.lock();
         let both = conn.transaction()?;
@@ -333,16 +286,12 @@ impl CrawlState {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
-        // A poisoned lock means another thread panicked mid-statement. The connection
-        // itself is still usable and losing the crawl over it would be worse.
         self.conn
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
-/// SQLite stores signed 64-bit integers only, so unsigned counts cross the boundary here.
-/// Saturating is safe: a corpus large enough to overflow this does not exist.
 fn sql_i64(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
@@ -451,7 +400,6 @@ mod tests {
 
         let pending = state.pending_shards(id).unwrap();
         assert_eq!(pending.len(), 2);
-        // Largest windows first, so the long pole starts earliest.
         assert_eq!(pending[0].shard.expected, 20);
 
         state
@@ -470,7 +418,6 @@ mod tests {
         state.record_shards(id, &shards()).unwrap();
         state.mark_running(id, 0).unwrap();
 
-        // A new process finds it pending again, because its Parquet file has no footer.
         assert_eq!(state.pending_shards(id).unwrap().len(), 2);
     }
 

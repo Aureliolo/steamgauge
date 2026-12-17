@@ -1,8 +1,3 @@
-//! Whether a downloaded file was built by this repository's release workflow for that release.
-//!
-//! Keyless Sigstore provenance is checked for who the certificate was issued to, at which tag and
-//! from which repository, and that the statement names this file with the digest it arrived with.
-
 use semver::Version;
 use serde::Deserialize;
 use sigstore_verify::{
@@ -11,20 +6,13 @@ use sigstore_verify::{
     types::{Bundle, Sha256Hash, SignatureContent},
 };
 
-/// Who may have built a file that is installed. Every field is compared exactly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Builder {
-    /// The repository, as `https://github.com/<owner>/<name>`.
     pub repository: &'static str,
-    /// The workflow that signs, as a path in that repository. It is the reusable workflow
-    /// that builds and attests, which the certificate names rather than the one that called it.
     pub workflow: &'static str,
     pub issuer: &'static str,
-    /// GitHub's number for the repository, which survives a rename and is not reused by a
-    /// repository of the same name made after this one was deleted.
     pub repository_id: &'static str,
     pub owner_id: &'static str,
-    /// A self-hosted runner is a machine its owner controls, a GitHub-hosted one is not.
     pub runner: &'static str,
     pub predicate_type: &'static str,
 }
@@ -48,13 +36,11 @@ impl Builder {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Arrived<'a> {
-    /// The release asset's name, which the provenance names it by.
     pub name: &'a str,
     pub sha256: &'a str,
     pub version: &'a Version,
 }
 
-/// Why a file is not installed. Each reads as the end of "it was not installed because".
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     #[error("{offered} is not newer than {running}, which this computer has")]
@@ -99,15 +85,7 @@ struct Subject {
     digest: std::collections::BTreeMap<String, String>,
 }
 
-/// Sigstore checks the certificate chain, timestamp, transparency log, envelope signature and that
-/// the statement lists the file's digest.
-///
-/// This checks what Sigstore leaves to the caller: identity, issuer, build claims, statement type
-/// and that the subject carrying the digest is this file.
-///
 /// # Errors
-///
-/// Returns the first [`Refusal`] that applies.
 pub fn verify(
     bundle: &str,
     arrived: &Arrived<'_>,
@@ -143,7 +121,6 @@ pub fn verify(
             },
             other => Refusal::Signature(other.to_string()),
         })?;
-    // The policy never relaxes any of these. A result that skipped one is refused all the same.
     if !every_check_ran([
         result.certificate_verified(),
         result.sct_verified(),
@@ -210,11 +187,7 @@ fn every_check_ran(checks: [bool; 3]) -> bool {
     checks.into_iter().all(|ran| ran)
 }
 
-/// For when the current root cannot be fetched.
-///
 /// # Errors
-///
-/// Fails only if the embedded root does not parse.
 pub fn embedded_root() -> Result<TrustedRoot, Refusal> {
     TrustedRoot::from_json(sigstore_verify::trust_root::SIGSTORE_PRODUCTION_TRUSTED_ROOT)
         .map_err(|error| Refusal::Unreadable(error.to_string()))
@@ -224,7 +197,6 @@ pub fn embedded_root() -> Result<TrustedRoot, Refusal> {
 mod tests {
     use super::*;
 
-    /// A real attestations API answer, kept as it came.
     const ANSWER: &str = include_str!("provenance-0.1.3.json");
     const SETUP: &str = "steamgauge-0.1.3-windows-x64-setup.exe";
     const SETUP_SHA256: &str = "04949e5832dd9f4ae0488dcbc2777712b5a9a728c7184691365a347863ec520e";

@@ -1,17 +1,7 @@
-//! Splits a corpus into date windows small enough to crawl independently.
-//!
-//! Valve honours `start_date`/`end_date`, so windows are halved by count until each holds few
-//! enough reviews. Equal time spans would not work, because reviews cluster hard around release and
-//! sales.
-
 use crate::{Result, api::SteamClient};
 
-/// Nothing can predate this. Windows below the first real review collapse to nothing on the
-/// first probe and cost one request.
 pub const CORPUS_EPOCH: i64 = 1_356_998_400;
 
-/// Splitting stops here regardless of count. A window this small holding more than the
-/// target means genuinely dense history, not a planning failure.
 const MIN_WINDOW_SECS: i64 = 86_400;
 
 pub const DEFAULT_SHARD_TARGET: u64 = 40_000;
@@ -20,14 +10,10 @@ pub const DEFAULT_SHARD_TARGET: u64 = 40_000;
 pub struct Shard {
     pub start_date: i64,
     pub end_date: i64,
-    /// Valve's reported count for this window at planning time, used to order work and to
-    /// spot windows that came back short.
     pub expected: u64,
 }
 
 /// # Errors
-///
-/// Propagates transport and throttling failures from the count probes.
 pub async fn plan(
     client: &SteamClient,
     app_id: u32,
@@ -44,7 +30,6 @@ pub async fn plan(
     .await
 }
 
-/// Lets a test count without Valve.
 async fn plan_by<F, C>(mut count: C, from: i64, to: i64, target: u64) -> Result<Vec<Shard>>
 where
     C: FnMut((i64, i64)) -> F,
@@ -59,8 +44,6 @@ where
         }
         let expected = count((start, end)).await?;
 
-        // An empty window yields no shard at all, so sparse history costs one probe rather
-        // than a crawl that fetches nothing.
         if expected == 0 {
             continue;
         }
@@ -143,8 +126,6 @@ mod tests {
 
     #[test]
     fn a_window_over_the_target_is_halved_until_each_half_holds_few_enough() {
-        // Two reviews a day for eight days, and a target of one: halving goes all the way down
-        // to single days, which are kept over the target because no smaller window is tried.
         let times: Vec<i64> = (0..8).flat_map(|day| [day * DAY, day * DAY + 5]).collect();
         let (shards, _) = planned(&times, 0, 8 * DAY - 1, 1);
         let days: Vec<Shard> = (0..8)
