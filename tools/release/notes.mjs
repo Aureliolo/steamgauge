@@ -1,18 +1,9 @@
-// The changelog half of a release's notes, split by whether an entry reaches the binary people download.
-// A flat list of titles describes each change, not its reach, so the split is computed from the files
-// each pull request touched, not a title or label. The commit defaults to the tag (a dry run passes the
-// commit it built). Needs history down to the previous release, so fetch-depth 0.
-//
-//   GH_TOKEN="$(gh auth token)" GITHUB_REPOSITORY=Aureliolo/steamgauge \
-//     node tools/release/notes.mjs v0.1.0 [<commit>]
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 
 import { answered, askGitHub, fromEnvironment, isMain, pause } from './github.mjs';
 import { compareVersions, parseVersion } from './version.mjs';
 
-// What decides the bytes of a release archive. Under crates/ only examples, tests and benches are left out, as
-// neither is compiled in or shipped. The rest are the build, packaging and notice inputs.
 const SHIPPED = [
   'crates/',
   'Cargo.toml',
@@ -30,12 +21,8 @@ const SHIPPED = [
 const NEVER_SHIPPED = /^crates\/[^/]+\/(?:examples|tests|benches)\//u;
 const PULL_REQUEST_SUFFIX = /\(#(?<number>\d+)\)\s*$/u;
 
-// The label on the pull requests a release makes for itself: release-prepare.yml's, which only
-// raises the version, and the one that puts the Homebrew cask and the Scoop manifest on main.
 const THE_RELEASE_ITSELF = 'release';
 
-// One shipped file is enough. A pull request that fixes the reader and adds the fixture for it
-// is a change you download, and listing it anywhere else would be the same misreading reversed.
 function shipsInDownload(files) {
   return files.some(
     (file) =>
@@ -51,8 +38,6 @@ function pullRequestNumber(subject) {
   return match === null ? null : Number(match.groups.number);
 }
 
-// The newest release strictly below `version`, not simply the newest: pointed at a tag already published, the
-// newest compares against itself, finds nothing between and says a release changed nothing.
 function previousRelease(tags, version) {
   return (
     tags
@@ -63,8 +48,6 @@ function previousRelease(tags, version) {
 }
 
 function renderNotes(entries, repository, from, to) {
-  // Below the first release lies every pull request the repository ever merged, which is a
-  // history rather than release notes.
   if (from === null) {
     return `## What's Changed\n\nThe first release.\n\n**Full Changelog**: https://github.com/${repository}/commits/${to}\n`;
   }
@@ -139,8 +122,6 @@ async function main() {
   process.stdout.write(renderNotes(entries, repository, previous, tag));
 }
 
-// Oldest first, and grouped by pull request: a pull request merged by rebase lands as several
-// commits, and it is one change.
 async function changesIn(ask, repository, range) {
   const changes = new Map();
   for (const line of git('log', '--reverse', '--format=%H %s', range).split('\n')) {

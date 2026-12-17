@@ -1,10 +1,3 @@
-// Drives a rendered report in headless Chrome. Its folding, filtering, sorting, deep links and layout exist only once a
-// browser has run them: a stylesheet rule can flatten a chart or push half of every review off a phone while the markup
-// stays right, which no Rust test can reach. The page is driven at desktop width, at 420 pixels, in dark, under print media with a
-// dark screen asked for, and with the script cut out. Chrome is found through CHROME_PATH or the usual places.
-//
-//   cargo run -p steamgauge-core --example sample-report -- page.html
-//   node tools/report-check/check.mjs page.html
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -13,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 import { audit } from '../accessibility.mjs';
 import { connect, debuggerUrl, open, sleep } from '../chrome.mjs';
 
-// Runs in the page and returns every failure, not just the first.
 const PROBE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -29,7 +21,6 @@ const PROBE = `(function () {
   check('there is no evidence to fold', panels.length > 0);
   check('panels do not start folded', Array.prototype.every.call(panels, function (p) { return p.hidden; }));
 
-  // Filtering.
   var form = document.querySelector('[data-filter]');
   var input = document.querySelector('[data-filter-input]');
   var count = document.querySelector('[data-filter-count]');
@@ -37,9 +28,7 @@ const PROBE = `(function () {
   if (input && count) {
     var everything = count.textContent;
     var rows = visible('table.categories tbody tr.row');
-    // Only a report of several games has one, and a report of one game must still work.
     var matrix = visible('table.matrix tbody tr');
-    // The one table on the page with no categories in it, so the one the filter leaves whole.
     var corpora = document.querySelectorAll('table.corpora tbody tr').length;
     check('nothing is on screen to filter', rows > 0);
 
@@ -75,7 +64,6 @@ const PROBE = `(function () {
     check('clearing the filter rewords the count', count.textContent === everything);
   }
 
-  // Folding, whose control has to be a real button inside a row that stays a row.
   var row = document.querySelector('tr.row[data-expands]');
   var panel = row && document.getElementById(row.getAttribute('data-expands'));
   var button = row && row.querySelector('button.disclose');
@@ -93,9 +81,6 @@ const PROBE = `(function () {
     check('opening one row opens others', Array.prototype.filter.call(panels, function (p) {
       return !p.hidden;
     }).length === 1);
-    // The panel is a cell in a table that scrolls sideways, so its content is laid out at the
-    // width of the table unless something says otherwise, and on a narrow screen that puts
-    // most of every quoted review off the side of the page.
     var quoted = panel.querySelector('.text p') || panel.querySelector('p');
     if (quoted) {
       check('a quoted review is laid out wider than the screen it is read on',
@@ -105,7 +90,6 @@ const PROBE = `(function () {
     row.click();
     check('a row cannot be closed again', panel.hidden === true);
 
-    // Selecting a figure out of the table must not fold the row it was read from.
     var selection = window.getSelection();
     var range = document.createRange();
     range.selectNodeContents(row);
@@ -115,7 +99,6 @@ const PROBE = `(function () {
     check('copying a number out of a row folds it away', panel.hidden === true);
     selection.removeAllRanges();
 
-    // Reaching the control by keyboard has to open it exactly once.
     button.focus();
     check('the control cannot be reached by keyboard', document.activeElement === button);
     button.click();
@@ -124,7 +107,6 @@ const PROBE = `(function () {
     check('activating the control twice does not close the row', panel.hidden === true);
   }
 
-  // Sorting, which has to carry each panel along with the row it belongs to.
   var table = document.querySelector('table.categories');
   var button = table && table.querySelector('thead th.num button.sort');
   if (button) {
@@ -146,8 +128,6 @@ const PROBE = `(function () {
     }));
     check('a sorted column does not say which way', button.parentNode.getAttribute('aria-sort') === 'descending');
 
-    // The name cell also holds a warning mark and a sentence for screen readers, so sorting
-    // by what is written in it is not the same as sorting by the category's name.
     var byName = table.querySelector('thead th:not(.num) button.sort');
     if (byName) {
       byName.click();
@@ -161,8 +141,6 @@ const PROBE = `(function () {
     }
   }
 
-  // The table of corpora sorts on the same machinery, and its numbers are the ones a string
-  // comparison gets most wrong: a million-review corpus sorts below a two-thousand one.
   var corpora = document.querySelector('table.corpora');
   var bySize = corpora && corpora.querySelector('thead th.num button.sort');
   if (bySize) {
@@ -179,15 +157,9 @@ const PROBE = `(function () {
     }));
   }
 
-  // Wide things belong in the containers built to scroll them. Anything reaching past the
-  // page pans the whole document sideways, which on a phone moves every column of text on
-  // every line, and nothing in the markup shows it.
   check('the page itself pans sideways',
     document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-  // The only links off this page are the ones back to the review on Steam, and a new window
-  // opened without saying so keeps a handle on the one it came from and tells the site it
-  // arrived from where. A page holding a corpus that never left the machine says neither.
   var out = document.querySelectorAll('a[target="_blank"]');
   check('nothing on the page links back to where its numbers came from', out.length > 0);
   check('a link opens a window that can reach back into this page', Array.prototype.every.call(
@@ -198,8 +170,6 @@ const PROBE = `(function () {
     }
   ));
 
-  // Headings are how anything not reading the page top to bottom moves around it, and a
-  // level skipped puts a section under something it does not belong to.
   var levels = Array.prototype.map.call(
     document.querySelectorAll('h1, h2, h3, h4, h5, h6'),
     function (h) { return Number(h.tagName.slice(1)); }
@@ -210,8 +180,6 @@ const PROBE = `(function () {
     return index === 0 || level <= levels[index - 1] + 1;
   }));
 
-  // A control nobody can name is a control nobody can use, and the ones that open each row
-  // are built by this script rather than rendered, so no Rust test ever sees them.
   var named = function (el) {
     var label = el.getAttribute('aria-label');
     if (label && label.trim().length > 0) { return true; }
@@ -230,10 +198,6 @@ const PROBE = `(function () {
   );
   check('something on the page can be used and not named: ' + nameless.join(', '), nameless.length === 0);
 
-  // A bar in the chart is a bar because its height is the number it stands for, and height on
-  // an SVG shape is geometry a stylesheet can overrule. A rule written for a box elsewhere in
-  // the page reaches these too and flattens every month to the same few pixels, which no Rust
-  // test can see: the markup is still right and only the browser knows what was drawn.
   var bars = document.querySelectorAll('figure.timeline rect.bar');
   check('the chart has no months in it', bars.length > 1);
   if (bars.length > 1) {
@@ -249,9 +213,6 @@ const PROBE = `(function () {
       Math.max.apply(null, Object.keys(drawn).map(Number)) >= chart.height * 0.9);
   }
 
-  // An update is a moment on the chart, and the page promises each one is named under it, with
-  // its post on Steam and what changed across it. A marker drawn off the chart, or one with no
-  // update listed for it, is a line nobody can read.
   var markers = document.querySelectorAll('figure.timeline line.update');
   check('the timeline marks no update', markers.length > 0);
   Array.prototype.forEach.call(markers, function (marker) {
@@ -302,7 +263,6 @@ const PROBE = `(function () {
   check('an update that changed nothing does not say so',
     Array.prototype.some.call(findings, function (one) { return /Nothing changed beyond chance/.test(one.textContent); }));
 
-  // A long review is clipped with a control to see the rest of it.
   var more = document.querySelector('[data-expands-text]');
   check('no long review offers the rest of itself', Boolean(more));
   if (more) {
@@ -317,14 +277,12 @@ const PROBE = `(function () {
     check('a review cannot be clipped again', !text.classList.contains('open'));
   }
 
-  // A link from the finding to the reviews behind it.
   var link = document.querySelector('.headline a[href^="#panel-"]');
   check('the finding leads nowhere', Boolean(link));
   if (link) {
     var target = document.getElementById(link.getAttribute('href').slice(1));
     check('the finding points at nothing', Boolean(target));
     if (target) {
-      // Asked for while the page is narrowed to something else, the row still has to appear.
       if (input) {
         input.value = 'zzzzzz';
         input.dispatchEvent(new Event('input'));
@@ -341,8 +299,6 @@ const PROBE = `(function () {
     }
   }
 
-  // Who wrote the reviews: every kind of reviewer listed, a kind too few to count shown without a
-  // share, and every difference saying what it is set against.
   check('no game says who wrote its reviews', document.querySelectorAll('table.who').length > 0);
   var tooFew = document.querySelectorAll('table.who tr.too-few');
   check('no kind of reviewer is too few to count', tooFew.length > 0);
@@ -357,7 +313,6 @@ const PROBE = `(function () {
       return game.querySelector('table.who') !== null || /not counted when this game was read/.test(game.textContent);
     }));
 
-  // Printing: every fold open, every filtered row still gone.
   if (input) {
     input.value = 'price';
     input.dispatchEvent(new Event('input'));
@@ -372,7 +327,6 @@ const PROBE = `(function () {
     check('printing leaves the page unfolded afterwards', pile.open === false);
   }
 
-  // The theme control has to actually stamp a choice on the page.
   var theme = document.querySelector('[data-theme-toggle]');
   if (theme) {
     theme.click();
@@ -385,8 +339,6 @@ const PROBE = `(function () {
   return wrong;
 })()`;
 
-// The same page on a phone. The tables are wider than the screen, and only the containers built to scroll them
-// may reach past it, which is a property of rendering and not of the markup.
 const ON_A_PHONE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -407,15 +359,11 @@ const ON_A_PHONE = `(function () {
   return wrong;
 })()`;
 
-// Every piece of text on the page, in both themes, against what is actually behind it. The cross-game matrix cells
-// are a wash of the accent over the card at a strength that depends on their number, which no stylesheet reading settles.
 const CONTRAST = `(function () {
   var wrong = [];
   var root = document.documentElement;
   var chose = root.getAttribute('data-theme');
 
-  // Everything on screen at once, whatever the checks before this left folded, filtered or
-  // shut. Text nobody can see is text nobody has looked at.
   var input = document.querySelector('[data-filter-input]');
   if (input) {
     input.value = '';
@@ -478,7 +426,6 @@ const CONTRAST = `(function () {
     Array.prototype.forEach.call(document.querySelectorAll('body *'), function (el) {
       if (!writes(el)) { return; }
       var box = el.getBoundingClientRect();
-      // Anything with no box on screen is folded away or read aloud rather than drawn.
       if (box.width < 4 || box.height < 4) { return; }
       var style = getComputedStyle(el);
       var ink = rgba(style.color);
@@ -535,8 +482,6 @@ const WITHOUT_SCRIPTING = `(function () {
   return wrong;
 })()`;
 
-// Run with print media emulated and a dark screen preferred. Paper is white either way: a palette meant for a
-// backlit panel prints as blocks of solid ink.
 const ON_PAPER = `(function () {
   var wrong = [];
   var lit = function (colour) {
@@ -570,12 +515,10 @@ const ON_PAPER = `(function () {
 
 const file = resolve(process.argv[2] ?? 'sample-report.html');
 const page = pathToFileURL(file).href;
-// Somewhere to put the second copy of the page. Chrome's own profile is the launcher's.
 const scratch = await mkdtemp(join(tmpdir(), 'steamgauge-report-page-'));
 
-// Driven as a page of its own under a policy at the top of the head that stops every script and handler however written.
-// Switching scripting off in the browser would leave the debugger unable to ask the page anything, and cutting tags out
-// of the text can miss a spelling. The report carries no <noscript>, the one thing a policy shows differently.
+// A content security policy stops the scripts: switching scripting off in the browser would leave
+// the debugger unable to ask the page anything.
 const mute = join(scratch, 'without-scripting.html');
 const markup = await readFile(file, 'utf8');
 const head = /<head\b[^>]*>/iu;
@@ -594,8 +537,6 @@ const chrome = await open(page, { prefix: 'steamgauge-report-check-' });
 let failed = true;
 try {
   const { socket, send, asked, evaluate, reload } = await connect(await debuggerUrl(chrome.port));
-  // Loaded once already by the launch, before anything could watch it, so it is loaded again
-  // with the network being listened to.
   await send('Network.enable', {});
   await reload();
   for (let attempt = 0; attempt < 80; attempt += 1) {

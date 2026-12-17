@@ -1,10 +1,3 @@
-// THIRD-PARTY-NOTICES.txt for a release archive: each compiled crate's licence and the notices it asks to travel with
-// a copy, then ONNX Runtime's, DirectML's and the C++ runtime's. `write` refuses a crate whose licence about.toml does not accept, or whose
-// text is SPDX's template for a licence naming a holder: cargo-about inserts it silently, and a blank holder is no notice.
-// `check` reads an unpacked archive back: the notices must name every resolved crate from outside this repository.
-//
-//   node tools/release/notices.mjs write <cargo-about> <target> <feature or ""> <output>
-//   node tools/release/notices.mjs check <target> <notices> <crates.txt> <Cargo.lock> <archive dir>
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -28,8 +21,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THIRD_PARTY = join(ROOT, 'third-party');
 const APP_MANIFEST = join(ROOT, 'crates', 'steamgauge-app', 'Cargo.toml');
 
-// What third-party/ holds for the two components no crate carries the licence of. A new ONNX Runtime arrives
-// with an ort-sys update, and `write` refuses it until the texts and the version below are replaced.
 const ONNX_RUNTIME = {
   files: ['onnxruntime/LICENSE', 'onnxruntime/ThirdPartyNotices.txt'],
   heading: 'ONNX Runtime',
@@ -38,8 +29,7 @@ const ONNX_RUNTIME = {
 };
 
 const DIRECTML = {
-  // bin/x64-win/DirectML.dll in that package, byte for byte the file ort-sys puts beside the
-  // binary. A different one is a different DirectML, whose terms have not been read.
+  // Byte for byte the DirectML.dll ort-sys ships: a different file is a DirectML whose terms have not been read.
   dll: new Map([
     ['x86_64-pc-windows-msvc', '9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1'],
   ]),
@@ -49,8 +39,6 @@ const DIRECTML = {
   version: '1.15.4',
 };
 
-// The C++ runtime that runtime-dlls.mjs places beside the Windows binary, copied unmodified from the Visual Studio
-// that built them, so its version follows that Visual Studio's.
 const CPP_RUNTIME = {
   dll: /^(?:msvcp140(?:_[a-z0-9_]+)?|vcruntime140(?:_[a-z0-9_]+)?|concrt140|vccorlib140)\.dll$/iu,
   heading: 'Microsoft Visual C++ runtime',
@@ -58,12 +46,8 @@ const CPP_RUNTIME = {
   terms: 'https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/',
 };
 
-// Licences whose text names no copyright holder, so SPDX's copy of one is the licence itself.
 const WITHOUT_A_HOLDER = new Set(['Apache-2.0', 'MPL-2.0', 'CDLA-Permissive-2.0']);
 
-// What cargo-about says, on a line of its own, when a clarification in about.toml no longer
-// matches the file it names or a crate could not be read. Either leaves a crate to whatever
-// the scan finds, which is how a changed licence would pass unread.
 const REFUSED_WARNINGS = [
   /failed to validate all files specified in clarification/u,
   /unable to scan for license files/u,
@@ -94,8 +78,6 @@ const LOCK_SOURCE_FIELD = /^source = "/mu;
 const NUMBERED_HEADING = /^\d+\. /u;
 const NOTICE_FILE_NAME = /^NOTICE(?:\.[A-Za-z]+)?$/iu;
 
-// Licence files as publishers ship them carry byte order marks and CRLF endings. One text file
-// reads the same everywhere with neither.
 function normaliseText(text) {
   const body = text
     .replace(LEADING_BYTE_ORDER_MARK, '')
@@ -104,7 +86,6 @@ function normaliseText(text) {
   return `${body}\n`;
 }
 
-// The order `sort()` gives strings, stated so the sort does not depend on the default.
 function compareText(left, right) {
   if (left < right) {
     return -1;
@@ -114,8 +95,6 @@ function compareText(left, right) {
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-// The ONNX Runtime ort-sys downloads for `target` with `features`, as its build script picks
-// one from the table it ships: the row whose execution providers are exactly those enabled.
 function onnxRuntimeDistribution(table, target, features) {
   const rows = table
     .split(LINE_BREAK)
@@ -173,8 +152,6 @@ function wrapList(prefix, items) {
   return lines.join('\n');
 }
 
-// Every licence text cargo-about found, grouped by the text itself: one crate's LICENSE can be
-// what several of its licences point at, and a thousand crates share a handful of texts.
 function groupTexts(licences) {
   const groups = new Map();
   for (const licence of licences) {
@@ -235,8 +212,6 @@ function withTexts(component) {
   return { ...component, texts };
 }
 
-// `about` is cargo-about's JSON and `notices` the NOTICE files as { text, crates }. `directml` is null for an
-// archive without DirectML.dll. Every Windows archive carries the C++ runtime, last.
 function renderNotices({ target, about, notices, onnxRuntime, directml }) {
   const cppRuntime = cppPartNumber(target, directml);
   const parts = [
@@ -251,7 +226,6 @@ function renderNotices({ target, about, notices, onnxRuntime, directml }) {
   return `${parts.join('\n').replace(TRAILING_NEWLINES, '')}\n`;
 }
 
-// The part number of the C++ runtime, which comes last and so follows DirectML when it is there.
 function cppPartNumber(target, directml) {
   if (!target.endsWith('-windows-msvc')) {
     return null;
@@ -421,7 +395,6 @@ function publishedCrates(lock) {
   return published;
 }
 
-// `files` maps each file name in the unpacked archive to its SHA-256.
 function checkNotices({ target, notices, crates, lock, files }) {
   if (notices.trim() === '') {
     return ['THIRD-PARTY-NOTICES.txt is empty.'];
