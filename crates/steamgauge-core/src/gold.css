@@ -1,6 +1,3 @@
-/* The adjudication page. One screen, one claim, no scrolling to answer.
-   A person reading fourteen hundred claims will do it badly if each one costs a scroll. */
-
 :root {
   --ink: #16181d;
   --dim: #5b6270;
@@ -223,7 +220,6 @@ button.pick.chosen {
   align-items: center;
   margin-top: 16px;
 }
-/* The row that moves the page on, set apart so it reads as the last thing to press. */
 .row.last {
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -353,8 +349,6 @@ details.howto kbd {
   border-radius: 4px;
 }
 
-/* Says which of the two things on the card is the question and which is the context. Without
-   it the review is the larger block and reads as the thing being asked about. */
 .asking {
   margin: 0 0 6px;
   font-size: 0.78rem;
