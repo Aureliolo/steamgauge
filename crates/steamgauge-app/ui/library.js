@@ -1,6 +1,3 @@
-/* The library: every game in one table, sorted and grouped however the person likes, with the
-   work that can be done to several games at once. */
-
 import {
   art,
   button,
@@ -37,7 +34,6 @@ const SORTS = {
   updated: (row) => row.updated ?? row.downloaded,
 };
 
-/* What a sort starts as: names from A, everything else from the most. */
 const STARTS_DESCENDING = new Set(['reviews', 'recommended', 'new', 'updated', 'lately']);
 
 function readingOf(read) {
@@ -71,8 +67,6 @@ function latelyOf(moved) {
 function setUpLibrary({ openGame, openFinder, compare }) {
   page('library', el('library'), load);
 
-  /* A table when its columns fit the frame, cards when they do not: measured as drawn, since the
-     same columns are wider in one system's fonts than another's. */
   const table = el('library-rows').closest('table');
   const frame = table.parentElement;
   let fitted = 0;
@@ -171,8 +165,6 @@ function setUpLibrary({ openGame, openFinder, compare }) {
       load();
     }
   });
-  /* A row says what is being done to its game, so the table follows the board, redrawn only when
-     what it says changes rather than on every tick of a download. */
   let said = '';
   onWork((all) => {
     const saying = all
@@ -364,7 +356,6 @@ function setUpLibrary({ openGame, openFinder, compare }) {
     const moved = row.recent?.moves?.[0];
     const lately = latelyOf(moved);
 
-    /* A narrow window draws each row as a card, where a figure carries its column's name. */
     const labelled = (label, cell) => {
       cell.dataset.label = label;
       return cell;

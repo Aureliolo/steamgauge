@@ -1,6 +1,3 @@
-/* The window: one game at a time, the evidence behind each of its rates, and the way a game is
-   added. The cockpit, the library, comparisons and settings live in modules of their own. */
-
 import { setUpAbout } from './about.js';
 import { setUpAssistants } from './assistants.js';
 import { setUpCockpit } from './cockpit.js';
@@ -65,8 +62,6 @@ function stageTile(stage) {
   return ['Stage', 'Downloaded', 'not read yet'];
 }
 
-/* A game's page. `named` stands in for a game whose download has only just been asked for and
-   is not on disk yet. */
 function openGame(appId, named = null) {
   if (appId !== chosen) {
     saidAll = false;
@@ -76,7 +71,6 @@ function openGame(appId, named = null) {
   return showGame(appId, named);
 }
 
-/* Draws without moving the page: also how the page follows a job on the game finishing. */
 async function showGame(appId, named = null) {
   const game = await shelfGame(appId);
   if (chosen !== appId) {
@@ -139,7 +133,6 @@ async function seeGame(appId) {
 const current = (jobs) =>
   jobs.filter(active).concat(jobs.filter((job) => !active(job)).slice(0, 1));
 
-/* Saving its data is shown under the button that asked for it, the rest at the top. */
 function drawGameJobs() {
   if (chosen === null) {
     return;
@@ -212,7 +205,6 @@ async function drawReadCost(appId) {
   set(el('read-cost'), parts.join(' '));
 }
 
-/* The core opens the system's save dialog, so the page never names a path. */
 async function exportData() {
   if (chosen === null) {
     return;
@@ -261,8 +253,6 @@ function shape(name, attributes) {
   return node;
 }
 
-/* The same two shapes the report page draws, in the same coordinate space, so one chart reads
-   across both. A rate is drawn only for a month big enough to carry one, which the core decides. */
 function drawTimeline(months) {
   const figure = el('timeline');
   figure.hidden = months.length < 2;
@@ -279,8 +269,6 @@ function drawTimeline(months) {
   }
   const tallest = Math.max(peak.reviews, 1);
   const step = CHART.width / months.length;
-  /* A bar is capped, so two months read as two months and not as two walls. Each sits centred on
-     its month, where the line's point for it is. */
   const bar = Math.max(Math.min(step * 0.82, 56), 0.5);
   const svg = el('timeline-svg');
   svg.replaceChildren();
@@ -321,8 +309,6 @@ function drawTimeline(months) {
     svg.append(shape('polyline', { class: 'share', points: points.join(' ') }));
   }
 
-  /* Full-height hit areas last, because a quiet month is a bar one pixel tall and nothing
-     to point at. The title is the only way a month is read. */
   months.forEach((month, index) => {
     const hit = shape('rect', {
       class: 'hit',
@@ -347,7 +333,6 @@ function drawTimeline(months) {
       'The line is the share recommending the game, and the horizontal dashed line is 50%. ' +
       'Point at a month to read it.',
   );
-  /* One column per month, so the first and last names sit under their own bars. */
   const caption = figure.querySelector('figcaption');
   caption.style.gridTemplateColumns = `repeat(${months.length}, minmax(0, 1fr))`;
   caption.classList.toggle('dense', months.length > 12);
@@ -357,7 +342,6 @@ function drawTimeline(months) {
   markUpdates(months);
 }
 
-/* Commonest first, so a reader knows what "reviews" means before reading a rate over them. */
 function drawLanguages(languages, corpus) {
   const line = el('languages');
   line.hidden = languages.length === 0;
@@ -378,8 +362,6 @@ function drawLanguages(languages, corpus) {
   );
 }
 
-/* Loaded after the table: it walks the capture for the quoted reviews, and most games have no
-   induced subjects yet, so there is usually nothing to show or wait for. */
 async function loadInduced(appId) {
   const section = el('induced');
   section.hidden = true;
@@ -431,8 +413,6 @@ function steamLink(url) {
   return link;
 }
 
-/* A review shown whole, with the facts about it and the way back to Steam, and no reading:
-   the model that counts the table never read it, so a confidence here would be invented. */
 function quoteItem(review) {
   const body = make('p', 'said', review.review);
   body.lang = bcp47(review.language);
@@ -467,13 +447,9 @@ function countedLine(found) {
   return `${parts.join(', ')}. `;
 }
 
-/* A rate without this beside it is an opinion with decimal places, and a game nobody has
-   labelled is told so. */
 function trustLine(found) {
   const { measured } = found;
   const heldOut = found.held_out;
-  /* Why this game carries no figure of its own: nobody has labelled it, or the reader learned
-     from its labels, in which case agreeing with them would measure memory. */
   const why = found.learned
     ? `The reader trained on this game's labels, so nothing here is scored against them.`
     : 'No one has labelled this game.';
@@ -482,8 +458,6 @@ function trustLine(found) {
     if (!heldOut) {
       return [why];
     }
-    /* Most games anyone opens are in exactly this position. The reader does have a
-       measurement, about other games, and the wording has to say so. */
     return [
       `${why} Out of fold over ${whole.format(heldOut.games)} games, each scored by a reader ` +
         `that never trained on it, and over ${whole.format(heldOut.claims)} labelled claims, ` +
@@ -500,9 +474,6 @@ function trustLine(found) {
     'Where this game is labelled, the reader agrees with the labels on ' +
       `${agreement} of the ${whole.format(measured.answered)} claims it answered` +
       (ends ? ` (${ends[0]} to ${ends[1]}).` : '.') +
-      /* A label names a span of a review, and a splitter that has since learned to cut
-       that review differently leaves the label naming nothing, and so does a review edited
-       or removed since. */
       (measured.unjoined > 0
         ? ` ${whole.format(measured.unjoined)} more labelled claims are left out, because ` +
           'this build splits their reviews differently or the reviews have changed.'
@@ -524,17 +495,11 @@ function topicRow(subject, widest) {
   open.type = 'button';
   open.addEventListener('click', () => openClaims(subject, 0));
   name.append(open);
-  /* Marked where the model is measured to miss most of a subject's labelled claims: that
-     row's rate is a floor, and a reader scanning the table cannot tell it from a count
-     unless the row says so. */
   if (subject.found !== null && subject.found < 0.25) {
     const thin = make('span', 'thin', '!');
     thin.title = `Found in only ${share.format(subject.found)} of the labelled claims about it, so this rate is a floor rather than a count`;
     name.append(thin);
   }
-  /* The corrected share, where the measured errors allow one. Shown as a hint on the name
-     rather than a column of its own, because most games have no labels and a column that
-     is empty for most of them teaches a reader to skip it. */
   if (subject.corrected !== null) {
     const fixed = make('span', 'corrected', `≈ ${share.format(subject.corrected)} of claims`);
     fixed.title =
@@ -572,7 +537,6 @@ function topicRow(subject, widest) {
     cell(whole.format(subject.mixed), 'faint'),
     gauge,
   );
-  /* The whole row opens the points behind it. The name stays the button a keyboard reaches. */
   row.addEventListener('click', (event) => {
     if (event.target !== open) {
       openClaims(subject, 0);
@@ -589,8 +553,6 @@ function drawTopics(found) {
 
   set(el('topics-counted'), countedLine(found));
 
-  /* The other reading is one click away, and it is a re-read rather than a filter: the
-     model has to read the claims it skipped. */
   readLanguage = found.language;
   set(
     el('switch-language'),
@@ -613,9 +575,6 @@ function drawTopics(found) {
   const unread = found.claims > 0 ? found.unclassified_claims / found.claims : 0;
   const silent = found.reviews > 0 ? found.silent_reviews / found.reviews : 0;
 
-  /* Above the table, not below it, once the model has left half the claims or more unfiled.
-     Every rate under it is then a floor, and a reader who finds that out in a footnote has
-     already drawn the wrong conclusion. */
   const caveat = el('topics-caveat');
   caveat.hidden = unread < 0.5;
   set(
@@ -643,8 +602,6 @@ function drawTopics(found) {
   }
 }
 
-/* An empty paragraph is one the check left nothing of, which is not offered again for the same
-   themes. */
 function drawParagraph(found) {
   const written = found.paragraph ?? '';
   set(el('in-short'), written);
@@ -695,8 +652,6 @@ async function drawWriteOffer(appId) {
 const SAID_FIRST = 6;
 let saidAll = false;
 
-/* The themes come from the vectors that prepare a game for search by meaning, so a game not
-   prepared gets an offer to prepare it instead. */
 function drawSaidMost(found) {
   const section = el('said-most');
   section.hidden = false;
@@ -824,9 +779,6 @@ function evidenceLede(found, subject, narrowed, who) {
     : `${sided} about this.`;
 }
 
-/* `narrowed` is null for every point under the subject, `{side, term}` for one side's points
-   (only those using a word from the strip when `term` is set), or `{side, theme, label}` for one
-   theme. `who` limits it to one kind of reviewer, or null. */
 async function openClaims(subject, from, narrowed = null, who = null) {
   reading = { from, narrowed, subject, who };
   go('evidence');
@@ -835,8 +787,6 @@ async function openClaims(subject, from, narrowed = null, who = null) {
   el('said-strip').hidden = true;
   el('meaning').hidden = true;
   meaningFor = null;
-  /* The words that stand out are counted over every point of the subject, so beside one kind's
-     points or one theme's they would be other points' figures. */
   const termsFit = who === null && narrowed?.theme === undefined;
   drawTerms(termsFit ? subject : { ...subject, criticised_terms: [], praised_terms: [] }, narrowed);
   el('quotes').replaceChildren();
@@ -924,8 +874,6 @@ async function drawMeaning(query) {
   if (offer.job !== null) {
     return;
   }
-  // Something still to fetch means the search cannot run yet, even over a game whose points
-  // are all prepared.
   const fetching = offer.download_bytes > 0;
   if (offer.status !== 'ready' || fetching) {
     drawOffer(offer, appId);
@@ -963,8 +911,6 @@ function choiceButton(label, detail, recommended, onClick) {
   return choice;
 }
 
-/* The window asks before preparing a game for search and recommends from what it can see:
-   minutes on a graphics card, hours on a processor. */
 function drawOffer(offer, appId) {
   const where = offer.on_card ? "on this computer's graphics card" : 'on this computer';
   const download =
@@ -1059,12 +1005,8 @@ async function showNear(appId, query) {
   drawClaims(near, el('meaning-quotes'));
 }
 
-/* What reviewers said in the words somebody typed. The counts are always of every point that
-   says it. A side or a subject narrows only the points listed, so the figures at the top never
-   change under the reader's hand. */
 async function openSearch(query, from, narrow = NARROW_NONE) {
   const appId = chosen;
-  // The same words asked of another game are a new search, meaning and all.
   const fresh = reading?.query !== query || reading.appId !== appId;
   reading = { appId, from, narrow, query };
   go('evidence');
@@ -1188,8 +1130,6 @@ function drawSaid(found, query, narrow) {
   el('said-strip').hidden = false;
 }
 
-/* Nothing is drawn for a side with nothing to say, and the whole strip goes when neither side
-   has anything, which on a game the model barely reads is the honest state, not an empty box. */
 function drawTerms(subject, narrowed) {
   const sides = [
     ['praised-terms', 'praise', subject.praised_terms],
@@ -1229,8 +1169,6 @@ function drawClaims(claims, list = el('quotes')) {
   for (const found of claims) {
     const body = make('p', 'said');
     body.lang = bcp47(found.language);
-    /* The claim is shown inside the review it came from, so a reader can see whether it was
-       cut in the right place rather than taking the split on trust. */
     const at = found.review.indexOf(found.claim);
     if (at === -1) {
       body.textContent = found.claim;
@@ -1339,8 +1277,6 @@ onWork(() => {
     drawMeaningJobs();
   }
 });
-/* A job that finished changed what is on disk: a page showing that game is drawn again, and a
-   search that was waiting on its preparation is asked again. */
 listen('library', ({ payload }) => {
   if (payload !== chosen) {
     return;

@@ -1,7 +1,3 @@
-/* Several games side by side: for each subject, how many of each game's reviews raise it, and of
-   those how many praise it and how many complain. Every share is of the game's own reviews, so a
-   game with a million reviews and one with a thousand compare as rates, not as counts. */
-
 import {
   button,
   ENOUGH_TO_LEAN,
@@ -148,8 +144,6 @@ function setUpCompare({ openGame }) {
       }),
     );
 
-    /* Subjects in the order the games raise them on average, so the top of the table is what
-       all of them are about and the bottom is what none of them are. */
     const ids = columns[0]?.subjects.map((subject) => subject.id) ?? [];
     const ranked = ids
       .map((id) => [

@@ -1,6 +1,3 @@
-/* What every page of the window shares: the bridge to the core, the formats numbers are shown
-   in, and the way from one page to another. */
-
 const AFTER_PATH_SEPARATOR = /(?<=[\\/])/u;
 const HAS_DIGIT = /\d/u;
 const POSITIVE_VERDICT = /positive/iu;
@@ -14,9 +11,6 @@ function shortMonths(format) {
   return { format: (date) => threeLetters(format.format(date)) };
 }
 
-/* A share as the core writes it (`figure_text::percent`). `Intl` does the rounding, a half up on
-   the value's shortest decimal text, which is what the core rounds. Whole points sit between 10%
-   and 90%, a tenth elsewhere, and a share short of 0 or 1 never reads as either. */
 const percentFormats = new Map();
 function percentFormat(digits) {
   if (!percentFormats.has(digits)) {
@@ -28,8 +22,6 @@ function percentFormat(digits) {
   return percentFormats.get(digits);
 }
 
-/* The text of a share and whether it reads with a tenth. The locale's decimal mark is not looked
-   for, so the answer holds if the window's locale ever writes a comma. */
 function written(value, tenths) {
   if (value <= 0) {
     return { text: '0%', tenth: false };
@@ -57,8 +49,6 @@ let thinShown = false;
 const pages = new Map();
 let current = null;
 
-/* A game's store picture. The core fetches each once and keeps it, and the window loads only a
-   few at a time, so a library of seventy games does not ask for seventy at once. */
 const pictures = new Map();
 const waitingForArt = [];
 let artInFlight = 0;
@@ -100,8 +90,6 @@ function artUrl(appId) {
 
 export const el = (id) => document.querySelector(`#${id}`);
 
-/* The window's text is British English, and so are its numbers and dates: the system's own
-   format would put "2'860" beside the core's "2,860" in one sentence. */
 export const LOCALE = 'en-GB';
 
 export const whole = new Intl.NumberFormat(LOCALE);
@@ -119,14 +107,10 @@ export const when = shortMonths(
 
 export const nothing = '–';
 
-/* A share the window is not sent, or one that is not a number, reads as a dash and never as 0%. */
 export const share = {
   format: (value) => (missing(value) ? nothing : written(value, false).text),
 };
 
-/* A rate with the two ends of its interval, all at one precision as `figure_text::percent_range`
-   writes them. Where tenths read alike too the interval adds nothing, and the ends are null.
-   The rate is always the text returned here. */
 export function shareRange(rate, low, high) {
   if (missing(rate) || missing(low) || missing(high)) {
     return [share.format(rate), null];
@@ -143,13 +127,8 @@ export function shareRange(rate, low, high) {
 
 export const ACCURACY_PAGE = 'https://aureliolo.github.io/steamgauge/accuracy.html';
 
-/* Below this many reviews raising a subject, how they split between praise and complaint is a
-   handful of opinions, so it is withheld unless the person asks for it. The core's
-   `ENOUGH_FOR_A_RATE`. */
 export const ENOUGH_TO_LEAN = 30;
 
-/* Whether the person asked to see splits below the floor: one choice for every page that offers
-   it, so turning it on in one does not leave another saying something else. */
 export const thin = {
   get shown() {
     return thinShown;
@@ -172,7 +151,6 @@ export function setWithCode(node, text) {
   );
 }
 
-/* Text is always set as text, never parsed: game names and reviews come from Steam. */
 export function make(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) {
@@ -187,8 +165,6 @@ export function make(tag, className, ...children) {
   return node;
 }
 
-/* A folder shown so a line breaks after a separator, where a reader expects it, and nowhere
-   inside a name unless one name is wider than the line. */
 export function setPath(node, path) {
   node.replaceChildren(
     ...path
@@ -204,7 +180,6 @@ export function button(label, className, onClick) {
   return node;
 }
 
-/* Each unit takes over where the one below would round to a thousand, so nothing reads "1000 KB". */
 export function size(bytes) {
   if (bytes >= 999.95e9) {
     return `${(bytes / 1e12).toFixed(2)} TB`;
@@ -218,7 +193,6 @@ export function size(bytes) {
   return bytes > 0 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : '0 KB';
 }
 
-/* An estimate as a sentence says one: "about 3 minutes", but never "about under a minute". */
 export function roughly(seconds) {
   return seconds < 60 ? duration(seconds) : `about ${duration(seconds)}`;
 }
@@ -304,7 +278,6 @@ export function verdictPill(verdict) {
   return make('span', `pill ${leaning}`, verdict);
 }
 
-/* The picture's frame, filled in when the picture arrives. A game with none keeps the frame. */
 export function art(appId, holder = make('span', 'art')) {
   holder.replaceChildren();
   holder.dataset.app = String(appId);
@@ -323,8 +296,6 @@ export function art(appId, holder = make('span', 'art')) {
   return holder;
 }
 
-/* A page with no place of its own in the sidebar, a game's, names the one it is reached from,
-   which stays marked while it is open. */
 export function page(name, node, onShow, under = name) {
   pages.set(name, { node, onShow, under });
 }
@@ -335,8 +306,6 @@ export function go(name, ...args) {
   }
   current = name;
   const marked = pages.get(name)?.under ?? name;
-  /* Only the rail's list marks where the person is. The name above it and the links on a page
-     are ways in, and lit up too they would read as a second place. */
   for (const link of document.querySelectorAll('.nav [data-go]')) {
     if (link.dataset.go === marked) {
       link.setAttribute('aria-current', marked === name ? 'page' : 'true');
@@ -390,8 +359,7 @@ export function roleLine(role, after = '') {
   ];
 }
 
-/* Steam's language codes are its own. The ones a browser needs for hyphenation and font
-   selection are not, and getting this wrong renders Chinese in a Japanese face. */
+/* Steam's language codes are not the browser's, and a wrong one renders Chinese in a Japanese face. */
 export function bcp47(steam) {
   const known = {
     brazilian: 'pt-BR',
