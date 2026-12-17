@@ -1,10 +1,5 @@
-//! Scratch directory for tests, removed on drop, so no test writes where another can see it.
-//!
-//! Twenty lines of the standard library, so no test needs a crate for it.
-
 use std::path::{Path, PathBuf};
 
-/// A folder of its own under the system's temporary folder, removed when it is dropped.
 #[derive(Debug)]
 pub struct Dir(PathBuf);
 
@@ -15,16 +10,9 @@ impl Default for Dir {
 }
 
 impl Dir {
-    /// A new, empty folder named for the process and thread.
-    ///
     /// # Panics
-    ///
-    /// Panics when the folder cannot be created.
     #[must_use]
     pub fn new() -> Self {
-        // Named for the process and thread so two tests running at once cannot share one, and
-        // cleared first so a previous run that was killed cannot leave a file behind that a
-        // later run then reads as its own.
         let unique = format!(
             "steamgauge-test-{}-{:?}",
             std::process::id(),
@@ -36,7 +24,6 @@ impl Dir {
         Self(path)
     }
 
-    /// The folder.
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.0

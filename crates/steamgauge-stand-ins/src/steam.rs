@@ -1,5 +1,3 @@
-//! The stand-in for Valve: how its review and store endpoints count, page and name a game.
-
 use std::{
     collections::HashSet,
     sync::atomic::{AtomicUsize, Ordering},
@@ -9,7 +7,6 @@ use serde_json::{Value, json};
 
 use crate::stand_in::{Answer, Asked};
 
-/// Valve's totals, as the answer to a request for a page of one.
 #[must_use]
 pub fn summary_of(total: usize) -> Answer {
     Answer::json(&json!({"response": {
@@ -24,13 +21,11 @@ pub fn summary_of(total: usize) -> Answer {
     }}))
 }
 
-/// Whether the client is asking only for Valve's totals, which it does with a page of one.
 #[must_use]
 pub fn counting(asked: &Asked) -> bool {
     asked.input()["num_per_page"] == 1
 }
 
-/// The store's answer for `app_id`, holding `data` with the game's name.
 #[must_use]
 pub fn name_of_the_game(app_id: u32, name: &str) -> Answer {
     Answer::json(&json!({
@@ -38,7 +33,6 @@ pub fn name_of_the_game(app_id: u32, name: &str) -> Answer {
     }))
 }
 
-/// Where a cursor the stand-in handed out starts: `*` at the beginning, `at{n}` after `n`.
 #[must_use]
 pub fn offset(asked: &Asked) -> usize {
     asked.input()["cursor"]
@@ -48,7 +42,6 @@ pub fn offset(asked: &Asked) -> usize {
         .unwrap_or(0)
 }
 
-/// A page of `page` reviews from `from`, with the cursor for the next one.
 #[must_use]
 pub fn page_of(served: &[Value], from: usize, page: usize) -> Answer {
     let to = (from + page).min(served.len());
@@ -61,17 +54,7 @@ pub fn page_of(served: &[Value], from: usize, page: usize) -> Answer {
     }}))
 }
 
-/// Valve as far as a crawl can tell: `reviews` newest first, `page` at a time.
-///
-/// Reviews are counted and served by window, with the name of game `app_id` beside them. The
-/// first `stalls` walks of the window starting at `stalled` end after their first page, as
-/// Steam's do now and then. It also serves the first page in last-edit order, which a crawl asks
-/// before it plans.
-///
 /// # Panics
-///
-/// The returned handler panics on a review without a `timestamp_created`, or when its own
-/// lock was poisoned by another panic.
 pub fn valve(
     app_id: u32,
     page: usize,
@@ -123,14 +106,7 @@ pub fn valve(
     }
 }
 
-/// Steam answering a sweep: `pages` in last-edit order, and `total` as the corpus's size.
-///
-/// A sweep must ask up to a second later than `since`, the second an earlier capture was made.
-///
 /// # Panics
-///
-/// The returned handler panics when a page is asked for in any order but last edit, or with an
-/// end of the window no later than `since`.
 pub fn edits(
     app_id: u32,
     since: i64,

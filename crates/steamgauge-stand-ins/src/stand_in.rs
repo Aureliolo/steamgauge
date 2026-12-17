@@ -1,6 +1,3 @@
-//! A server on 127.0.0.1 standing in for Steam, GitHub or the Hugging Face Hub, so no test reaches
-//! the network. Plain HTTP/1.1, one request per connection, every answer closing it.
-
 use std::{
     fmt::Write as _,
     io::{BufRead as _, BufReader, Read as _, Write as _},
@@ -14,14 +11,11 @@ use std::{
 #[derive(Debug, Clone)]
 pub struct Asked {
     pub method: String,
-    /// The path and the query string, as the request line gave them.
     pub target: String,
-    /// In the order sent.
     pub headers: Vec<(String, String)>,
 }
 
 impl Asked {
-    /// Without its query string.
     #[must_use]
     pub fn path(&self) -> &str {
         self.target.split('?').next().unwrap_or_default()
@@ -38,8 +32,6 @@ impl Asked {
             .map(|(_, value)| value)
     }
 
-    /// The arguments of a call to one of Steam's service methods, which go as JSON in
-    /// `input_json`, or `null` where there are none.
     #[must_use]
     pub fn input(&self) -> serde_json::Value {
         self.param("input_json")
@@ -52,7 +44,6 @@ impl Asked {
             .unwrap_or_default()
     }
 
-    /// Whatever the case of its name.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
@@ -91,7 +82,6 @@ impl Answer {
         }
     }
 
-    /// The connection closed with nothing said, which a client sees as a failed request.
     #[must_use]
     pub fn hang_up() -> Self {
         Self {
@@ -122,7 +112,6 @@ impl Answer {
 
 type Handler = dyn Fn(&Asked) -> Answer + Send + Sync;
 
-/// The stand-in. It serves until it is dropped.
 #[derive(Debug)]
 pub struct Server {
     address: SocketAddr,
@@ -131,11 +120,7 @@ pub struct Server {
 }
 
 impl Server {
-    /// Each connection is served on its own thread, so requests made at once are answered at once.
-    ///
     /// # Panics
-    ///
-    /// Panics when no port on 127.0.0.1 can be bound.
     #[must_use]
     pub fn new(handler: impl Fn(&Asked) -> Answer + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -165,15 +150,12 @@ impl Server {
         }
     }
 
-    /// Where to send a client, as `http://127.0.0.1:port` with no slash after it.
     #[must_use]
     pub fn origin(&self) -> String {
         format!("http://{}", self.address)
     }
 
     /// # Panics
-    ///
-    /// Panics when a handler panicked while holding the record of requests.
     #[must_use]
     pub fn asked(&self) -> Vec<Asked> {
         self.asked.lock().unwrap().clone()
@@ -182,8 +164,7 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        // The accepting thread is blocked on the listener, and a connection is what wakes it to
-        // find it should stop.
+        // std's accept has no way to be cancelled, so a connection wakes the thread to see it should stop.
         self.stopping.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect(self.address);
     }
@@ -212,7 +193,6 @@ fn serve(stream: TcpStream, handler: &Handler, asked: &Mutex<Vec<Asked>>) {
     let _ = stream.write_all(&answer.body);
     let _ = stream.flush();
     if answer.stalled {
-        // The byte promised never comes: the client is held until it hangs up.
         let _ = std::io::copy(&mut stream, &mut std::io::sink());
     }
 }
@@ -239,7 +219,6 @@ fn read(stream: &TcpStream) -> Option<Asked> {
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
         .and_then(|(_, value)| value.parse().ok())
         .unwrap_or(0);
-    // Read whole before answering, so that the answer never races a client still sending.
     let mut body = vec![0; length];
     reader.read_exact(&mut body).ok()?;
     Some(Asked {

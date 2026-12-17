@@ -1,14 +1,8 @@
-//! What the code that reads a stranger's text promises, asked of whatever the fuzzer writes. A
-//! panic breaks a promise. A claim is named by its span alone, so a span that moves when
-//! re-resolved, or two claims sharing one, lose a label as surely as a crash loses a reading.
-
 use std::{borrow::Cow, ops::Range};
 
 use steamgauge_core::{claims, reader, said};
 
 /// # Panics
-///
-/// Wherever a claim it cuts breaks a promise the rest of the tool relies on.
 pub fn splitter(text: &str) {
     let found = claims::claims_of(text);
     let mut previous: Option<&Range<usize>> = None;
@@ -30,8 +24,6 @@ pub fn splitter(text: &str) {
             &text[span.clone()]
         );
         if let Some(before) = previous {
-            // A heading above a template's options stays in front of every answer ticked under
-            // it, so those claims share their first byte. Nothing else may overlap.
             assert!(
                 before.start <= span.start && before.end < span.end,
                 "claims out of order: {before:?} and then {span:?}"
@@ -64,18 +56,10 @@ pub fn splitter(text: &str) {
             ),
         }
     }
-    // Every door a stored claim comes back through asks this of whatever is stored, which
-    // was cut by other rules and may be anything at all.
     let _ = claims::is_not_a_claim(text);
 }
 
-/// Spans come from earlier rules and captures that may have changed, so the spans asked about are
-/// claims nudged a byte or two, positions drawn from the text, and numbers past its end.
-///
 /// # Panics
-///
-/// Wherever the span it answers with is not inside the one it was asked about, is not words, or
-/// moves when asked about again.
 pub fn stored_span(text: &str) {
     let length = text.len();
     let mut draw = Draw::of(text);
@@ -124,19 +108,9 @@ fn brought_to_its_words(text: &str, from: u32, to: u32) {
     );
 }
 
-/// Token budgets a reader may be exported with, from none to unbounded.
 const BUDGETS: [usize; 9] = [0, 1, 4, 6, 12, 32, 128, 512, usize::MAX];
 
-/// Windows a reader cuts around each claim of `text`, at every token budget.
-///
-/// The offsets are what a tokenizer would hand back for the rejoined review: words cut into pieces,
-/// with or without the space before, multi-byte characters spelt out byte by byte. Then offsets
-/// that describe nothing, as a tokenizer saved with padding or truncation hands back.
-///
 /// # Panics
-///
-/// Wherever a claim is not inside its own window, the window is not the piece of the review the
-/// budget buys, or offsets of any shape make it index out of bounds.
 pub fn reader_window(text: &str) {
     let claims = claims::split(text);
     let review = claims.join(" ");
@@ -224,8 +198,6 @@ fn window(asked: &reader::Asked<'_>, offsets: &[(usize, usize)], budget: usize, 
     if spelt_out {
         return;
     }
-    // The pair is the claim, the window and four special tokens. Where the budget cannot hold
-    // the claim twice over, the window is the claim alone.
     let inside = offsets
         .iter()
         .filter(|&&(start, end)| start >= opens && end <= closes)
@@ -247,8 +219,6 @@ fn window(asked: &reader::Asked<'_>, offsets: &[(usize, usize)], budget: usize, 
     }
 }
 
-/// Offsets as a tokenizer with no padding and no truncation reports them: in order, none across
-/// two words, and none over whitespace alone. A piece may take the space before it.
 fn tokenised(review: &str, draw: &mut Draw, spelt_out: bool) -> Vec<(usize, usize)> {
     let mut offsets = Vec::new();
     let mut chars = review.char_indices().peekable();
@@ -293,9 +263,6 @@ fn tokenised(review: &str, draw: &mut Draw, spelt_out: bool) -> Vec<(usize, usiz
 }
 
 /// # Panics
-///
-/// Wherever a term is not the shape every term is, or the cut that counts a term and the one
-/// that finds the claims it was counted from disagree.
 pub fn terms(text: &str) {
     let mut found: Vec<String> = Vec::new();
     said::each_term(text, |term| found.push(term.to_owned()));
@@ -344,7 +311,6 @@ pub fn terms(text: &str) {
     }
 }
 
-/// Whether `inner` is `outer` with characters taken out and none put in or moved.
 fn is_within(inner: &str, outer: &str) -> bool {
     let mut rest = outer.chars();
     inner.chars().all(|ch| rest.any(|other| other == ch))
@@ -358,20 +324,16 @@ fn stored(at: usize) -> u32 {
     u32::try_from(at).unwrap_or(u32::MAX)
 }
 
-/// Choices drawn from the input itself, so a crash reproduces from its input alone and every
-/// mutation of the text is also a new tokenisation and a new set of spans.
 struct Draw(u64);
 
 impl Draw {
     fn of(text: &str) -> Self {
-        // FNV-1a.
         Self(text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         }))
     }
 
     fn below(&mut self, bound: usize) -> usize {
-        // splitmix64.
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut mixed = self.0;
         mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

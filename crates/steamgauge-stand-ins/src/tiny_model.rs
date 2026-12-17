@@ -1,6 +1,3 @@
-//! Models small enough to write in a test: ONNX lookup tables by token id, so assertions follow
-//! by arithmetic, and a tokenizer of a few words.
-
 use std::path::Path;
 
 const FLOAT: i64 = 1;
@@ -72,13 +69,11 @@ impl Graph {
         graph
     }
 
-    /// Taken and never read.
     pub fn input(&mut self, name: &str, dims: &[Dim]) -> &mut Self {
         bytes(&mut self.body, 11, &value_info(name, INT64, dims));
         self
     }
 
-    /// Given back unchanged as `present`, as a decoder's key-value cache is.
     pub fn passed(&mut self, past: &str, present: &str, dims: &[Dim]) -> &mut Self {
         bytes(&mut self.body, 11, &value_info(past, FLOAT, dims));
         self.node("Identity", &[past], present, &[]);
@@ -86,8 +81,6 @@ impl Graph {
         self
     }
 
-    /// `output`, shaped `[1, width]`: one at the length of `attention_mask` and nought elsewhere,
-    /// so the likeliest next token is how many tokens the caller says were read.
     pub fn counted(&mut self, output: &str, width: i64) -> &mut Self {
         let (shape, second, length, depth, values) = (
             format!("{output}_shape"),
@@ -150,7 +143,6 @@ impl Graph {
         self.initializer(name, FLOAT, &[rows, width_of(table)], &raw);
     }
 
-    /// `output`, shaped `[batch, tokens, width]`: row `id` of `table` for each token.
     pub fn per_token(&mut self, output: &str, table: &[Vec<f32>]) -> &mut Self {
         let name = format!("{output}_table");
         self.table(&name, table);
@@ -164,14 +156,11 @@ impl Graph {
         self
     }
 
-    /// `output`, shaped `[batch, width]`: the rows of `table` for each token, summed.
     pub fn summed(&mut self, output: &str, table: &[Vec<f32>]) -> &mut Self {
         let dims = [Dim::Named("batch"), Dim::Sized(width_of(table))];
         self.summed_into(output, table, &dims, None)
     }
 
-    /// `output`, shaped `[batch, subjects, answers]`: the rows of `table`, each `subjects` times
-    /// `answers` wide, summed over the tokens and folded.
     pub fn summed_folded(
         &mut self,
         output: &str,
@@ -223,11 +212,7 @@ impl Graph {
         self
     }
 
-    /// Written as a model of opset 17, which every runtime this crate links has.
-    ///
     /// # Panics
-    ///
-    /// Panics when the file cannot be written.
     pub fn write(&self, path: &Path) {
         let mut graph = self.body.clone();
         bytes(&mut graph, 2, b"tiny");
@@ -246,8 +231,6 @@ impl Graph {
     }
 }
 
-/// A tokenizer of whole words, one id each in the order given, splitting on whitespace and
-/// punctuation. Any word not given is `[UNK]`. `[PAD]` is id 0 and `[UNK]` id 1.
 #[must_use]
 pub fn word_tokenizer(words: &[&str]) -> serde_json::Value {
     let mut vocab = serde_json::Map::new();
@@ -266,8 +249,6 @@ pub fn word_tokenizer(words: &[&str]) -> serde_json::Value {
     })
 }
 
-/// A tokenizer of single letters, each letter given its own id, that drops any letter it was
-/// not given, as a tokenizer without an unknown token does.
 #[must_use]
 pub fn letter_tokenizer(letters: &str) -> serde_json::Value {
     let mut vocab = serde_json::Map::new();
@@ -287,8 +268,6 @@ pub fn letter_tokenizer(letters: &str) -> serde_json::Value {
 }
 
 /// # Panics
-///
-/// Panics when the file cannot be written.
 pub fn write_json(path: &Path, value: &serde_json::Value) {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).unwrap();
@@ -298,12 +277,7 @@ pub fn write_json(path: &Path, value: &serde_json::Value) {
 
 pub const READER_WORDS: [&str; 7] = ["query", ":", "passage", "crashes", "pretty", "love", "hate"];
 
-/// A reader's record as the export writes it, every field present, with `given` laid over
-/// it: a reader of no subjects without lines, an aspect head or a held-out figure.
-///
 /// # Panics
-///
-/// Panics when `given` is not a JSON object.
 #[must_use]
 pub fn reader_record(given: &serde_json::Value) -> serde_json::Value {
     let mut record = serde_json::json!({
@@ -319,13 +293,7 @@ pub fn reader_record(given: &serde_json::Value) -> serde_json::Value {
     record
 }
 
-/// "crashes" argues for bugs and "pretty" for graphics, five each a time it appears, "love" for
-/// praise and "hate" for complaint. `settings` is laid over its record.
-///
 /// # Panics
-///
-/// Panics when `subjects` lacks `bugs` or `graphics`, when `settings` is not a JSON object or
-/// when a file cannot be written.
 pub fn reader(dir: &Path, subjects: &[&str], settings: &serde_json::Value) {
     let class = |id: &str| subjects.iter().position(|subject| *subject == id).unwrap();
     let vocabulary = READER_WORDS.len() + 2;
