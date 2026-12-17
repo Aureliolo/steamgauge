@@ -1,9 +1,3 @@
-//! A read game's figures and points as `<name>.csv` and `<name>.json` in a new folder.
-//!
-//! The figures are the game page's, counted by its rules: one the page will not show is left empty.
-//! In the CSV a text starting with one of `FORMULA_STARTS` carries a `'`, since a spreadsheet runs
-//! it as a formula. The JSON holds every text as written.
-
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -29,19 +23,12 @@ use crate::{
     who::{self, SegmentCount},
 };
 
-/// What a spreadsheet reads a cell as a formula from: `=`, `+`, `-` and `@` start one, and some
-/// importers skip a tab or a carriage return before them.
 const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
-/// Excel reads a CSV file without this in the system's legacy code page, where every letter
-/// outside it comes out as two or three wrong ones.
 const BYTE_ORDER_MARK: &[u8] = "\u{feff}".as_bytes();
 
-/// Decimal places a share is written to, so a subject one review in a million raises is not
-/// written as none.
 const PLACES: usize = 6;
 
-/// Below this share of its labelled points found, the game page marks a subject's rate as a floor.
 const FOUND_TOO_FEW: f64 = 0.25;
 
 const SPREADSHEET_ROWS: u64 = 1_048_576;
@@ -54,19 +41,10 @@ const EVERYONE: &str = "everyone";
 pub struct Exported {
     pub folder: PathBuf,
     pub points: u64,
-    /// Points left out because their review no longer holds them where the reading found them:
-    /// it was edited since it was read, or this build takes it apart differently.
     pub left_out: u64,
 }
 
-/// Writes into `<to>.partial` and renames it only once every file is whole, so a stopped or failed
-/// export leaves nothing that looks finished. `on_progress` gets reviews walked and their total.
-///
 /// # Errors
-///
-/// Refused where something is already at `to` or a folder on the way to it cannot be made. Fails
-/// where the game has not been read or a file cannot be read or written. Stops, leaving nothing,
-/// once `stop` is set.
 pub fn game(
     out_dir: &Path,
     app_id: u32,
@@ -106,8 +84,6 @@ pub fn game(
     let mut partial_name = name.to_os_string();
     partial_name.push(".partial");
     let partial = to.with_file_name(partial_name);
-    // The folders above the new one are made as the path names them: an assistant queueing an
-    // export names a path rather than picking one that exists in a dialog.
     if let Some(parent) = to.parent()
         && let Err(error) = std::fs::create_dir_all(parent)
     {
@@ -160,9 +136,7 @@ struct Game<'a> {
     report: &'a ReadReport,
     measurement: &'a Measurement,
     exported_unix: i64,
-    /// When the capture was brought up to date after the reading was counted, where it was.
     swept_since: Option<i64>,
-    /// None where Steam was never asked about the game's posts.
     updates: Option<Vec<Update>>,
 }
 
@@ -208,14 +182,12 @@ fn write(
     Ok(written)
 }
 
-/// One field of a row, typed so the CSV and the JSON each write it their own way.
 #[derive(Debug, Clone, PartialEq)]
 enum Cell {
     Text(String),
     Count(u64),
     Decimal(f64),
     Flag(bool),
-    /// A figure that does not exist, or one the game page does not show.
     Empty,
 }
 
@@ -264,7 +236,6 @@ impl Serialize for Cell {
     }
 }
 
-/// A text that would start a formula starts with a `'` instead, which spreadsheets read as text.
 fn neutralised(text: &str) -> Cow<'_, str> {
     if text.starts_with(FORMULA_STARTS) {
         Cow::Owned(format!("'{text}"))
@@ -273,7 +244,6 @@ fn neutralised(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// A share to [`PLACES`], with the zeros that say nothing taken off: `0.25`, `1`, `0`.
 fn decimal(value: f64) -> String {
     let fixed = format!("{value:.PLACES$}");
     fixed.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -373,7 +343,6 @@ impl Serialize for Object<'_> {
 struct Reviewers {
     id: &'static str,
     label: &'static str,
-    /// The question the kind is one answer to. Empty for everyone.
     question: &'static str,
     reviews: u64,
 }
@@ -535,7 +504,6 @@ struct Counted {
     mixed: u64,
     recommending: u64,
     points: u64,
-    /// Every point the reviewers made, which a share of points is of.
     of_points: u64,
     in_the_most_helpful: Option<f64>,
 }
@@ -615,8 +583,6 @@ fn subject_rows(report: &ReadReport, agreement: Option<&ClaimAgreement>) -> Vec<
                 recommending: subject.positive_mentions,
                 points: subject.claims,
                 of_points: report.claims,
-                // A subject nobody raised divides nothing by nothing, and a cell is never written
-                // from that.
                 in_the_most_helpful: rate.zip(top).map(|(rate, top)| top / rate),
             };
             subject_cells(
@@ -834,8 +800,6 @@ fn point_columns() -> Vec<Column> {
     ]
 }
 
-/// A subject a point is filed under, the side it takes on it, and whether it is the first the
-/// reader named. All none for a point the reader declined.
 type Filed = (Option<&'static Category>, Option<Polarity>, Option<bool>);
 
 fn filed_under(reading: &Reading) -> Vec<Filed> {
@@ -875,8 +839,6 @@ fn review_cells(row: &crate::capture::Row, author: &str, app_id: u32) -> Vec<Cel
 
 type Answered = ((u32, u32), Reading);
 
-/// Every point of the reading, a row for each subject it is filed under, in the order the capture
-/// holds the reviews. A point is written only where its review still holds it where it was read.
 fn write_points(
     game: &Game<'_>,
     snapshot: &Path,
@@ -1234,9 +1196,6 @@ mod tests {
         }
     }
 
-    /// A table read back from both of its files, after checking the two hold the same rows: the
-    /// CSV parsed by the `csv` crate's reader rather than this module's writer, so a quoting
-    /// mistake shows as a field the JSON does not have.
     fn read(folder: &Path, name: &str) -> Read {
         let bytes = std::fs::read(folder.join(format!("{name}.csv"))).unwrap();
         assert!(
@@ -1314,8 +1273,6 @@ mod tests {
         })
     }
 
-    /// Reviews that start like formulas, one with a comma and quotes in it and nobody behind it,
-    /// and enough written by people with 30 to 100 hours that the page shows their figures.
     fn strangers(out: &Path) -> PathBuf {
         let mut reviews = vec![
             review("1", "=1+1 bug count."),
@@ -1630,7 +1587,6 @@ mod tests {
 
     #[test]
     fn a_kind_of_reviewer_too_few_to_show_has_its_figures_withheld() {
-        // Seven reviews: every kind of reviewer is too few to show.
         let Fixture {
             out: _out,
             report,
@@ -1849,7 +1805,6 @@ mod tests {
             .iter()
             .filter(|fields| fields[8].starts_with('\''))
             .collect();
-        // The splitter takes a leading + or - for a list's bullet, so only these two reach a point.
         assert_eq!(
             neutralised.len(),
             2,
@@ -2101,7 +2056,6 @@ mod tests {
         let snapshot = read_corpus_of(out.path(), 1);
         let report: ReadReport =
             serde_json::from_slice(&std::fs::read(snapshot.join("reading.json")).unwrap()).unwrap();
-        // Bugs found in a fifth of its labels, audio in exactly a quarter, story in most.
         let measured = agreement(vec![
             labelled("bugs", 100, 20),
             labelled("audio", 20, 5),
@@ -2348,7 +2302,6 @@ mod tests {
         );
         std::fs::remove_dir_all(&folder).unwrap();
 
-        // The first review edited since: its words no longer sit where they were read.
         let mut writer =
             crate::capture::CaptureWriter::create(&snapshot.join("shard-0000.parquet"), 3).unwrap();
         let edited = [
