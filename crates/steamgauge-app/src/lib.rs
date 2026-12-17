@@ -19,6 +19,7 @@ pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
         .unwrap_or("no message")
 }
 
+/// # Errors
 pub fn run() -> anyhow::Result<()> {
     if std::env::args_os().nth(1).is_some() {
         // The window has to stay on the main thread. The pipeline does not, so only it moves.

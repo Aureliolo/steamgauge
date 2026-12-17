@@ -39,6 +39,7 @@ pub struct Client {
 
 pub const PROGRAM: &str = "<path to steamgauge>";
 
+/// # Panics
 #[must_use]
 pub fn clients() -> Vec<Client> {
     let on = |home: &str, config: &str, local: &str, system: System| Folders {
