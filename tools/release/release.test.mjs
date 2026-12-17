@@ -1,7 +1,3 @@
-// The release tools decide a version that can never be taken back, the crates an SBOM claims
-// and what a changelog tells a reader to download, so each rule they apply is pinned here.
-//
-//   node --test tools/release/
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -189,7 +185,6 @@ it('a lock file behind the manifest is refused', () => {
   }
 });
 
-// The files of a workspace at one commit, as scope.mjs reads them.
 function files(manifest, lock) {
   const member = (name) => `[package]\nname = "${name}"\nversion.workspace = true\n`;
   const all = {
@@ -284,7 +279,6 @@ it('a change to nothing the fuzz targets are built from leaves them alone', () =
 });
 
 it('a rename into or out of a folder the fuzz targets are built from reaches them', () => {
-  // scope.mjs lists a rename as the old path and the new one.
   assert.equal(fuzzedBy(['docs/splitter.rs', 'crates/steamgauge-core/src/splitter.rs']), true);
   assert.equal(fuzzedBy(['crates/steamgauge-core/src/splitter.rs', 'docs/splitter.rs']), true);
 });
@@ -334,8 +328,6 @@ it('a change that lists no path is not known to leave macOS alone', () => {
   assert.equal(macosBy([]), true);
 });
 
-// main as a line of commits, newest last, each with what it changed and the pull request it came
-// from: `{ id, kind, pull, head, tree, checks }`.
 function history(commits, required = ['lint', 'test (windows)']) {
   const at = new Map(commits.map((commit, index) => [commit.id, { ...commit, index }]));
   const heads = new Map(
@@ -633,8 +625,6 @@ it('the C++ runtime beside the Windows binary has its part in the notices, and o
   );
 });
 
-// A 64-bit PE image of one section holding an import table and a delay-load table naming
-// `direct` and `delayed`, which is all of a program the import reader looks at.
 function portableExecutable(direct, delayed = []) {
   const image = Buffer.alloc(0x4_00);
   image.write('MZ', 0, 'latin1');
@@ -858,10 +848,6 @@ it('resetting a branch moves one that exists and makes one that does not', async
   assert.equal(await resetRef({ ask: missing, ...branch }), 'created');
 });
 
-/**
- * A program for `heardFrom`: it connects to the stand-in where it reads one and the variable is
- * set, to the HTTPS proxy otherwise, and to nothing where it sends no request.
- */
 function fakeProgram(reads) {
   const folder = mkdtempSync(join(tmpdir(), 'stand-in-check-'));
   const file = join(folder, 'program.mjs');

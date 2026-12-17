@@ -1,10 +1,3 @@
-// The DLLs a Windows release must carry beside its program, read from what it imports. A missing one stops the program
-// before any code runs (STATUS_DLL_NOT_FOUND). The C++ runtime is the one the build needs that nothing else ships, and every
-// development machine and CI runner has it, so it is read from the files, not found by running them. `check` refuses a
-// folder importing a DLL that is neither in it nor in WINDOWS.
-//
-//   node tools/release/runtime-dlls.mjs place <folder> <redist folder>
-//   node tools/release/runtime-dlls.mjs check <folder>
 import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -13,9 +6,7 @@ import { isMain } from './github.mjs';
 
 const EXE_OR_DLL_FILE = /\.(?:exe|dll)$/iu;
 
-// The DLLs Windows 10 and 11 carry in System32, of those the release's files import. A name
-// added here is one checked to ship with Windows itself, never with a redistributable or a driver.
-// API sets (api-ms-win-*, ext-ms-*) are names Windows resolves to its own libraries.
+// Only DLLs that ship with Windows itself. API sets (api-ms-win-*, ext-ms-*) resolve to its own libraries.
 const WINDOWS = new Set([
   'advapi32.dll',
   'bcrypt.dll',
@@ -100,7 +91,6 @@ function imports(bytes) {
   };
   const directory = (index) =>
     index < layout.directoryCount ? view.getUint32(layout.directories + index * 8, true) : 0;
-  // `stride` is the size of one descriptor and `field` where it holds the name's RVA.
   const namesIn = (index, stride, field) => {
     const names = [];
     const start = directory(index);
@@ -123,8 +113,6 @@ function programs(folder) {
   return readdirSync(folder).filter((file) => EXE_OR_DLL_FILE.test(file));
 }
 
-// Copies what <folder>'s files import from <redist>, until nothing there imports anything more
-// from it. Returns the names copied.
 function place(folder, redist) {
   const available = new Map(readdirSync(redist).map((file) => [file.toLowerCase(), file]));
   const present = new Set(programs(folder).map((file) => file.toLowerCase()));

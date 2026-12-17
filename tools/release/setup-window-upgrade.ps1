@@ -1,7 +1,3 @@
-# Starts a setup program with its window and goes through it as a person would: prints the label
-# of the welcome page's button and every text the page shows, presses the button, presses on
-# through every page until the finish page, and prints each page's texts on the way. It then ends
-# the setup program on the finish page, so nothing it would open at the end is opened.
 #   powershell -NoProfile -File setup-window-upgrade.ps1 <setup.exe>
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
@@ -22,8 +18,6 @@ $A = [System.Windows.Automation.AutomationElement]
 $Descendants = [System.Windows.Automation.TreeScope]::Descendants
 $Any = [System.Windows.Automation.Condition]::TrueCondition
 $WM_COMMAND = 0x0111
-# NSIS's own control ID for the button that moves to the next page, labelled Next, Install or
-# Finish as the page needs.
 $NEXT = 1
 
 function Texts {
