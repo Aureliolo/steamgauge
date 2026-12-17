@@ -1,10 +1,3 @@
-//! The claims two labellers settled and the model read differently.
-//!
-//! Agreement with one labeller mixes the model's errors with the labeller's. Where both readings
-//! of a set reached the same subject, a disagreement is the model's.
-//!
-//!     cargo run --release -p steamgauge-core --example settled-mistakes -- <app id>... [--quote]
-
 use std::collections::HashMap;
 
 use steamgauge_core::{
@@ -27,14 +20,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(2);
     }
 
-    // (what both labellers said, what the model said) -> the claims behind it
     let mut mistakes: HashMap<(String, String), Vec<String>> = HashMap::new();
     let (mut settled, mut agreed) = (0_u64, 0_u64);
-    // Per language, because a model that reads one language worse is a different problem and the
-    // totals hide it.
     let mut by_language: HashMap<String, (u64, u64)> = HashMap::new();
-    // And by how many labellers called the claim contested, whose only real test is that a claim
-    // neither flagged is one they agree on and the model has no excuse for.
     let mut by_flag: [(u64, u64); 3] = [(0, 0); 3];
 
     for app_id in apps {

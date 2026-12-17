@@ -1,10 +1,3 @@
-//! The terms a language's reviews use most about each subject, praise and complaint together.
-//!
-//! A subject's own name is not a finding and the page keeps the English one off its rows. This
-//! finds the names in other languages from the corpus so that list can be written.
-//!
-//!     cargo run --release -p steamgauge-core --example subject-names -- <app id> <language> [how many]
-
 use std::collections::{HashMap, HashSet};
 
 use steamgauge_core::figure_text::thousands;
@@ -40,7 +33,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    // subject -> (reviews, term -> reviews)
     let mut counts: HashMap<String, Counted> = HashMap::new();
     steamgauge_core::capture::for_each_row(&snapshot, |row, text| {
         if row.language != language {
