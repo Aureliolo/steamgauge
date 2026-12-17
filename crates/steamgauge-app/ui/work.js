@@ -1,7 +1,3 @@
-/* The work board: every download, update, read, preparation and report, as the core runs them.
-   The core sends the whole board whenever a job moves, so every page that shows work draws from
-   the same list and nothing is lost by leaving a page. */
-
 import { button, invoke, language, left, listen, make, size, whole } from './common.js';
 
 let board = [];
@@ -11,7 +7,6 @@ const jobs = () => board;
 
 const active = (job) => job.state === 'queued' || job.state === 'running';
 
-/* Jobs about one game, newest first. */
 const jobsFor = (appId) => board.filter((job) => job.task.app_id === appId).reverse();
 
 function onWork(draw) {
@@ -34,9 +29,6 @@ async function startWork() {
   drawAll();
 }
 
-/* Puts `items` in `list`. It leaves each node already there that would be drawn the same. The core
-   sends the board four times a second while a job moves, so a tick then lays out only the job
-   that moved, and a bar's animation runs on instead of starting over at every tick. */
 function settle(list, items) {
   items.forEach((item, at) => {
     const there = list.children[at];
@@ -119,7 +111,6 @@ function speed(job) {
   }
 }
 
-/* The one button a job in this state offers, or null. */
 function jobAction(job) {
   if (job.state === 'running') {
     return button('Stop', 'quiet-button small', () => stop(job.id));
@@ -141,7 +132,6 @@ function jobAction(job) {
 function progressFill(job) {
   const fill = make('span', 'fill');
   if (job.total === null || job.total <= 0) {
-    /* No total to divide by: a bar that invents a denominator is a bar that lies. */
     fill.classList.add('working');
     fill.style.width = '100%';
   } else {
@@ -150,13 +140,9 @@ function progressFill(job) {
   return fill;
 }
 
-/* One job, drawn whole: what it is, what it is doing, how far, how fast, how long, and what can
-   be done about it. */
 function jobItem(job, { named = true } = {}) {
   const item = make('li', `job ${job.state}`);
-  /* Two jobs can read the same, and a drawing kept in place must keep the right one's buttons. */
   item.dataset.job = job.id;
-  /* A running job says so with its bar. A pill is for how a job ended. */
   const ended = {
     done: ['Done', 'good'],
     failed: ['Failed', 'bad'],
@@ -166,7 +152,6 @@ function jobItem(job, { named = true } = {}) {
   if (job.state === 'queued') {
     kind.append(make('span', 'job-wait', ' · waiting its turn'));
   } else if (job.background) {
-    /* A waiting job of the app's own says so in its note. */
     kind.append(make('span', 'job-wait', ' · started by the app'));
   }
   const actions = make(
@@ -203,7 +188,6 @@ function jobItem(job, { named = true } = {}) {
   return item;
 }
 
-/* The board in brief, for the foot of the rail: what is running and how much is waiting. */
 function drawBrief(holder) {
   onWork((all) => {
     const running = all.filter((job) => job.state === 'running');
@@ -215,7 +199,6 @@ function drawBrief(holder) {
       return make(
         'div',
         'brief',
-        /* A game is unnamed only until the store answers. */
         make('span', 'brief-name', job.name || taskName(job.task)),
         make('span', 'brief-step', figures),
         make('div', 'track', fill),

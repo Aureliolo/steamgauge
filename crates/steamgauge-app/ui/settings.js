@@ -1,6 +1,3 @@
-/* How the app runs on this computer: which reader reads every review, how much of the graphics
-   card it takes, and what happens on its own. */
-
 import { accuracyLink, el, invoke, make, page, set, share, size } from './common.js';
 import { showNewer } from './newer.js';
 
@@ -9,7 +6,6 @@ let options = null;
 
 const SIZE_TITLE = { small: 'Small reader', standard: 'Standard reader' };
 
-/* It ends the line, so the way to what that figure measures follows it. */
 function sizeAbout(option, lines) {
   if (option.agreement === undefined) {
     return [lines.join(' ')];
@@ -24,7 +20,6 @@ function sizeAbout(option, lines) {
 
 const EVERY = { 1: 'Every hour', 6: 'Every six hours', 24: 'Once a day', 168: 'Once a week' };
 
-/* Card memory is sold in binary gigabytes, so decimal ones read larger. */
 const gib = (bytes) => `${Math.round(bytes / 2 ** 30)} GB`;
 
 function reason(found) {
@@ -130,7 +125,6 @@ function setUpSettings() {
     el('check-every').value = String(shown.check_every_hours);
     el('keep-up-to-date').checked = shown.keep_up_to_date;
     el('update-when').value = shown.update_when;
-    /* Without Steam's counts there is nothing to tell which games have new reviews. */
     el('check-every').disabled = !shown.check_steam;
     el('keep-up-to-date').disabled = !shown.check_steam;
     el('update-when').disabled = !(shown.check_steam && shown.keep_up_to_date);
@@ -142,7 +136,6 @@ function setUpSettings() {
     const picked = el('gpu-share').querySelector('input:checked');
     const reader = el('reader-sizes').querySelector('input:checked')?.value ?? null;
     const settings = {
-      /* The AI assistants page sets these. */
       answer_over_http: shown.answer_over_http,
       check_every_hours: Number(el('check-every').value) || shown.check_every_hours,
       check_newer_version: el('check-newer-version').checked,
@@ -153,8 +146,6 @@ function setUpSettings() {
       language: el('first-language').value || null,
       notify_moves: el('notify-moves').checked,
       read_after_download: el('read-after-download').checked,
-      /* The recommended size is kept as no choice at all, so a better card later is taken up by
-         itself. */
       reader: reader === options.recommended ? null : reader,
       update_when: el('update-when').value,
     };
