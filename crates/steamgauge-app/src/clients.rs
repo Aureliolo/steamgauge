@@ -1,8 +1,3 @@
-//! Adds the app to the MCP clients a person runs. Each client keeps the same entry, a command and
-//! arguments, in its own file under its own key and shape, so clients are table rows as that
-//! client's documentation or source gives them. Adding changes only the app's entry: the file is
-//! parsed strictly before and after, must differ by that entry alone, and is renamed into place.
-
 use std::{
     path::{Path, PathBuf},
     str::FromStr as _,
@@ -39,14 +34,10 @@ impl System {
     }
 }
 
-/// The folders a client's configuration is found from, so a test can stand in for the person's.
 #[derive(Debug, Clone)]
 pub(crate) struct Folders {
     pub home: PathBuf,
-    /// Where programs keep configuration: `%APPDATA%` on Windows, `~/Library/Application Support`
-    /// on macOS, `~/.config` (or `$XDG_CONFIG_HOME`) on Linux.
     pub config: PathBuf,
-    /// Where programs keep data of this computer alone: `%LOCALAPPDATA%` on Windows.
     pub local: PathBuf,
     pub variable: fn(&str) -> Option<PathBuf>,
     pub program: fn(&str) -> Option<PathBuf>,
@@ -54,9 +45,6 @@ pub(crate) struct Folders {
 }
 
 impl Folders {
-    /// # Errors
-    ///
-    /// Fails where the system names no home or configuration folder.
     pub(crate) fn of_this_user() -> Result<Self> {
         Ok(Self {
             home: dirs::home_dir().context("this system names no home folder")?,
@@ -76,13 +64,10 @@ impl Folders {
         (self.variable)(name).unwrap_or(fallback)
     }
 
-    /// `~/.config`, or `$XDG_CONFIG_HOME`, on every system: where the clients that follow the
-    /// XDG layout keep their files, Windows and macOS included.
     fn xdg_config(&self) -> PathBuf {
         self.or("XDG_CONFIG_HOME", self.home.join(".config"))
     }
 
-    /// `~/.config` itself, for the clients that name it whatever `XDG_CONFIG_HOME` says.
     fn dot_config(&self) -> PathBuf {
         self.home.join(".config")
     }
@@ -100,8 +85,6 @@ fn endings_in(pathext: &str) -> Vec<String> {
         .collect()
 }
 
-/// Where `name` is on the search path, as a shell would find it, or in `~/.local/bin`, where
-/// installers that leave the search path alone put their programs.
 fn on_the_search_path(name: &str) -> Option<PathBuf> {
     let endings: Vec<String> = if cfg!(windows) {
         endings_in(&std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT".to_owned()))
@@ -123,8 +106,6 @@ fn on_the_search_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Every client the app can add itself to, as its documentation gives its user-wide
-/// configuration. `docs/assistants.md` covers those that keep servers where no documentation says.
 pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "claude-code",
@@ -476,8 +457,6 @@ pub(crate) const CLIENTS: &[Client] = &[
         file: |folders| folders.home.join(".deepcode").join("settings.json"),
         format: JSON_MCP_SERVERS,
         by: By::Editing,
-        // Another program keeps its own files in the same folder, so only this one's file says
-        // Deep Code is here.
         installed: |_| Vec::new(),
         then: None,
     },
@@ -493,9 +472,8 @@ pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "amazon-q",
         name: "Amazon Q Developer",
-        // The file its MCP panel writes, `default.json`, is an agent whose tools must also name a
-        // server. This one, which the IDE plugins read unless `useLegacyMcpJson` is turned off,
-        // takes the entry alone.
+        // `default.json`, the file the MCP panel writes, is an agent whose tools must name a server.
+        // This file, which the IDE plugins read, takes the entry alone.
         file: |folders| folders.home.join(".aws").join("amazonq").join("mcp.json"),
         format: JSON_MCP_SERVERS,
         by: By::Editing,
@@ -510,7 +488,6 @@ fn copilot_folder(folders: &Folders) -> PathBuf {
     folders.or("COPILOT_HOME", folders.home.join(".copilot"))
 }
 
-/// Devin Desktop's folder: `%APPDATA%\devin` on Windows, the XDG one elsewhere, macOS included.
 fn devin_folder(folders: &Folders) -> PathBuf {
     if folders.system == System::Windows {
         folders.config.join("devin")
@@ -519,7 +496,6 @@ fn devin_folder(folders: &Folders) -> PathBuf {
     }
 }
 
-/// Windsurf's folder before it became Devin Desktop, which a copy not yet renamed still reads.
 fn windsurf_folder(folders: &Folders) -> PathBuf {
     folders.home.join(".codeium").join("windsurf")
 }
@@ -538,7 +514,6 @@ fn kiro_folder(folders: &Folders) -> PathBuf {
     folders.or("KIRO_HOME", folders.home.join(".kiro"))
 }
 
-/// Zed's folder: `%APPDATA%\Zed` on Windows, the XDG one elsewhere, macOS included.
 fn zed_folder(folders: &Folders) -> PathBuf {
     if folders.system == System::Windows {
         folders.config.join("Zed")
@@ -586,7 +561,6 @@ fn zeroclaw_folder(folders: &Folders) -> PathBuf {
     folders.or("ZEROCLAW_CONFIG_DIR", folders.home.join(".zeroclaw"))
 }
 
-/// Goose's folder: `%APPDATA%\Block\goose\config` on Windows, the XDG one elsewhere.
 fn goose_folder(folders: &Folders) -> PathBuf {
     if let Some(root) = (folders.variable)("GOOSE_PATH_ROOT") {
         return root.join("config");
@@ -598,7 +572,6 @@ fn goose_folder(folders: &Folders) -> PathBuf {
     }
 }
 
-/// Hermes Agent's folder: `%LOCALAPPDATA%\hermes` on Windows, `~/.hermes` elsewhere.
 fn hermes_folder(folders: &Folders) -> PathBuf {
     let own = if folders.system == System::Windows {
         folders.local.join("hermes")
@@ -618,7 +591,6 @@ fn autohand_folder(folders: &Folders) -> PathBuf {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Language {
-    /// JSON, comments and trailing commas allowed, and JSON5's unquoted keys.
     Json,
     Toml,
     Yaml,
@@ -645,13 +617,10 @@ pub(crate) enum Holds {
 pub(crate) enum Shape {
     Plain,
     Typed,
-    /// `type: local`, `command` holding the program and its arguments, and `enabled: true`.
     Local,
-    /// `type: local`, `command`, `args`, and `tools: ["*"]`, every tool the server offers.
     Copilot,
     Transport,
     Enabled,
-    /// Goose's extension: `name`, `type: stdio`, `cmd`, `args`, `enabled: true` and a `timeout`.
     Goose,
 }
 
@@ -667,11 +636,9 @@ impl Shape {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Format {
     pub language: Language,
-    /// The keys from the root to the servers, each one key: `["tools", "mcpServers"]`.
     pub container: &'static [&'static str],
     pub holds: Holds,
     pub shape: Shape,
-    /// A switch the servers need turned on, set to true beside the entry and left on its removal.
     pub turns_on: Option<&'static [&'static str]>,
 }
 
@@ -707,12 +674,9 @@ impl Format {
     }
 }
 
-/// How the app's entry is put in a client's file.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum By {
     Editing,
-    /// The client rewrites its own file while it runs, so its own command adds the entry: the
-    /// program, then `add` followed by the launch, or `remove`.
     Running {
         program: &'static str,
         add: &'static [&'static str],
@@ -720,7 +684,6 @@ pub(crate) enum By {
     },
 }
 
-/// One MCP client.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Client {
     pub id: &'static str,
@@ -728,15 +691,10 @@ pub(crate) struct Client {
     pub file: fn(&Folders) -> PathBuf,
     pub format: Format,
     pub by: By,
-    /// Folders any one of which shows the client is on this computer, when its configuration
-    /// file is not there yet.
     pub installed: fn(&Folders) -> Vec<PathBuf>,
     pub then: Option<&'static str>,
 }
 
-/// # Errors
-///
-/// Fails, listing every client, where none is called `id`.
 pub(crate) fn by_id(id: &str) -> Result<&'static Client> {
     CLIENTS
         .iter()
@@ -753,21 +711,13 @@ pub(crate) fn by_id(id: &str) -> Result<&'static Client> {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "state")]
 pub(crate) enum State {
-    /// Nothing shows the client is on this computer.
     Absent,
-    /// The client is here and its configuration has no entry for the app.
     Installed,
-    /// The client starts this copy of the app.
     Added,
-    /// The client has an entry for the app that starts another command, such as a copy that has
-    /// since moved.
     Elsewhere { command: String },
-    /// The configuration does not parse, so nothing here will write to it.
     Unreadable { reason: String },
 }
 
-/// What the client is told to run: this copy's own path, which no installer puts on the search
-/// path everywhere, and `mcp`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Launch {
     pub program: String,
@@ -775,9 +725,6 @@ pub(crate) struct Launch {
 }
 
 impl Launch {
-    /// # Errors
-    ///
-    /// Fails if the system cannot say where this program is.
     pub(crate) fn this_copy() -> Result<Self> {
         let program = steady_path(&std::env::current_exe().context("where this program is")?);
         Ok(Self {
@@ -795,11 +742,8 @@ impl Launch {
     }
 }
 
-/// The path to this program that survives its own updates.
-///
-/// Scoop installs each version in a folder of its own and points `current` at the newest, so the
-/// versioned path would start a copy the next update removes. Every other way the app is
-/// installed keeps one path across updates.
+// Scoop points `current` at the newest version and removes the versioned folder on update,
+// so the versioned path would start a copy that is gone.
 fn steady_path(program: &Path) -> PathBuf {
     let (Some(version), Some(name)) = (program.parent(), program.file_name()) else {
         return program.to_path_buf();
@@ -862,10 +806,6 @@ fn read_or_empty(file: &Path) -> Result<String> {
     }
 }
 
-/// # Errors
-///
-/// Fails if the file does not parse, cannot be read or written, or would change in any other way,
-/// and for a client added through its own command, where the command is not here or fails.
 pub(crate) fn add(client: &Client, folders: &Folders, launch: &Launch) -> Result<Added> {
     let file = (client.file)(folders);
     let text = read_or_empty(&file)?;
@@ -934,9 +874,6 @@ fn run(program: &Path, args: impl Iterator<Item = String>) -> Result<()> {
     Ok(())
 }
 
-/// # Errors
-///
-/// Fails if `text` does not parse, or the entry cannot be written without changing anything else.
 pub(crate) fn with_entry(client: &Client, text: &str, launch: &Launch) -> Result<String> {
     let format = client.format;
     let entry = entry(format, launch);
@@ -950,10 +887,6 @@ pub(crate) fn with_entry(client: &Client, text: &str, launch: &Launch) -> Result
     Ok(written)
 }
 
-/// # Errors
-///
-/// Fails if the file does not parse, cannot be read or written, or would change in any other way,
-/// and for a client added through its own command, where the command is not here or fails.
 pub(crate) fn remove(client: &Client, folders: &Folders) -> Result<Removed> {
     let file = (client.file)(folders);
     let Ok(text) = std::fs::read_to_string(&file) else {
@@ -1460,8 +1393,6 @@ fn toml_without(text: &str, format: Format) -> Result<String> {
     Ok(document.to_string())
 }
 
-/// The entry as a YAML mapping written on one line, which needs no indentation to fit wherever
-/// it goes, and so cannot be misplaced by it.
 fn yaml_entry(entry: &Entry) -> yaml_edit::Mapping {
     let mapping = yaml_edit::Mapping::new_flow();
     for (key, field) in entry {
@@ -1584,7 +1515,6 @@ fn with_final_newline(mut text: String) -> String {
     text
 }
 
-/// Writes `text` beside `file` and renames it over, so a crash part way leaves the old file.
 fn write_in_place(file: &Path, text: &str) -> Result<()> {
     let folder = file
         .parent()
@@ -1604,7 +1534,6 @@ mod tests {
 
     #[test]
     fn a_program_is_found_on_the_search_path_and_a_missing_one_is_not() {
-        // Cargo is on the search path wherever these tests run, since it is what runs them.
         let cargo = on_the_search_path("cargo").expect("cargo is on the search path");
         assert!(cargo.is_file(), "{}", cargo.display());
         assert_eq!(
@@ -2267,8 +2196,6 @@ mod tests {
         assert!(error.contains("could not read"), "{error}");
     }
 
-    /// A client added through `cargo`, which answers `--version` whatever follows it and so takes
-    /// the entry's command without writing it anywhere.
     fn by_cargo(scratch: &Scratch) -> (Client, Folders) {
         let client = Client {
             by: By::Running {

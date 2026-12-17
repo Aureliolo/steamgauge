@@ -1,6 +1,3 @@
-//! The tables the documentation site renders, taken from the definitions the program runs on, so
-//! a page cannot describe a command, a tool, a prompt or an MCP client the program does not have.
-
 use std::path::PathBuf;
 
 pub use crate::cli::{MEASURING, MEASURING_HEADING};
@@ -8,32 +5,25 @@ pub use crate::clients::PASTE;
 use crate::clients::{By, CLIENTS, Folders, Launch, System, with_entry};
 pub use crate::prompts::{Argument, PROMPTS, Spec as Prompt};
 
-/// The command line, as `--help` prints it.
 #[must_use]
 pub fn command() -> clap::Command {
     crate::cli::command()
 }
 
-/// One tool the app's MCP server offers.
 #[derive(Debug, Clone)]
 pub struct Tool {
     pub name: String,
     pub description: String,
-    /// It only looks: nothing on disk or in the window changes.
     pub read_only: bool,
-    /// It removes something that has to be downloaded or worked out again to get back.
     pub destructive: bool,
-    /// The JSON schema of what it is given.
     pub input: serde_json::Value,
 }
 
-/// Every tool, in the order a client lists them.
 #[must_use]
 pub fn tools() -> Vec<Tool> {
     crate::ui::tool_reference()
 }
 
-/// One MCP client the app adds itself to, with the file it writes on each system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Client {
     pub id: &'static str,
@@ -41,26 +31,14 @@ pub struct Client {
     pub windows: String,
     pub macos: String,
     pub linux: String,
-    /// What the person still has to do once the file is written, if anything.
     pub then: Option<&'static str>,
-    /// The client's own command `connect` runs, for a client that rewrites its own file, with
-    /// the program's path as `PROGRAM`.
     pub runs: Option<String>,
-    /// The file as `connect` writes it where there was none, with the program's path as
-    /// `PROGRAM`, for a client whose file the app writes.
     pub entry: Option<String>,
-    /// The language the file is written in: `json`, `toml` or `yaml`.
     pub language: &'static str,
 }
 
-/// What stands for the program's path in a client's entry.
 pub const PROGRAM: &str = "<path to steamgauge>";
 
-/// Every client, each with its file as a person would type it on each system.
-///
-/// # Panics
-///
-/// Never: an empty file always takes an entry, and the tests hold every client to it.
 #[must_use]
 pub fn clients() -> Vec<Client> {
     let on = |home: &str, config: &str, local: &str, system: System| Folders {
@@ -84,8 +62,6 @@ pub fn clients() -> Vec<Client> {
         System::MacOs,
     );
     let linux = on("~", "~/.config", "~/.local/share", System::Linux);
-    // The folders are joined on whatever system builds the site, so each is written back with
-    // the separator of the system it describes.
     let written = |path: PathBuf, separator: char| {
         path.to_string_lossy()
             .replace(['/', '\\'], &separator.to_string())

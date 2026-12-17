@@ -1,7 +1,3 @@
-//! The library as a whole: every game in a row, the cockpit overview, the groups and the
-//! comparisons and reports made from several games. Nothing here counts anything: every figure
-//! comes from what a crawl, a sweep or a read wrote, or from what Steam said at the last check.
-
 use std::{collections::HashMap, path::Path};
 
 use serde::{Deserialize, Serialize};
@@ -69,8 +65,6 @@ impl Releases {
     pub(super) async fn fetch() -> Self {
         let mut newest = HashMap::new();
         for repository in published() {
-            // A repository the Hub will not list today is left out rather than reported as
-            // having nothing newer, which would be a claim made from no answer.
             if let Ok(Some(tag)) =
                 steamgauge_core::model::newest_release(steamgauge_core::model::HUB, repository)
                     .await
@@ -137,8 +131,6 @@ impl Groups {
             .unwrap_or_default()
     }
 
-    /// Names trimmed, empty and repeated ones dropped, and each game listed once per group,
-    /// so the file only ever holds what the window can show.
     fn tidied(self) -> Self {
         let mut seen = std::collections::HashSet::new();
         let groups = self
@@ -550,11 +542,8 @@ pub(super) async fn overview(app: AppHandle) -> Result<Overview, String> {
         .map_err(text)
 }
 
-/// How often the app looks again. The loop runs in the app rather than the window, so a
-/// minimised window keeps it going.
 pub(super) const LOOK_AGAIN_EVERY: std::time::Duration = std::time::Duration::from_mins(10);
 
-/// The question is the app's own, so it waits for the person's work.
 pub(super) fn check_when_due(app: &AppHandle) {
     let dir = library_dir(app);
     let settings = Settings::load(app);
@@ -576,7 +565,6 @@ pub(super) const fn due(held: u64, new: u64, when: UpdateWhen) -> bool {
         }
 }
 
-/// The update reads a game again where it had been read, in the language it was read in.
 pub(super) fn keep_up_to_date(app: &AppHandle) {
     let settings = Settings::load(app);
     if !(settings.check_steam && settings.keep_up_to_date) {
@@ -601,7 +589,6 @@ pub(super) fn keep_up_to_date(app: &AppHandle) {
     }
 }
 
-/// Each game is read in the language it was last read in, or the one chosen for first readings.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -623,7 +610,6 @@ pub(super) fn queue_reads(app: AppHandle, app_ids: Vec<u32>) -> Vec<u64> {
         .collect()
 }
 
-/// Reads the game again where it had been read.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -683,9 +669,7 @@ pub(super) async fn compare(app: AppHandle, app_ids: Vec<u32>) -> Result<Vec<Com
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GroupReading {
     pub name: String,
-    /// Each game read, with its own `subjects` left empty: the group's are in `subjects` below.
     pub games: Vec<Compared>,
-    /// Games without a reading yet, which no figure includes.
     pub unread: Vec<Named>,
     pub subjects: Vec<steamgauge_core::group::Across>,
 }

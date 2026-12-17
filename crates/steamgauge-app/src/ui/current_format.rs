@@ -1,7 +1,3 @@
-//! Brings what an earlier release kept to the format this one reads: the library's place, the
-//! settings and every reading. It runs once, on first ask for the library or settings, and
-//! whatever asks meanwhile waits.
-
 use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -22,15 +18,12 @@ fn bring(app: &AppHandle) -> PathBuf {
         bring_settings(&file);
     }
     let library = place_library(app);
-    // A reading that could not be brought keeps its old format and every pass that reads it says
-    // so. The next open tries again, and reading the game again mends it.
     let _ = steamgauge_core::current_format::bring_library(&library);
     library
 }
 
-/// Local app data, unless `STEAMGAUGE_DATA` names another: the roaming folder travels with a
-/// roaming profile, no place for gigabytes. An app opened from a menu has no working directory
-/// worth writing to, so the terminal default of `data` beside it does not apply.
+// Local app data, since the roaming folder travels with a roaming profile. An app opened from a
+// menu has no working directory worth writing to.
 fn place_library(app: &AppHandle) -> PathBuf {
     if let Some(chosen) = std::env::var_os("STEAMGAUGE_DATA") {
         return PathBuf::from(chosen);
@@ -43,8 +36,6 @@ fn place_library(app: &AppHandle) -> PathBuf {
     }
 }
 
-/// The move is one rename, instant and all or nothing on one drive. When it fails, the library is
-/// used where it is, rather than the app opening on an empty one beside the full one.
 fn settle_library(roaming: &Path, local: &Path) -> PathBuf {
     if roaming == local || local.exists() || !roaming.is_dir() {
         return local.to_path_buf();
@@ -60,8 +51,6 @@ fn settle_library(roaming: &Path, local: &Path) -> PathBuf {
     }
 }
 
-/// Missing settings gain their defaults, and every choice already made is kept. A file that is not
-/// settings at all is left for [`Settings::load`], which reads it as nothing chosen.
 fn bring_settings(file: &Path) {
     let Ok(bytes) = std::fs::read(file) else {
         return;
@@ -144,7 +133,6 @@ mod tests {
         let scratch = Scratch::new("stuck");
         let roaming = scratch.0.join("Roaming/data");
         std::fs::create_dir_all(&roaming).unwrap();
-        // A file where the local folder's parent has to be, so the move cannot happen.
         std::fs::write(scratch.0.join("Local"), b"").unwrap();
         assert_eq!(
             settle_library(&roaming, &scratch.0.join("Local/data")),

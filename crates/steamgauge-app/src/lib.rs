@@ -1,7 +1,3 @@
-//! One binary, two front ends: a window when opened like an application, the pipeline when given
-//! arguments. The library is the program, and `main.rs` only calls [`run`].
-//! [`reference`](mod@reference) is shown outside for the documentation site's tables.
-
 mod cli;
 mod clients;
 mod mcp;
@@ -10,10 +6,8 @@ pub mod reference;
 mod ui;
 mod update;
 
-/// Every subcommand and argument is a nested builder call, so an unoptimised build overflows the
-/// default Windows main-thread stack before reaching any command.
-///
-/// Reserved address space only. Anything calling `reference::command()` needs it too.
+// Every command is a nested builder call, so an unoptimised build overflows the default
+// Windows main-thread stack. Anything calling `reference::command()` needs it too.
 pub const CLI_STACK: usize = 32 * 1024 * 1024;
 
 #[must_use]
@@ -25,9 +19,6 @@ pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
         .unwrap_or("no message")
 }
 
-/// # Errors
-///
-/// Fails where the window cannot open or the command given fails.
 pub fn run() -> anyhow::Result<()> {
     if std::env::args_os().nth(1).is_some() {
         // The window has to stay on the main thread. The pipeline does not, so only it moves.
