@@ -1,9 +1,3 @@
-//! The claims on one side of one subject, grouped by what they mean.
-//!
-//! Vectors are the search encoder's, so no model runs here. Verdicts, off-topic remarks and
-//! review templates are left out. A subject with more claims than [`SAMPLE`] is grouped on a
-//! sample, then each claim alike enough is counted under its nearest theme.
-
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
@@ -16,16 +10,10 @@ use crate::{
     Result, claims::Span, meaning, reader::Polarity, search_models::ENCODER, taxonomy::SHEET,
 };
 
-/// Lines at which closeness of meaning is sameness: [`Closeness::USED`] everywhere but tuning.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Closeness {
     pub alike: f32,
-    /// Two first-pass groups are one point it split. Each group takes only what is near its own
-    /// starting claim. Broad praise and broad complaint sit near each other, so this is set well
-    /// above `alike`, or particular faults would merge into "it is broken".
     pub merged: f32,
-    /// Two themes under two subjects are the same point. Set high for the same reason as `merged`,
-    /// or every complaint would run through every subject.
     pub shared: f32,
 }
 
@@ -41,28 +29,23 @@ pub const SAMPLE: usize = 3_000;
 
 pub const THEMES_KEPT: usize = 8;
 
-/// Fewer reviews is a handful of people, not a theme.
 pub const FEWEST_REVIEWS: u64 = 5;
 
-/// Share of the smaller theme's claims held in common for two themes to be the same point.
 pub const OVERLAP: f64 = 0.5;
 
 const FEWEST_MEMBERS: usize = 3;
 
 const QUOTE_MOST: usize = 240;
 
-/// Subjects with nothing particular inside them to find.
 const NOT_A_SUBJECT: [&str; 2] = ["verdict", "offtopic"];
 
 pub(crate) const FILE: &str = "themes.json";
 
-/// A large subject takes a few cores, not all.
 const THREADS: usize = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Themes {
     pub encoder: String,
-    /// Seconds since the epoch.
     pub readings: Option<u64>,
     pub subjects: Vec<SubjectThemes>,
 }
@@ -70,7 +53,6 @@ pub struct Themes {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SubjectThemes {
     pub subject: String,
-    /// "praise" or "complaint".
     pub side: String,
     pub reviews: u64,
     pub themes: Vec<Theme>,
@@ -78,17 +60,11 @@ pub struct SubjectThemes {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Theme {
-    /// A short claim near the theme's centre, as a reviewer put it.
     pub label: String,
-    /// The claim nearest the centre that reads as words, cut at a word if long.
     pub quote: Quote,
-    /// Reviews saying it at least once.
     pub reviews: u64,
-    /// Claims saying it, repeats included.
     pub claims: u64,
-    /// Themes under other subjects on this side that say the same, strongest first.
     pub also_in: Vec<Elsewhere>,
-    /// Every claim counted under it, by review and span, so its reviews can be opened.
     pub members: Vec<(String, u32, u32)>,
 }
 
@@ -113,8 +89,6 @@ pub struct Quote {
 }
 
 impl Themes {
-    /// The themes found for the reading at `snapshot`, where they were found for it as it now
-    /// is, by the encoder in use.
     #[must_use]
     pub fn load(snapshot: &Path) -> Option<Self> {
         let themes: Self =
@@ -123,8 +97,6 @@ impl Themes {
             .then_some(themes)
     }
 
-    /// Every theme on one side across subjects, the most widely said first, with a point said
-    /// under several subjects listed once, where the most reviews say it.
     #[must_use]
     pub fn ranked(&self, side: &str) -> Vec<Ranked<'_>> {
         let mut all: Vec<Ranked<'_>> = self
@@ -162,11 +134,7 @@ impl Themes {
         kept
     }
 
-    /// Written beside its name and moved over it, so the file is never half one finding.
-    ///
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(&self, snapshot: &Path) -> Result<()> {
         crate::whole_file::write(&snapshot.join(FILE), &serde_json::to_vec(self)?)?;
         Ok(())
@@ -190,7 +158,6 @@ struct Gathered {
 
 struct Point {
     bytes: Vec<i8>,
-    /// What a dot product is divided by.
     length: f32,
 }
 
@@ -254,8 +221,6 @@ fn neighbours(points: &[Point], alike: f32) -> Vec<Vec<usize>> {
     found
 }
 
-/// The most crowded point with its unclaimed neighbours, then the most crowded left, while a group
-/// would have [`FEWEST_MEMBERS`].
 fn communities(points: &[Point], alike: f32) -> Vec<Vec<usize>> {
     let near = neighbours(points, alike);
     let mut order: Vec<usize> = (0..points.len()).collect();
@@ -280,8 +245,6 @@ fn communities(points: &[Point], alike: f32) -> Vec<Vec<usize>> {
     found
 }
 
-/// The groups again, with any two whose centres are within `merged` made one, the closest pair
-/// first, until no pair is.
 fn merged(points: &[Point], mut groups: Vec<Vec<usize>>, merged: f32) -> Vec<Vec<usize>> {
     loop {
         let centres: Vec<Vec<f32>> = groups.iter().map(|group| centre(points, group)).collect();
@@ -302,7 +265,6 @@ fn merged(points: &[Point], mut groups: Vec<Vec<usize>>, merged: f32) -> Vec<Vec
     }
 }
 
-/// A few words, mostly letters: not a line of a review template ("🐛 Bugs: ✅ Perfect").
 fn reads_as_words(text: &str) -> bool {
     let letters = text.chars().filter(|c| c.is_alphabetic()).count();
     let shown = text.chars().filter(|c| !c.is_whitespace()).count();
@@ -355,8 +317,6 @@ struct Found {
 }
 
 /// # Errors
-///
-/// Fails if the reading, the capture or the vectors cannot be read.
 pub fn find(snapshot: &Path, closeness: Closeness) -> Result<Themes> {
     let said = Said::gather(snapshot)?;
     let found = said.grouped(snapshot, closeness)?;
@@ -448,9 +408,6 @@ impl Said {
             .collect();
         let wanted: HashSet<[u8; 32]> = samples.iter().flatten().copied().collect();
 
-        // Labels and quotes are taken from the sample alone, so only its text is fetched, in a walk
-        // of its own: the text of every claim of a game with a million reviews runs to hundreds of
-        // megabytes.
         let mut texts: HashMap<[u8; 32], String> = HashMap::with_capacity(wanted.len());
         crate::capture::for_each_row(snapshot, |row, text| {
             let Some(claims) = filed.get(&row.recommendationid) else {
@@ -485,8 +442,6 @@ impl Said {
         })
     }
 
-    /// The themes of each subject on each side, with every claim, sampled or not, under the
-    /// nearest of its group that it is alike.
     fn grouped(&self, snapshot: &Path, closeness: Closeness) -> Result<Vec<Found>> {
         let Self {
             gathered,
@@ -532,8 +487,6 @@ impl Said {
                 else {
                     continue;
                 };
-                // Of the members nearest the centre, the shortest that reads as words names it
-                // best: the typical claim, put briefly.
                 let label = nearest
                     .iter()
                     .take(8)
@@ -549,7 +502,6 @@ impl Said {
                     keys: Vec::new(),
                 });
             }
-            // Put back, since another group may share some of these claims.
             for (key, point) in keys.into_iter().zip(held) {
                 points.insert(key, point);
             }
@@ -622,7 +574,6 @@ impl Said {
                 .flat_map(|key| gathered[theme.group].claims.get(key).into_iter().flatten())
                 .copied()
                 .collect();
-            // In the capture's order, which is the order every other list of claims is shown in.
             said.sort_unstable();
             let reviews_saying = said
                 .iter()
@@ -664,8 +615,6 @@ impl Said {
     }
 
     fn link(themes: &mut Kept, found: &[Found], shared: f32) {
-        // A theme said under two subjects on the same side is the same point, and saying so is
-        // what tells a reader it runs through the game rather than sitting in one corner of it.
         let shown: Vec<(usize, usize)> = themes
             .iter()
             .flat_map(|kept| kept.iter().map(|(_, at)| (found[*at].group, *at)))
@@ -674,8 +623,6 @@ impl Said {
             .iter()
             .map(|&(_, at)| (at, found[at].keys.iter().copied().collect()))
             .collect();
-        // How strongly two themes are one point: the larger of the share of claims they hold in
-        // common and the closeness of their centres, each against its own line.
         let same_point = |one: usize, other: usize| -> Option<f64> {
             let (a, b) = (&keys_of[&one], &keys_of[&other]);
             #[expect(
@@ -864,8 +811,6 @@ mod tests {
 
     #[test]
     fn a_claim_already_in_a_theme_does_not_start_another() {
-        // Round a circle: the claim at 50 degrees is alike the two past it, but the theme around 20
-        // has taken it, and the two left are too few for a theme of their own.
         let points = vec![at(-10.0), at(0.0), at(20.0), at(50.0), at(75.0), at(85.0)];
         assert_eq!(
             communities(&points, Closeness::USED.alike),
@@ -886,7 +831,6 @@ mod tests {
         };
         let groups = merged(&points, vec![vec![0], vec![1], vec![2]], line);
         assert_eq!(sorted(groups), [vec![0, 1], vec![2]]);
-        // Listed so the first pair over the line is not the closest one.
         let groups = merged(&points, vec![vec![1], vec![2], vec![0]], line);
         assert_eq!(sorted(groups), [vec![0, 1], vec![2]]);
     }
@@ -1036,8 +980,6 @@ mod tests {
                     vec![theme("slay the spire but better", 800, vec![in_gameplay])],
                 ),
                 side("price", "praise", vec![theme("worth it", 90, vec![])]),
-                // Named the other way only: this one names the genre's point, which does not
-                // name it back.
                 side(
                     "content",
                     "praise",
@@ -1132,10 +1074,6 @@ mod tests {
         Option<&'static str>,
     );
 
-    /// Fifteen reviews: six praise the Steam Deck, five (the fewest a theme takes) complain of the
-    /// price, four praise the story, one short of a theme. Claims follow one another in a review so
-    /// a theme quotes its own claim, not its neighbour's. Beside them a verdict, a declined claim
-    /// and a neutral one.
     fn reviews() -> Vec<Vec<Claim>> {
         let before = ("I played it all week.", None, "neutral", None);
         let deck = |text| {
@@ -1208,8 +1146,6 @@ mod tests {
         capture.close().unwrap();
         write_readings(dir, &reviews, &texts);
 
-        // Each topic along a direction of its own, every claim nudged off it by its length, so
-        // claims on one topic are alike without being one point.
         let embed = |texts: &[String]| -> Result<Vec<Vec<f32>>> {
             Ok(texts
                 .iter()
