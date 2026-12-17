@@ -6,7 +6,6 @@ import sizes
 
 
 def test_the_page_carries_the_table_the_data_renders() -> None:
-    """Edited by hand, the page's copy drifts from every model card, which render the data."""
     page = sizes.PAGE.read_text(encoding="utf-8")
     start = page.index(sizes.OPENS) + len(sizes.OPENS)
     block = page[start : page.index(sizes.CLOSES)].strip()
@@ -15,7 +14,6 @@ def test_the_page_carries_the_table_the_data_renders() -> None:
 
 
 def test_every_size_says_every_figure_the_table_has_a_column_for() -> None:
-    """Each size in the data file holds every key the table reads."""
     wanted = {
         "name",
         "ships",
@@ -50,7 +48,6 @@ MEASURED: sizes.Measured = {"frontier": "f", "card": "c", "processor": "p"}
 
 
 def test_figures_read_the_way_a_person_reads_them() -> None:
-    """Parameters, download and durations are shown in the units people use."""
     data: sizes.Sizes = {"measured": MEASURED, "sizes": [LARGE]}
 
     row = sizes.table(data).splitlines()[2]
@@ -59,7 +56,6 @@ def test_figures_read_the_way_a_person_reads_them() -> None:
 
 
 def test_a_size_nobody_can_download_is_left_off_the_table() -> None:
-    """A size with `ships` false is not rendered."""
     data: sizes.Sizes = {
         "measured": MEASURED,
         "sizes": [{**LARGE, "name": "unpublished", "ships": False}, LARGE],
@@ -72,7 +68,6 @@ def test_a_size_nobody_can_download_is_left_off_the_table() -> None:
 
 
 def test_what_each_column_was_measured_on_keeps_to_the_prose_width() -> None:
-    """Long notes are wrapped to the page width with a hanging indent."""
     said = "word " * 60
     data: sizes.Sizes = {
         "measured": {"frontier": said, "card": said, "processor": said},
@@ -87,7 +82,6 @@ def test_what_each_column_was_measured_on_keeps_to_the_prose_width() -> None:
 
 
 def test_the_page_block_is_replaced_and_nothing_around_it() -> None:
-    """Only the text between the markers changes."""
     text = f"before\n{sizes.OPENS}\nold\n{sizes.CLOSES}\nafter\n"
 
     assert sizes.in_page(text, "new") == f"before\n{sizes.OPENS}\nnew\n{sizes.CLOSES}\nafter\n"

@@ -51,16 +51,13 @@ type IntArray = npt.NDArray[np.integer[Any]]
 HERE = Path(__file__).resolve().parent
 POLARITIES = claimdata.POLARITIES
 
-# A claim whose polarity is none of POLARITIES reads as the last one, neutral.
 NEUTRAL = 2
 
-# A claim's text is "short" or "medium" below these lengths in characters, "long" beyond them.
 SHORT_CLAIM = 40
 MEDIUM_CLAIM = 140
 
 PROGRESS_EVERY = 50
 
-# The window's budget is spent on the claim twice and on four special tokens around a pair.
 SPECIAL_TOKENS_ON_A_PAIR = 4
 
 GIGABYTE = 2**30
@@ -72,29 +69,16 @@ WARMUP_ITERATIONS = 3
 WEIGHT_DECAY = 0.01
 WARMUP_SHARE = 0.1
 
-# Where the aspect logits sit in a reader's output: subject, polarity, pooled vector, aspects.
 ASPECT_LOGITS_AT = 3
 
-# Keeps a softened teacher distribution's log finite where it holds an exact zero.
 EPSILON = 1e-8
 
-# What the aspect head answers for each subject: absent, or one of the polarities, in that order,
-# so an answer of 0 is absent and 1 + i is POLARITIES[i]. Matched by the Rust reader.
 ASPECT_ANSWERS = 1 + len(POLARITIES)
 
-# What marks the claim inside its window. Two characters no reviewer writes, which the
-# tokenizer already knows: a token added to the vocabulary starts from noise and this one has
-# to mean something after four thousand training claims, not four hundred thousand.
 MARK = "**"
 
-# What opens the review's window when the game is played only in a headset, matching the Rust
-# reader: the one fact about the game the labeller is told. A game played on a screen gets
-# nothing, so its claims read as they always did.
 HEADSET = "Played in a VR headset."
 
-# Small capitals, which the tokenizer leaves as symbols it never learned where it folds bold and
-# fullwidth letters itself, read as the letters they are. The Rust reader folds from this same
-# file, so what the model is trained on and what it is asked are one text.
 _SMALL_CAPITAL_LETTERS: dict[str, str] = json.loads(
     (HERE.parent / "crates" / "steamgauge-core" / "src" / "small-capitals.json").read_text(
         encoding="utf-8"
@@ -140,34 +124,19 @@ class Scorer(Protocol):
 
 
 class ShippedTokenizer:
-    """Enough of the transformers tokenizer for `Claims` to run on the exported one.
-
-    The model directory ships `tokenizer.json`, not a transformers directory. Cutting the window
-    in one place keeps the tool and the trainer agreeing on what the model saw.
-    """
-
     def __init__(self, tokenizer: Encoder) -> None:
         self.tokenizer = tokenizer
 
     def __call__(self, text: str, pair: str | None = None, /, **_options: object) -> dict[str, Any]:
-        """Encode like the exported tokenizer, without special tokens."""
         encoded = self.tokenizer.encode(text, pair, add_special_tokens=False)
         return {"offset_mapping": encoded.offsets, "input_ids": encoded.ids}
 
 
 @dataclass(frozen=True, kw_only=True)
 class Reading:
-    """Every place that asks a reader anything reads the claim the way its run was trained to."""
-
     max_length: int
-    # Whether the model reads the claim with the review around it, as the labeller did.
-    # "it doesn't" and "same here" are unanswerable alone, and every one of them in the
-    # training set is a label the model is asked to reach from text that cannot reach it.
     context: bool = False
     mark: bool = False
-    # `multilingual-e5-*` was pre-trained on "query: " and "passage: " pairs, and a fine-tune that
-    # drops them asks a differently shaped question. Off by default: it is a property of one
-    # backbone family rather than of this task.
     prefix: bool = False
     headset_marker: bool = False
 
@@ -186,25 +155,15 @@ class Reading:
 class Weighting:
     ambiguous_weight: float = 1.0
     split_wrong_weight: float = 1.0
-    # What a claim about a rare subject is worth against a common one, since macro F1 notices the
-    # imbalance. The exponent is a dial: full inverse frequency makes a handful of rare claims
-    # outweigh thousands of common ones.
     balance: float = 0.0
-    # The same dial for the language a claim is written in. The set is far more English than the
-    # library, and the reader is worse in other languages on evidence that does not overlap.
     language_balance: float = 0.0
-    # How much of the target the second labeller's answer is, on a claim read twice. Otherwise the
-    # loss learns one labeller's answer at full confidence and throws the disagreement away. At
-    # 0.5 a split claim is a coin between the two answers.
     second_weight: float = 0.0
 
 
-# Every claim worth what its labeller said, as the claims a reader is scored on are.
 UNWEIGHTED = Weighting()
 
 
 def rarity(keys: Iterable[str], exponent: float) -> dict[str, float]:
-    """Return each key's weight, its commonest key's count over its own raised to `exponent`."""
     counts: dict[str, int] = {}
     for key in keys:
         counts[key] = counts.get(key, 0) + 1
@@ -237,26 +196,18 @@ class Claims(Dataset[Item]):
         self.tokenizer = tokenizer
         self.subjects = {name: index for index, name in enumerate(subjects)}
         self.polarities = {name: index for index, name in enumerate(POLARITIES)}
-        # The window depends on the claim and the budget, neither of which moves, so it is cut
-        # once rather than once per epoch. It costs a tokenisation of the whole review.
         self.windows = [self.window(claim) for claim in claims] if reading.context else []
 
     def __len__(self) -> int:
         return len(self.claims)
 
     def window(self, claim: claimdata.Claim) -> str:
-        """Return the window the model reads, headed by the headset fact where trained on one."""
         cut = self.cut(claim)
         if self.reading.headset_marker and claim.headset_only:
             return f"{HEADSET} {cut}"
         return cut
 
     def cut(self, claim: claimdata.Claim) -> str:
-        """Return the part of the review the budget can afford, centred on the claim.
-
-        Truncating from the end spends the budget on the opening of the review, so a claim at the
-        foot of a long one would be read beside paragraphs it is nowhere near.
-        """
         at = claim.review_offset
         if at < 0:
             return claim.review
@@ -270,27 +221,17 @@ class Claims(Dataset[Item]):
         last = next(
             (index for index, (start, _) in enumerate(offsets) if start >= ends), len(offsets)
         )
-        # Four special tokens on a pair, and the claim is spent twice: once as the first
-        # sequence, and again where it sits inside the window.
         spare = max(self.reading.max_length - 2 * (last - first) - SPECIAL_TOKENS_ON_A_PAIR, 0) // 2
         opens = offsets[max(first - spare, 0)][0]
         closes = offsets[min(max(last + spare, 1), len(offsets)) - 1][1]
         if not self.reading.mark:
             return claim.review[opens:closes]
-        # Where the claim sits inside its window, said in the text. A pair alone does not say which
-        # sentence of the surroundings is asked about, and in a review making the same point twice
-        # about two things that is the whole question.
         return (
             f"{claim.review[opens:at]}{MARK} {claim.review[at:ends]} {MARK}"
             f"{claim.review[ends:closes]}"
         )
 
     def pair(self, at: int) -> tuple[str, ...]:
-        """Return the sequences the model is asked about this claim, in the form it was trained on.
-
-        Every place that asks the model anything goes through here: a claim written one way in
-        training and another in scoring is a different question that still looks answered.
-        """
         claim = self.claims[at]
         text = plain(claim.text)
         asked = f"query: {text}" if self.reading.prefix else text
@@ -325,11 +266,6 @@ class Claims(Dataset[Item]):
         }
 
     def aspect_target(self, claim: claimdata.Claim) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return, for every subject, what the claim does about it, and whether that is known.
-
-        Subjects the label does not answer are left out of the loss rather than charged as absent,
-        which the labeller never said.
-        """
         size = len(self.subjects)
         answer = torch.zeros(size, dtype=torch.long)
         covers = claim.covers()
@@ -354,11 +290,6 @@ class Claims(Dataset[Item]):
         return distribution
 
     def weight_of(self, claim: claimdata.Claim) -> float:
-        """Return what this claim is worth in the loss.
-
-        A claim called contested or mis-cut is not settled by the sheet, and training on it at
-        full weight teaches the model to reproduce a coin toss confidently.
-        """
         weight = claim.weight
         if claim.ambiguous:
             weight *= self.weighting.ambiguous_weight
@@ -372,12 +303,6 @@ class Claims(Dataset[Item]):
 
 
 class Pool(Claims):
-    """Unlabelled claims, windowed and tokenised exactly as labelled ones are.
-
-    A student gets a teacher's distributions over subjects and polarities as targets. A teacher
-    reading the pool gets the inputs alone.
-    """
-
     def __init__(
         self,
         claims: Sequence[claimdata.Claim],
@@ -412,11 +337,6 @@ class Pool(Claims):
 def load_targets(
     path: str | Path, pool: Sequence[claimdata.Claim], subjects: Sequence[str]
 ) -> tuple[FloatArray, FloatArray]:
-    """Return a teacher's answers on the pool, checked row for row against the pool they answer.
-
-    The file names every row, since a pool drawn again with another seed is a different set of
-    claims in a file of the same name, and answers aligned by position would train on noise.
-    """
     targets = np.load(path, allow_pickle=False)
     if list(targets["subjects"]) != list(subjects):
         msg = f"{path} answers over {list(targets['subjects'])}, not {subjects}"
@@ -445,20 +365,11 @@ def symmetric_kl(left: torch.Tensor, right: torch.Tensor) -> torch.Tensor:
 
 
 def forever(loader: Iterable[Item]) -> Iterator[Item]:
-    """Yield the loader again from the top whenever it runs out.
-
-    The pool is many times the labelled set's size and is read one batch per step.
-    """
     while True:
         yield from loader
 
 
 def recompute_activations(model: ClaimReader) -> None:
-    """Keep no activations between the forward pass and the backward.
-
-    Not reentrant, so the second forward draws the same dropout as the first. It costs about a
-    third more compute.
-    """
     model.trunk.gradient_checkpointing_enable(
         gradient_checkpointing_kwargs={"use_reentrant": False}
     )
@@ -467,29 +378,18 @@ def recompute_activations(model: ClaimReader) -> None:
 def average_of(
     model: torch.nn.Module, decay: float, *, on_host: bool
 ) -> torch.optim.swa_utils.AveragedModel:
-    """Return an exponential average of the model's weights, kept on the card or on the host.
-
-    On the host it costs a copy of every weight off the card and a transfer at every step.
-    """
     averaged = torch.optim.swa_utils.AveragedModel(
         model,
         device=torch.device("cpu") if on_host else None,
         multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(decay),  # pyright: ignore[reportUnknownArgumentType]  # torch leaves the callback's third parameter unannotated
     )
     if on_host and torch.cuda.is_available():
-        # The copy is taken where the model is and only then moved, and the allocator keeps
-        # what it freed reserved. Handed back, it is room the card's other users can have.
+        # The allocator keeps what it freed reserved, so it goes back to the card's other users.
         torch.cuda.empty_cache()
     return averaged
 
 
 class BestEpoch:
-    """The trained weights as they stood after the epoch that scored best on the validation games.
-
-    Only what training moves is copied, off the card: for a LoRA run the adapters and the heads.
-    A longer run whose last epoch is past its best keeps the best.
-    """
-
     def __init__(self) -> None:
         self.score: float | None = None
         self.epoch: int | None = None
@@ -515,11 +415,6 @@ class BestEpoch:
 
 
 def hold_card_memory(gigabytes: float | None, device: str) -> None:
-    """Holds what the run keeps on the card to this many gigabytes.
-
-    Resting yields time, not memory. CUDA graphs' pools count against the hold but not
-    `max_memory_allocated`, so a figure is found by holding a run to it.
-    """
     if device != "cuda" or gigabytes is None:
         return
     total = int(torch.cuda.get_device_properties(0).total_memory)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]  # torch's device-properties class is unresolved in its stubs
@@ -531,12 +426,6 @@ def rest_after(busy: float, share: float) -> float:
 
 
 class Paced:
-    """A loader that leaves the card idle for part of the time its batches keep it busy.
-
-    Windows gives a CUDA process no lower priority, so the run yields by resting between batches.
-    The clock is read after a synchronise, as kernels run behind the Python that queued them.
-    """
-
     def __init__(self, loader: DataLoader[Item], share: float, device: str) -> None:
         self.loader = loader
         self.share = share
@@ -564,10 +453,6 @@ class Paced:
 def charged(
     logits: torch.Tensor, target: torch.Tensor, class_weight: torch.Tensor | None = None
 ) -> torch.Tensor:
-    """Return cross-entropy against a distribution, each class weighted as the hard form weights it.
-
-    On a one-hot target this equals `cross_entropy(weight=..., reduction="none")`.
-    """
     log_probabilities = torch.log_softmax(logits.float(), dim=-1)
     if class_weight is not None:
         target = target * class_weight
@@ -577,11 +462,6 @@ def charged(
 def error_regularisation(
     logits: torch.Tensor, truth: torch.Tensor, margin: float = 0.0
 ) -> torch.Tensor:
-    """Return what the model pays for being surer of a wrong answer than of a right one.
-
-    Pairwise hinge (Xin, Tang, Yu and Lin, ACL 2021) pushing every wrong claim's softmax
-    response below every right one's. Zero where a batch is all right or all wrong.
-    """
     probabilities = torch.softmax(logits.float(), dim=-1)
     confidence = probabilities.max(dim=-1).values
     right = probabilities.argmax(dim=-1) == truth
@@ -589,8 +469,6 @@ def error_regularisation(
         return logits.sum() * 0.0
     wrong_confidence = confidence[~right]
     right_confidence = confidence[right]
-    # Every wrong claim against every right one: the batch is a few dozen rows, so the whole
-    # outer product costs nothing and says more than a sampled pair would.
     return torch.clamp(
         margin + wrong_confidence.unsqueeze(1) - right_confidence.unsqueeze(0), min=0.0
     ).mean()
@@ -599,11 +477,6 @@ def error_regularisation(
 def soft_cross_entropy(
     logits: torch.Tensor, target: torch.Tensor, temperature: float
 ) -> torch.Tensor:
-    """Return what a student pays for disagreeing with a teacher's distribution.
-
-    Above temperature one both sides are flattened, so the student learns the teacher's ranking
-    of the wrong answers. Scaled by the temperature squared to keep the gradient's size.
-    """
     if temperature != 1.0:
         target = torch.softmax(torch.log(target.clamp(min=EPSILON)) / temperature, dim=-1)
     student = torch.log_softmax(logits.float() / temperature, dim=-1)
@@ -611,10 +484,6 @@ def soft_cross_entropy(
 
 
 def aspect_loss(logits: torch.Tensor, answer: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
-    """Return each claim's cross-entropy over its known subjects, averaged over them.
-
-    A claim with none known costs nothing, rather than dividing by zero.
-    """
     per_subject = torch.nn.functional.cross_entropy(
         logits.float().reshape(-1, logits.shape[-1]), answer.reshape(-1), reduction="none"
     ).view(answer.shape)
@@ -624,8 +493,6 @@ def aspect_loss(logits: torch.Tensor, answer: torch.Tensor, known: torch.Tensor)
 
 @dataclass(frozen=True, kw_only=True)
 class TrunkLoad:
-    """How a reader's trunk is loaded, without pretrained weights for a caller with trained ones."""
-
     dtype: torch.dtype | None = None
     pretrained: bool = True
 
@@ -635,12 +502,6 @@ HEAD_DROPOUT = 0.1
 
 
 class ClaimReader(torch.nn.Module):
-    """The trunk, plus the heads, plus the pooled vector everything else wants.
-
-    The aspect head sits beside the subject and polarity heads rather than replacing them, so the
-    chief subject, the abstention drawn on it and every figure scored on it keep their meaning.
-    """
-
     def __init__(
         self,
         backbone: str,
@@ -659,9 +520,8 @@ class ClaimReader(torch.nn.Module):
         )
         width: int = getattr(self.trunk.config, "hidden_size", DEFAULT_TRUNK_WIDTH)
         self.pooling = pooling
-        # Whether the trunk is handed its mask as [batch, query, key]. Handed [batch, key],
-        # transformers asks the card whether the mask is all ones before it builds one, and a
-        # CUDA graph cannot answer a question. The square mask is built directly, the same mask.
+        # Handed a [batch, key] mask, transformers asks the card whether it is all ones, which
+        # a CUDA graph cannot answer, so the square mask is built directly.
         self.square_mask = False
         self.drop = torch.nn.Dropout(HEAD_DROPOUT)
         self.subject = torch.nn.Linear(width, subjects)
@@ -679,15 +539,9 @@ class ClaimReader(torch.nn.Module):
         )
         hidden = self.trunk(input_ids=input_ids, attention_mask=trunk_mask).last_hidden_state
         if self.pooling == "last":
-            # A decoder reads under a causal mask, so only the last token has seen the whole
-            # claim. Averaging the rest averages prefixes. Right padding puts that token at
-            # the mask's length.
             last = attention_mask.sum(dim=1) - 1
             pooled = hidden[torch.arange(hidden.shape[0], device=hidden.device), last]
         else:
-            # Mean pooling rather than the first token: the backbones being compared were not
-            # all pretrained with a sentence-level CLS, and a pooling choice that only suits
-            # some of them would decide the bake-off instead of the models doing it.
             mask = attention_mask.unsqueeze(-1).to(hidden.dtype)
             pooled = (hidden * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-9)
         # A trunk held in bf16 to fit the card feeds heads kept in fp32, and outside autocast
@@ -704,12 +558,6 @@ class ClaimReader(torch.nn.Module):
 
 
 class Passes(torch.nn.Module):
-    """The reader as one pass of training reads it, returning only what the loss uses.
-
-    A CUDA graph replays into the same output buffers, so the two R-drop passes are one callable:
-    two calls would overwrite the first's answers.
-    """
-
     def __init__(self, model: ClaimReader, *, twice: bool, aspects: bool) -> None:
         super().__init__()
         self.model = model
@@ -718,8 +566,8 @@ class Passes(torch.nn.Module):
 
     @override
     def parameters(self, recurse: bool = True) -> Iterator[torch.nn.Parameter]:
-        # A graph differentiates every parameter its callable owns and refuses one the pass
-        # never reads. A pass that returns no aspects reads nothing of the aspect head.
+        # A graph refuses a parameter the pass never reads, and a pass without aspects reads none
+        # of the aspect head.
         head = self.model.aspects
         unread: set[int] = (
             set() if self.aspects or head is None else {id(p) for p in head.parameters()}
@@ -746,16 +594,10 @@ def graphed(
     aspects: bool,
     device: str,
 ) -> dict[str, Callable[..., tuple[torch.Tensor, ...]]]:
-    """Record the labelled pass, and the teacher's pass where there is one, as CUDA graphs.
-
-    Eager PyTorch launches thousands of small kernels, so on a busy processor the card waits on
-    them. Every batch must have the recorded shape, which fixed-length padding gives.
-    """
     model.square_mask = True
     pooler = getattr(model.trunk, "pooler", None)
     if pooler is not None:
-        # Never read, since the reader pools for itself, so it never had a gradient. A graph
-        # insists every parameter it differentiates takes part.
+        # Never read, so never given a gradient, and a graph insists every parameter takes part.
         pooler.requires_grad_(requires_grad=False)
     names = list(shapes)
     callables = tuple(
@@ -782,10 +624,6 @@ def graphed(
 
 
 def adapt(model: ClaimReader, rank: int) -> None:
-    """Put low-rank adapters on every linear layer of the trunk and freeze the rest of it.
-
-    For a backbone too large to fine-tune whole here, so a teacher only. The heads stay trainable.
-    """
     from peft import LoraConfig, get_peft_model  # ruff: ignore[import-outside-top-level] peft is needed only for LoRA runs
 
     model.trunk.gradient_checkpointing_enable(
@@ -801,11 +639,6 @@ def adapt(model: ClaimReader, rank: int) -> None:
 def parameter_groups(
     model: ClaimReader, learning_rate: float, decay: float
 ) -> list[dict[str, Any]]:
-    """Return optimiser groups with layer-wise learning-rate decay.
-
-    Heads train at the full rate and each layer a factor lower than the one above it, since the
-    layers nearest the input carry what pretraining taught. A decay of 1.0 is one group.
-    """
     trainable = [(name, p) for name, p in model.named_parameters() if p.requires_grad]
     if decay >= 1.0:
         return [{"params": [p for _, p in trainable], "lr": learning_rate}]
@@ -835,7 +668,6 @@ class ClassScore(TypedDict):
 def macro_f1(
     truth: IntArray, predicted: IntArray, classes: Sequence[str]
 ) -> tuple[float, dict[str, ClassScore]]:
-    """Return the mean F1 over the classes that occur in `truth`, and each class's scores."""
     scores: list[float] = []
     per_class: dict[str, ClassScore] = {}
     for index, name in enumerate(classes):
@@ -855,7 +687,6 @@ def macro_f1(
 def expected_calibration_error(
     confidence: FloatArray, correct: FloatArray, bins: int = 15
 ) -> float:
-    """Return the calibration error, which abstention thresholds depend on: 0.6 must mean 60%."""
     edges = np.linspace(0.0, 1.0, bins + 1)
     error = 0.0
     for low, high in itertools.pairwise(edges):
@@ -882,11 +713,6 @@ class ChosenThreshold(TypedDict):
 def risk_coverage(
     confidence: FloatArray, correct: FloatArray, min_accuracy: float
 ) -> tuple[list[CurvePoint], ChosenThreshold]:
-    """Return where to stop answering, and the whole curve the choice was made from.
-
-    Accuracy times coverage peaks at the bottom of the sweep on a weak model. So take the lowest
-    threshold whose answers are right at least `min_accuracy` of the time, and note when none does.
-    """
     curve: list[CurvePoint] = []
     for floor in np.arange(0.05, 0.991, 0.01):
         sure = confidence >= floor
@@ -910,8 +736,6 @@ def risk_coverage(
             "met": True,
         }
 
-    # Nothing reaches the bar. The most accurate point available is what there is, and the
-    # `met` flag is what stops it being read as though it had cleared it.
     if not curve:
         return curve, {"threshold": 1.0, "coverage": 0.0, "accuracy": None, "met": False}
     best = max(curve, key=operator.itemgetter("accuracy"))
@@ -949,7 +773,6 @@ def selective(
 
 @torch.no_grad()
 def logits_of(model: Scorer, loader: Iterable[Item], device: str) -> FloatArray:
-    """Return every claim's subject logits, in the order the loader gives them."""
     model.eval()
     logits: list[torch.Tensor] = []
     for batch in loader:
@@ -960,7 +783,6 @@ def logits_of(model: Scorer, loader: Iterable[Item], device: str) -> FloatArray:
 
 @torch.no_grad()
 def aspect_logits_of(model: ClaimReader, loader: Iterable[Item], device: str) -> FloatArray:
-    """Return every claim's aspect logits, subjects by answers, in the loader's order."""
     model.eval()
     logits: list[torch.Tensor] = []
     for batch in loader:
@@ -977,10 +799,6 @@ def confidence_of(
 
 
 def area_under_risk_coverage(confidence: FloatArray, correct: FloatArray) -> float:
-    """Return how good the confidence ordering is, with no threshold involved. Lower is better.
-
-    Claims of equal confidence are answered together, each block weighted by the coverage it adds.
-    """
     if not len(confidence):
         return 0.0
     order = np.argsort(-confidence)
@@ -988,8 +806,6 @@ def area_under_risk_coverage(confidence: FloatArray, correct: FloatArray) -> flo
     ordered = confidence[order]
     ends = np.append(np.flatnonzero(ordered[:-1] > ordered[1:]) + 1, len(ordered))
     risks = np.array([1.0 - ranked[:size].mean() for size in ends.tolist()])
-    # Repeating each block's risk once per claim in it is the weighted sum, and without ties
-    # it is the plain mean of per-claim risks to the last bit.
     return float(np.repeat(risks, np.diff(ends, prepend=0)).mean())
 
 
@@ -1007,8 +823,7 @@ class ReadTwice(TypedDict):
 
 
 @final
-class Nothing(TypedDict):
-    """Returned when no claim was read twice."""
+class Nothing(TypedDict): ...
 
 
 def scored_twice(
@@ -1017,11 +832,6 @@ def scored_twice(
     claims: Sequence[claimdata.Claim],
     index_of: Mapping[str, int],
 ) -> ReadTwice | Nothing:
-    """Score the model against the second labeller, where there is one.
-
-    The first labeller's figure stays the figure. These say how much of the error is the labellers
-    disagreeing: against the second reading, against claims both agree on, or if either would do.
-    """
     twice = np.array([claim.second_subject is not None for claim in claims], dtype=bool)
     if not twice.any():
         return {}
@@ -1065,11 +875,6 @@ class AspectScores(TypedDict):
 def aspect_scores(
     logits: torch.Tensor, claims: Sequence[claimdata.Claim], subjects: Sequence[str]
 ) -> AspectScores | Nothing:
-    """Score how well the aspect head says which subjects each claim covers.
-
-    Scored only where the label answers. `beyond_the_first` is the part the subject head could
-    never answer: the other subjects a claim covers.
-    """
     index_of = {name: index for index, name in enumerate(subjects)}
     predicted = logits.argmax(dim=-1).numpy()
     rows: list[tuple[int, bool, int, int]] = []
@@ -1256,7 +1061,6 @@ def evaluate(
 
 
 def git_sha() -> str:
-    """Return the commit the run was made from, or "unknown" outside a git checkout."""
     git = shutil.which("git")
     if git is None:
         return "unknown"
@@ -1289,9 +1093,6 @@ def labelled(args: argparse.Namespace) -> Labelled:
             flush=True,
         )
     if args.only_language:
-        # Dropped before the split rather than inside the training half, so the held-out games
-        # are scored on the same languages they are taught: a model trained on English and
-        # measured on everything is being marked on a paper it never sat.
         in_language = [claim for claim in claims if claim.language in args.only_language]
         print(
             f"{len(in_language):,} of {len(claims):,} claims are "
@@ -1304,9 +1105,6 @@ def labelled(args: argparse.Namespace) -> Labelled:
     subjects = claimdata.subjects_in(claims)
     print(claimdata.summarise(claims))
 
-    # A learning curve needs a test set that does not move. Training games are dropped in a fixed
-    # hash order so ten games is the same ten in every run, and held-out and validation games are
-    # never touched.
     if args.train_games:
         kept_games = sorted(
             {claim.app_id for claim in train},
@@ -1328,7 +1126,6 @@ def labelled(args: argparse.Namespace) -> Labelled:
 
 
 def micro_batch(args: argparse.Namespace) -> int:
-    """Return how many claims one pass reads, refusing a batch or card setting that cannot run."""
     if args.batch_size % args.accumulate:
         msg = f"--batch-size {args.batch_size} does not divide into {args.accumulate} passes"
         raise SystemExit(msg)
@@ -1343,26 +1140,21 @@ def micro_batch(args: argparse.Namespace) -> int:
 
 
 def refuse_graphs(args: argparse.Namespace, device: str) -> None:
-    """Refuse CUDA graphs where there is no card, or a reader no graph has been shown to replay."""
     if args.cuda_graphs and device != "cuda":
         msg = "--cuda-graphs records passes on a card, and there is none"
         raise SystemExit(msg)
     if args.cuda_graphs and (args.lora_rank or args.pooling == "last"):
-        # A decoder's causal mask is built through the same question the square mask avoids for
-        # an encoder, and no decoder has been recorded to show it replays.
+        # A decoder's causal mask asks the card the same question, and no decoder is shown
+        # to replay.
         msg = "--cuda-graphs is for an encoder read by mean pooling"
         raise SystemExit(msg)
 
 
 def refuse_averaging(args: argparse.Namespace) -> None:
-    """Refuse a weight average beside the settings it cannot run with."""
     if args.lora_rank and args.ema > 0:
-        # The average is a second copy of every weight, frozen base included, and the base is
-        # the part that does not fit twice.
         msg = "--ema keeps a copy of the whole model; it cannot run beside --lora-rank"
         raise SystemExit(msg)
     if args.keep_best and args.ema > 0:
-        # The average is scored only once, after the last epoch, so there is no best of it to keep.
         msg = "--keep-best chooses among epochs; --ema replaces them all with their average"
         raise SystemExit(msg)
 
@@ -1373,7 +1165,6 @@ def prepared_reader(
     tokenizer: PreTrainedTokenizerBase,
     device: str,
 ) -> ClaimReader:
-    """Return the reader to train on `device`, and set the tokenizer's padding for it."""
     model = ClaimReader(
         args.backbone,
         len(subjects),
@@ -1388,7 +1179,6 @@ def prepared_reader(
     model = model.to(device)
     if args.pooling == "last" and tokenizer.pad_token_id is None:  # pyright: ignore[reportUnknownMemberType]  # transformers types the id as a union with an unresolved member
         tokenizer.pad_token = tokenizer.eos_token  # pyright: ignore[reportUnknownMemberType]  # same union
-    # Right padding is what last-token pooling counts on, whatever the tokenizer's own habit.
     tokenizer.padding_side = "right"
     return model
 
@@ -1411,8 +1201,6 @@ def split_loaders(
     device: str,
 ) -> tuple[dict[str, Claims], dict[str, Paced]]:
     reading = reading_of(args, headset_marker=data.headset_marker)
-    # Only the training split is reweighted. Scoring a contested claim at less than a whole
-    # claim would be marking the model's own exam generously.
     reweighted = Weighting(
         ambiguous_weight=args.ambiguous_weight,
         split_wrong_weight=args.split_wrong_weight,
@@ -1440,8 +1228,8 @@ def split_loaders(
                 dataset,
                 batch_size=micro if name == "train" else args.batch_size,
                 shuffle=name == "train",
-                # A recorded pass takes only the shape it was recorded at. The short batch an
-                # epoch ends on is fewer claims than one pass, a different few each epoch.
+                # A recorded pass takes only the shape it was recorded at, and the last batch of an
+                # epoch is short.
                 drop_last=name == "train" and args.cuda_graphs,
                 num_workers=0,
             ),
@@ -1456,10 +1244,6 @@ def split_loaders(
 def pool_loader[T](
     pool: Dataset[T], batch_size: int, seed: int, *, drop_last: bool
 ) -> DataLoader[T]:
-    """Return the shuffled loader over the pool.
-
-    Its own generator keeps the labelled order dependent on the seed alone.
-    """
     return DataLoader(
         pool,
         batch_size=batch_size,
@@ -1473,7 +1257,6 @@ def pool_loader[T](
 def taught_batches_of(
     args: argparse.Namespace, data: Labelled, tokenizer: PreTrainedTokenizerBase, micro: int
 ) -> tuple[Iterator[Item] | None, int]:
-    """Return the teacher's batches on the pool, without end, and how many pool claims they hold."""
     if not args.pool:
         return None, 0
     if not args.pool_targets:
@@ -1487,9 +1270,6 @@ def taught_batches_of(
         )
         raise SystemExit(msg)
     targets = load_targets(args.pool_targets, unlabelled, data.subjects)
-    # A fold's validation games are training games in every other fold, so which pool games are
-    # safe is this run's to decide. A row from a game this run is scored on carries the teacher's
-    # knowledge of that game into the student.
     learned = {claim.app_id for claim in data.train}
     safe = np.array([claim.app_id in learned for claim in unlabelled])
     pool_kept = [claim for claim, ok in zip(unlabelled, safe, strict=True) if ok]
@@ -1534,9 +1314,8 @@ class Optimisation:
 
 def optimisation_for(setup: Setup, steps: int) -> Optimisation:
     args = setup.args
-    # Fused on the card: one kernel instead of temporaries the size of every parameter at each
-    # step. On Windows card memory is charged against the machine's commit too, so those
-    # temporaries starve the rest of the machine.
+    # Fused: on Windows card memory counts against commit, so per-parameter temporaries starve
+    # the machine.
     optimiser = torch.optim.AdamW(
         parameter_groups(setup.model, args.learning_rate, args.llrd),
         weight_decay=WEIGHT_DECAY,
@@ -1544,9 +1323,6 @@ def optimisation_for(setup: Setup, steps: int) -> Optimisation:
     )
     schedule = get_linear_schedule_with_warmup(optimiser, int(steps * WARMUP_SHARE), steps)
     scaler = torch.amp.GradScaler(setup.device, enabled=setup.device == "cuda")
-    # An exponential average of the weights along the run, evaluated and saved in place of the
-    # last step's. The last step of a run that has memorised its labels is the most
-    # over-confident checkpoint it has. The average sits in the flatter part of the basin.
     averaged = (
         average_of(setup.model, args.ema, on_host=args.average_on_host) if args.ema > 0 else None
     )
@@ -1554,7 +1330,6 @@ def optimisation_for(setup: Setup, steps: int) -> Optimisation:
 
 
 def class_weights(data: Labelled, device: str) -> torch.Tensor:
-    # Rare subjects would otherwise be drowned by the commonest one.
     counts = claimdata.distribution(data.train)
     return torch.tensor(
         [
@@ -1589,9 +1364,8 @@ def training_passes(setup: Setup, micro: int) -> dict[str, Callable[..., tuple[t
             aspects=args.aspects,
             device=setup.device,
         )
-        # A replay hands back gradients in the graph's own buffers, and a parameter with no gradient
-        # yet keeps that buffer as its gradient, so the next replay overwrites rather than adds.
-        # Gradients held from the start and zeroed in place are only added to.
+        # A replay hands back gradients in the graph's own buffers and the next replay overwrites
+        # them, so gradients are held from the start and zeroed in place.
         for parameter in model.parameters():
             if parameter.requires_grad:
                 parameter.grad = torch.zeros_like(parameter)
@@ -1635,16 +1409,10 @@ def labelled_loss(training: Training, batch: Item) -> torch.Tensor:
             ).mean()
         )
     if args.error_reg > 0:
-        # Against the first labeller's answer, which is what the abstention rule is fitted and
-        # scored against. A claim read twice is still one answer to be surer of than of a wrong
-        # one.
         loss = loss + args.error_reg * error_regularisation(
             subject, batch["subject"].to(device), args.error_reg_margin
         )
     if args.rdrop > 0:
-        # The same batch through the dropout again gives a second opinion from the same weights,
-        # and the two are charged for disagreeing. That closes the gap between dropout in training
-        # and none at inference.
         again_subject, again_polarity = read
         disagreement = symmetric_kl(subject, again_subject) + (
             args.polarity_weight * symmetric_kl(polarity, again_polarity)
@@ -1661,9 +1429,6 @@ def labelled_loss(training: Training, batch: Item) -> torch.Tensor:
 
 
 def taught_backward(training: Training, batches: Iterator[Item]) -> None:
-    # Its own pass rather than rows mixed into the labelled batch, so the card holds one batch's
-    # activations at a time. Class weights stay off it: the teacher's distribution already
-    # reflects a model trained under them.
     args, device = training.setup.args, training.setup.device
     pooled = next(batches)
     with torch.amp.autocast(device, **training.autocast_options):
@@ -1696,8 +1461,6 @@ def train_epoch(training: Training, epoch: int) -> None:
     args, device = setup.args, setup.device
     loader = setup.loaders["train"]
     setup.model.train()
-    # Summed on the card: read back after every pass, the loss would make the processor
-    # wait for the card before it could queue the next pass.
     running = torch.zeros((), device=device)
     taken = 0
     optimisation.optimiser.zero_grad(set_to_none=not args.cuda_graphs)
@@ -1708,21 +1471,13 @@ def train_epoch(training: Training, epoch: int) -> None:
         optimisation.scaler.scale(per_pass).backward()  # pyright: ignore[reportUnknownMemberType]  # torch leaves Tensor.backward's parameters partly unresolved
         running += loss.detach()
 
-        # The gradient is only whole once every pass of the batch has contributed, and
-        # clipping a partial one would clip a different quantity than the batch's own norm.
         if (step + 1) % args.accumulate and step + 1 < len(loader):
             continue
         if setup.taught_batches is not None:
             taught_backward(training, setup.taught_batches)
         optimiser_step(training)
         taken += 1
-        # Counted in optimiser steps rather than passes: every pass that is not the last of
-        # its batch has already gone back to the top, so a count of those reports progress
-        # only on the passes this line never sees.
         if taken % PROGRESS_EVERY == 1:
-            # What the run holds on the card, which on Windows it also holds of the machine's
-            # memory: the figure to read when the machine runs short, beside the step it ran
-            # short at.
             reserved_note = (
                 f" card {torch.cuda.memory_reserved() / GIGABYTE:.1f} GB"
                 if device == "cuda"
@@ -1777,11 +1532,6 @@ def report_read_twice(twice: ReadTwice | Nothing) -> None:
 
 
 def held_out(setup: Setup, metrics: Metrics) -> Metrics | None:
-    """Read the held-out games once, at the threshold the validation games chose.
-
-    Nothing here picks anything: once a number from this set changes a setting, it can no longer
-    answer its one question. That is why it can be switched off, and why the bake-off does.
-    """
     args, data, model, device = setup.args, setup.data, setup.model, setup.device
     if not getattr(args, "held_out", True):
         return None
@@ -1813,16 +1563,9 @@ def held_out(setup: Setup, metrics: Metrics) -> Metrics | None:
 
 
 def write_logits(setup: Setup, out_logits: Path) -> None:
-    """Write the validation claims' logits, each named by game, review and claim, to an .npz.
-
-    Named so folds can be pooled and checked for a game in two of them, which would mean a
-    model answered a claim it trained on.
-    """
     data, model, device = setup.data, setup.model, setup.device
     loader = setup.loaders["validation"]
     out_logits.parent.mkdir(parents=True, exist_ok=True)
-    # A reader with an aspect head also leaves what it said for every subject and what each
-    # label answers, which is what a line per subject is drawn from.
     aspect_arrays: dict[str, Any] = {}
     if setup.args.aspects:
         answered = [setup.datasets["validation"].aspect_target(claim) for claim in data.validation]
@@ -1919,8 +1662,6 @@ def write_run(setup: Setup, record: dict[str, Any]) -> None:
     (out / "run.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     if args.save:
         if args.lora_rank:
-            # Folded into the weights, so the saved state is a plain reader's and teach.py
-            # loads it the way it loads any other run.
             model.trunk = model.trunk.merge_and_unload()
         torch.save(model.state_dict(), out / "model.bin")
         save_pretrained(setup.tokenizer, out / "tokenizer")
@@ -1928,9 +1669,6 @@ def write_run(setup: Setup, record: dict[str, Any]) -> None:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
-    # The classifier heads start from noise and the training order is shuffled, so two runs of
-    # identical settings land apart. Comparing configurations means separating
-    # that from the difference being measured, which means being able to repeat a run.
     manual_seed(args.seed)
     np.random.seed(args.seed)  # ruff: ignore[numpy-legacy-random] seeds the global generator that library code draws from
 
@@ -1983,8 +1721,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         train_epoch(training, epoch)
         metrics = evaluate(model, on_validation, device, data.subjects, args.min_accuracy)
         report_epoch(metrics, epoch, args.min_accuracy)
-        # Macro F1 rather than accuracy, since the rare rows are the ones a reader must get right.
-        # Only the validation games choose.
         if best is not None and best.offer(metrics["macro_f1"], epoch + 1, model):
             print(f"  best so far: epoch {epoch + 1:,}, kept", flush=True)
 
@@ -1992,14 +1728,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         best.restore(model)
         print(f"kept epoch {best.epoch:,} of {args.epochs:,}: validation macro F1 {best.score:.3f}")
 
-    # The averaged weights are the run's weights from here on: what is scored below, what the
-    # held-out games are read with, and what is saved.
     if optimisation.averaged is not None:
         averaged_module: torch.nn.Module = optimisation.averaged.module
         model.load_state_dict(averaged_module.state_dict())
 
-    # Scored once more outside the loop, so what `run.json` reports is measured from the same
-    # weights that get saved rather than from whichever epoch happened to be last.
     metrics = evaluate(model, on_validation, device, data.subjects, args.min_accuracy)
     held = held_out(setup, metrics)
     if args.save_logits:

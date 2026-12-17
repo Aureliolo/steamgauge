@@ -1,7 +1,4 @@
-"""What averaging a set of saved weights does, and what it refuses to do.
-
-python -m pytest training/test_soup.py
-"""
+"""What averaging a set of saved weights does, and what it refuses to do."""
 
 from __future__ import annotations
 
