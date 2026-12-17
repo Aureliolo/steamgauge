@@ -1,25 +1,16 @@
-//! Subjects a game's players raise that the fixed taxonomy has no row for.
-//!
-//! A language model names them from the diverse handout. Each must cite, by id, enough reviews
-//! that are in the handout, so a hallucinated subject never reaches a report.
-
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::{Result, figure_text::thousands};
 
-/// Distinct reviews a subject needs behind it: one is an anecdote, two a coincidence.
 pub const ENOUGH_REVIEWS: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Induced {
-    /// Short, lowercase, hyphenated.
     pub id: String,
     pub label: String,
-    /// One sentence a labeller could work from: what belongs here, and what does not.
     pub description: String,
-    /// The fixed subject this refines, so a report can show it under that row.
     #[serde(default)]
     pub refines: Option<String>,
     pub evidence: Vec<String>,
@@ -28,15 +19,12 @@ pub struct Induced {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InducedSet {
     pub app_id: u32,
-    /// Which draw this was induced from, so the same seed can rebuild the handout.
     pub seed: u64,
     pub handout_size: usize,
     pub induced_by: String,
     pub subjects: Vec<Induced>,
 }
 
-/// Game, draw and review count come from the handout at ingest, not the model: a restated
-/// seed can be mistyped and discard a good reading.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Returned {
     pub induced_by: String,
@@ -49,8 +37,6 @@ pub struct Refused {
     pub reason: String,
 }
 
-/// A subject that breaks a rule is refused whole, never kept with a note or with its bad
-/// evidence subtracted.
 #[must_use]
 pub fn check(returned: &Returned, handout_ids: &[String]) -> (Vec<Induced>, Vec<Refused>) {
     let known: std::collections::HashSet<&str> = handout_ids.iter().map(String::as_str).collect();
@@ -94,8 +80,6 @@ pub fn check(returned: &Returned, handout_ids: &[String]) -> (Vec<Induced>, Vec<
             continue;
         }
 
-        // A review cited twice is one review, and citing it twice is untidy rather than
-        // dishonest. Citing one the handout never held is the thing that refuses a subject.
         let mut cited: Vec<&String> = subject.evidence.iter().collect();
         cited.sort();
         cited.dedup();
@@ -146,8 +130,6 @@ pub fn default_path(app_id: u32) -> std::path::PathBuf {
 }
 
 /// # Errors
-///
-/// Fails only if the file is read and is malformed. A file that cannot be read is `None`.
 pub fn load(path: &Path) -> Result<Option<InducedSet>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
@@ -203,8 +185,6 @@ mod tests {
 
     #[test]
     fn evidence_the_handout_never_held_refuses_the_subject() {
-        // A model that cites review 99 in a handout of four is making it up, and a subject
-        // that rests on made-up reviews is not kept with the real ones subtracted.
         let (kept, refused) = check(
             &returned(vec![subject("mud", &["1", "2", "3", "99"])]),
             &handout(),
