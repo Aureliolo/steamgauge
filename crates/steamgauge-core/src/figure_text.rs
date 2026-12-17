@@ -1,6 +1,3 @@
-//! Text for the figures a person reads.
-
-/// A count with a comma between each group of three digits.
 #[must_use]
 pub fn thousands(count: u64) -> String {
     let digits = count.to_string();
@@ -14,27 +11,11 @@ pub fn thousands(count: u64) -> String {
     out
 }
 
-/// A share as a person reads it.
-///
-/// From 10% to 90% it reads in whole points. Nearer the ends it keeps a tenth, because an
-/// interval around a share holds a tenth of a point only there. Above 0 and under 0.1% it
-/// reads "<0.1%", and above 99.9% and under 100% it reads ">99.9%", so only 0 and 1 read as
-/// "0%" and "100%". A tenth of 0 is left out.
-///
-/// The share's shortest decimal text is what gets rounded, half up. Rounding the `f64` or a
-/// product of it would round a binary neighbour of the value the writer meant.
 #[must_use]
 pub fn percent(share: f64) -> String {
     written(share, false)
 }
 
-/// A rate with the two ends of its interval, all written at one precision.
-///
-/// The precision is a tenth where [`percent`] writes a tenth for any of the three, so an
-/// interval across 90% never reads "[90%, 90.1%]", and whole points otherwise. Where the ends
-/// would read alike, all three are written to a tenth. Where they read alike even then, the
-/// interval is too narrow to say anything the rate beside it does not, and the ends are `None`
-/// with the rate as [`percent`] writes it.
 #[must_use]
 pub fn percent_range(rate: f64, low: f64, high: f64) -> (String, Option<(String, String)>) {
     let mut tenths = [rate, low, high]
@@ -52,7 +33,6 @@ pub fn percent_range(rate: f64, low: f64, high: f64) -> (String, Option<(String,
     }
 }
 
-/// The rule behind [`percent`], with the tenth forced where `tenths` is set.
 fn written(share: f64, tenths: bool) -> String {
     if share.is_nan() || share <= 0.0 {
         return "0%".to_owned();
