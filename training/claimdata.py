@@ -1,9 +1,4 @@
-"""Loading labelled claims, and splitting them so a number means something.
-
-Games are split whole, because claims from one game are not independent and a random split would
-put a reviewer's words on both sides. Validation is what every choice is made against. Test is
-held out and read once, at the end.
-"""
+"""Loading labelled claims, and splitting them so a number means something."""
 
 from __future__ import annotations
 
@@ -13,11 +8,10 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 
-SUBJECTS: list[str] = []  # filled from the data, then asserted against the sheet
+SUBJECTS: list[str] = []
 POLARITIES = ["praise", "complaint", "neutral"]
 DEFAULT_WEIGHT = 0.7
 CONFIDENCE_WEIGHT = {"high": 1.0, "medium": DEFAULT_WEIGHT, "low": 0.4}
-# Fewer games than this cannot be split into train, validation and test by game.
 MIN_GAMES_TO_SPLIT = 3
 
 
@@ -37,39 +31,22 @@ class Claim:
     review_id: str
     claim_index: int
     subset: str
-    # A second labeller's answer to the same claim, where the set was read twice. A difference
-    # means the sheet did not settle it.
     second_subject: str | None = None
     second_polarity: str | None = None
-    # Whether the store lists the game as VR-only: the one game fact the labeller, and so the
-    # model, is told. None in an export written before it was recorded.
     headset_only: bool | None = None
-    # Every other subject the claim covers, as (subject, polarity) pairs. None means the sheet
-    # did not ask, which is not the same as none: silence is not absence.
     also: tuple[tuple[str, str], ...] | None = None
 
     def covers(self) -> dict[str, str] | None:
-        """Every subject the claim covers with its polarity, or None if only the first is known."""
         if self.also is None:
             return None
         return {self.subject: self.polarity, **dict(self.also)}
 
     @property
     def weight(self) -> float:
-        """The labeller's confidence as a loss weight.
-
-        A truthful "low" is worth more than a confident wrong answer, so it is down-weighted
-        rather than dropped.
-        """
         return CONFIDENCE_WEIGHT.get(self.confidence, DEFAULT_WEIGHT)
 
 
 def _offset_in(review: str, claim: str, exported: int | None) -> int:
-    """Where the claim starts in the review, as a Python string index.
-
-    The exporter counts bytes. Searching for the text is the fallback for older label sets and
-    finds the first copy of a repeated claim.
-    """
     if exported is None:
         return review.find(claim)
     return len(review.encode("utf-8")[:exported].decode("utf-8", "ignore"))
@@ -117,11 +94,6 @@ def load(path: str | Path) -> list[Claim]:
 
 
 def headset_told(claims: list[Claim]) -> bool:
-    """Whether the model is told which games are VR-only.
-
-    All or nothing: a game missing the fact would read as played on a screen, a guess the label
-    never made. An export that predates the fact carries it for none.
-    """
     missing = sorted({claim.app_id for claim in claims if claim.headset_only is None})
     if len(missing) == len({claim.app_id for claim in claims}):
         return False
@@ -135,10 +107,6 @@ def headset_told(claims: list[Claim]) -> bool:
 
 
 def labels_newer_than(export: str | Path, reference: str | Path) -> list[Path]:
-    """The label files written after the export was, which the export therefore lacks.
-
-    The file's own age is the only sign that an export on disk is stale.
-    """
     export = Path(export)
     if not export.is_file():
         return []
@@ -149,10 +117,6 @@ def labels_newer_than(export: str | Path, reference: str | Path) -> list[Path]:
 
 
 def load_pool(path: str | Path) -> list[Claim]:
-    """Reads the JSONL that `steamgauge export-pool` writes: claims nobody has labelled.
-
-    A blank subject never reaches a loss: a pool row is scored against a teacher's answer.
-    """
     claims: list[Claim] = []
     with Path(path).open(encoding="utf-8") as handle:
         for line in handle:
@@ -185,7 +149,6 @@ def load_pool(path: str | Path) -> list[Claim]:
 
 
 def fingerprint(claims: list[Claim]) -> str:
-    """A hash of the label set, recorded with every run so two runs' data can be told apart."""
     digest = hashlib.sha256()
     for claim in sorted(claims, key=lambda c: (c.app_id, c.review_id, c.claim_index)):
         digest.update(
@@ -211,18 +174,10 @@ def split_by_game(
     fold: int | None = None,
     folds: int = 5,
 ) -> tuple[list[Claim], list[Claim], list[Claim]]:
-    """Splits whole games, never claims, so a score is about a game nobody trained on.
-
-    Below the minimum game count it holds out reviews instead, a weaker guarantee. A `fold`
-    replaces validation with one cross-validation fold of the non-held-out games.
-    """
     games = sorted({claim.app_id for claim in claims})
     if len(games) < MIN_GAMES_TO_SPLIT:
         return _split_by_review(claims, seed, shares)
 
-    # A game's role comes from its own id and the seed, never from which other games are
-    # labelled, so adding a game cannot change which games the model is measured on. Fixed hash
-    # thresholds hold the shares only in expectation, so the floor below keeps a set from none.
     placed = {app_id: place(app_id, seed) for app_id in games}
     test_share = shares.test
     test_games = {app_id for app_id, at in placed.items() if at < test_share}
@@ -257,11 +212,6 @@ def split_by_game(
 
 
 def folds_over(games: list[int], seed: int, folds: int) -> dict[int, int]:
-    """Deals the games into cross-validation folds, round-robin in hash order.
-
-    Unlike the held-out and validation roles, a fold need not depend on the game alone, and
-    hashing each game independently can leave a fold empty. Adding a game reshuffles the folds.
-    """
     ordered = sorted(
         games, key=lambda app_id: hashlib.sha256(f"fold:{seed}:{app_id}".encode()).digest()
     )
@@ -269,10 +219,6 @@ def folds_over(games: list[int], seed: int, folds: int) -> dict[int, int]:
 
 
 def place(app_id: int, seed: int) -> float:
-    """Where a game sits in [0, 1), from its id and the seed alone.
-
-    SHA-256, because Python's string hash is salted per process.
-    """
     digest = hashlib.sha256(f"{seed}:{app_id}".encode()).digest()
     return int.from_bytes(digest[:8], "big") / 2**64
 

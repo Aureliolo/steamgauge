@@ -38,11 +38,6 @@ type Ranked = list[tuple[str, int]]
 
 
 def rates(truth: IntArray, predicted: IntArray, index: int) -> tuple[float, float, int, int]:
-    """Return precision, recall, support and the count predicted for one subject.
-
-    Written out rather than imported so this runs without sklearn, which the training
-    environment does not otherwise need.
-    """
     said = predicted == index
     is_it = truth == index
     hit = (said & is_it).sum()
@@ -58,7 +53,6 @@ def confusions(
     subjects: list[str],
     most: int = 4,
 ) -> tuple[Ranked, Ranked]:
-    """Return the subjects this one is mistaken for, and the ones mistaken for it."""
     became = np.bincount(
         predicted[(truth == index) & (predicted != index)], minlength=len(subjects)
     )
@@ -74,10 +68,6 @@ def confusions(
 def _load(
     args: argparse.Namespace,
 ) -> tuple[FloatArray, IntArray, list[str], str, list[claimdata.Claim]]:
-    """The logits, truth, subjects, a description of the source and the claims behind them.
-
-    Fold files carry no claims, so the list is empty when `--oof` is given.
-    """
     validation: list[claimdata.Claim] = []
     if args.oof:
         logits, truth, _, subjects = pooled_folds(Path(args.oof).glob("*.npz"))
@@ -96,7 +86,6 @@ def _load(
 
 
 def main() -> None:
-    """Print each subject's confusions and, for one subject, its most confident mistakes."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=str(HERE.parent / "models" / "game-review-reader"))
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
@@ -141,16 +130,11 @@ def main() -> None:
     print("  labelled it, read as:  " + ", ".join(f"{n} {c:,}" for n, c in became))
     print("  read as it, labelled:  " + ", ".join(f"{n} {c:,}" for n, c in came_from))
 
-    # What the reader actually said it about, most confidently first, because the confident
-    # mistakes are the ones a threshold cannot catch and are what a boundary problem looks
-    # like from the inside.
     wrong = np.flatnonzero((predicted == index) & (truth != index))
     print(
         f"\n  the {min(args.examples, len(wrong)):,} most confident of its {len(wrong):,} mistakes"
     )
     if not validation:
-        # The fold files carry the logits and the claim's name, never its text: what a review
-        # says is not written into this repository, and a diagnostic is not a reason to start.
         print("    (the text is not in the fold files; re-run without --oof to read them)")
         return
     for at in wrong[np.argsort(-confidence[wrong])][: args.examples]:

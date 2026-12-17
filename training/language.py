@@ -33,10 +33,6 @@ HERE = Path(__file__).resolve().parent
 
 
 def wilson(hits: int, total: int, z: float = 1.959963985) -> tuple[float, float]:
-    """The interval a rate from this many claims is entitled to claim.
-
-    The same one the Rust side prints beside every rate.
-    """
     if not total:
         return (0.0, 1.0)
     p = hits / total
@@ -60,9 +56,6 @@ def _print_gaps(enough: list[Row]) -> None:
         f"against english at {100 * english[2]:.1f}%, the measured spread runs from "
         f"{worst[1]} at {100 * worst[2]:.1f}% to {best[1]} at {100 * best[2]:.1f}%"
     )
-    # A gap that shrinks once the hedged claims are dropped was partly the labelling. One that
-    # survives is the reading. They want different work and the difference is not visible in an
-    # agreement figure, which is the whole reason this column exists.
     print("\nhow much of each gap survives on the claims the labeller was sure of:")
     for _, name, rate, _, _, clean, _ in sorted(enough, key=operator.itemgetter(2)):
         if name == "english":
@@ -95,9 +88,6 @@ def main() -> None:
     review_ids = np.concatenate([part["review_id"] for part in parts])
     claim_index = np.concatenate([part["claim_index"] for part in parts])
 
-    # The language lives with the label, not the logits, so they are joined on the claim the
-    # labeller was shown. The labeller's doubt comes across too: it and a badly read language
-    # look identical in an agreement figure.
     labelled = {
         (claim.review_id, claim.claim_index): claim for claim in claimdata.load(Path(args.data))
     }
@@ -105,8 +95,6 @@ def main() -> None:
         labelled.get((str(rid), int(at))) for rid, at in zip(review_ids, claim_index, strict=True)
     ]
     languages = np.array([one.language if one else "" for one in beside])
-    # What the labeller was sure of: not contested, and not hedged. Scoring the reader against a
-    # label its author doubted measures the doubt as much as the reading.
     settled = np.array(
         [bool(one and not one.ambiguous and one.confidence == "high") for one in beside]
     )
