@@ -1,8 +1,3 @@
-//! The window.
-//!
-//! A thin front for the core the pipeline runs: a command here may read the library, start a stage
-//! and report. It may not decide anything a number depends on.
-
 mod cockpit;
 mod current_format;
 mod data_export;
@@ -73,11 +68,9 @@ struct Found {
     positive: u64,
     negative: u64,
     verdict: String,
-    /// Lets the window offer to continue a crawl rather than silently start one that resumes.
     held: bool,
 }
 
-/// Named after what exists on disk, since an interrupted stage leaves the previous one intact.
 fn stage_of(dir: &Path, app_id: u32) -> &'static str {
     let Ok(snapshot) = embed::latest_snapshot(dir, app_id) else {
         return "crawled";
@@ -136,8 +129,6 @@ fn library(app: AppHandle) -> Shelf {
 
 #[tauri::command]
 async fn look_up(app: AppHandle, app_id: u32) -> Result<Found, String> {
-    // A search waits seconds, not the half hour a crawl will: whoever typed the id would rather
-    // hear that Steam is refusing than watch the box wait.
     let client = SteamClient::new(DEFAULT_PACE)
         .map_err(text)?
         .with_patience(Duration::from_secs(30));
@@ -154,7 +145,6 @@ async fn look_up(app: AppHandle, app_id: u32) -> Result<Found, String> {
     })
 }
 
-/// One shared client, so a library's worth of pictures and a typed search keep one pace.
 fn store() -> Result<&'static SteamClient, String> {
     static STORE: OnceLock<SteamClient> = OnceLock::new();
     if let Some(client) = STORE.get() {
@@ -173,8 +163,6 @@ async fn find_games(words: String) -> Result<Vec<Listing>, String> {
 
 const ART_RETRY: Duration = Duration::from_hours(24 * 7);
 
-/// Cached in the cache folder after the first fetch. An empty file means the store had none, and
-/// is asked again after a week.
 #[tauri::command]
 async fn art(app: AppHandle, app_id: u32) -> Result<tauri::ipc::Response, String> {
     art_bytes(&app, app_id).await.map(tauri::ipc::Response::new)
@@ -206,9 +194,7 @@ async fn art_bytes(app: &AppHandle, app_id: u32) -> Result<Vec<u8>, String> {
 #[derive(Debug, Clone, Serialize)]
 struct ReaderChoice {
     name: &'static str,
-    /// Known only where some size has been read here in the language asked for, and a game is named.
     seconds: Option<f64>,
-    /// Relative to the fastest size, and known before anything has been read here.
     times: f64,
 }
 
@@ -218,8 +204,6 @@ struct ReadOffer {
     download_bytes: u64,
     published: bool,
     here: bool,
-    /// The sizes to choose from, smallest first. Empty where a card is reached, because the card
-    /// decides.
     choices: Vec<ReaderChoice>,
 }
 
@@ -283,11 +267,8 @@ struct Subject {
     top_rate: Option<f64>,
     bias: Option<f64>,
     positive: Option<f64>,
-    /// Present only where this game has labels and the model finds the subject better than chance.
     corrected: Option<f64>,
-    /// A subject the model misses most of has a rate that is a floor, which the window marks.
     found: Option<f64>,
-    /// Empty where nothing stands out, which is what a thin side shows.
     praised_terms: Vec<steamgauge_core::said::Term>,
     criticised_terms: Vec<steamgauge_core::said::Term>,
 }
@@ -299,8 +280,6 @@ struct Measured {
     agreement: Option<f64>,
     low: Option<f64>,
     high: Option<f64>,
-    /// Labelled claims with no claim in the download: cut differently by this build, or their
-    /// review edited or removed. The figure beside them is over fewer claims than the set holds.
     unjoined: u64,
 }
 
@@ -318,23 +297,14 @@ struct Reading {
     positive_baseline: Option<f64>,
     model: String,
     threshold: f32,
-    /// What stands out, as the writer put it from the themes: `None` where it has not written
-    /// for these themes, empty where it wrote nothing the themes bear out.
     paragraph: Option<String>,
-    /// Needs the game prepared for search by meaning.
     themes: Option<SaidMost>,
-    /// Lets the window say the counts describe the corpus as it was.
     swept_since: Option<i64>,
     subjects: Vec<Subject>,
     measured: Option<Measured>,
-    /// True when this game's labels are in the model's weights, so it is not measured.
     learned: bool,
-    /// The model's record on games it never saw, so the window can say what the rates of a game
-    /// without labels are worth.
     held_out: Option<steamgauge_core::reader::HeldOut>,
-    /// Fewer than two and there is no line to draw.
     months: Vec<MonthOut>,
-    /// Over the whole capture rather than the counted language.
     languages: Vec<Language>,
     who: who::Overview,
 }
@@ -349,19 +319,14 @@ struct SaidMost {
 struct ThemeOut {
     subject: &'static str,
     subject_label: &'static str,
-    /// How `claims_behind` names it.
     theme: usize,
     label: String,
-    /// The claim nearest its centre, where it says more than the label does.
     quote: Option<String>,
     reviews: u64,
-    /// Of the reviews the reading counted.
     share: Option<f64>,
     also_in: Vec<&'static str>,
 }
 
-/// A point said under a handful of subjects is a pattern, past that the names are a list nobody
-/// reads.
 const ALSO_IN_SHOWN: usize = 3;
 
 fn said_most(snapshot: &Path, reviews: u64) -> Option<SaidMost> {
@@ -400,12 +365,9 @@ fn said_most(snapshot: &Path, reviews: u64) -> Option<SaidMost> {
 
 #[derive(Debug, Clone, Serialize)]
 struct MonthOut {
-    /// `2024-02`, which sorts.
     label: String,
-    /// `February 2024`, which reads.
     name: String,
     reviews: u64,
-    /// Share recommending the game, or none for a month too small to carry a rate.
     positive: Option<f64>,
 }
 
@@ -454,7 +416,6 @@ fn subject_row(
     }
 }
 
-/// Needs labels enough to correct by, and a model that finds the subject better than chance.
 fn corrected_share(
     agreement: Option<&steamgauge_core::ClaimAgreement>,
     subject: &str,
@@ -464,8 +425,6 @@ fn corrected_share(
     agreement?.corrected_share(subject, claims, of_claims)
 }
 
-/// A game the reader trained on would only recite its labels, so only a game it did not train on
-/// gets an agreement. Without one the window says it cannot tell how often the model is wrong.
 fn measurement(dir: &Path, app_id: u32) -> (bool, Option<steamgauge_core::ClaimAgreement>) {
     let reference = steamgauge_core::claimset::default_reference_dir(app_id);
     let labelled = reference.join("labels.json").is_file();
@@ -570,8 +529,6 @@ fn reading(app: AppHandle, app_id: u32) -> Result<Reading, String> {
     })
 }
 
-/// Carries no polarity or confidence, because the reader that counts the table never classified
-/// these reviews under the subject.
 #[derive(Debug, Clone, Serialize)]
 struct Quoted {
     review_id: String,
@@ -589,13 +546,10 @@ struct InducedOut {
     label: String,
     description: String,
     refines: Option<String>,
-    /// Can be more than are quoted.
     found_in: usize,
     reviews: Vec<Quoted>,
 }
 
-/// Separate from the reading because it walks the capture for the quoted reviews, and a game is
-/// selected far more often than this is read.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -671,8 +625,6 @@ type Wanted = (String, steamgauge_core::claims::Span, String, f32);
 
 type Filed = (steamgauge_core::claims::Span, String, f32);
 
-/// Off the window's thread, because a term or a kind of reviewer is found by walking the whole
-/// capture, and a window that stops answering for that long is a window a person force-quits.
 #[tauri::command]
 #[expect(
     clippy::too_many_arguments,
@@ -762,7 +714,6 @@ fn evidence(snapshot: &Path, app_id: u32, wanted: Vec<Wanted>) -> Result<Vec<Evi
 
 #[derive(Debug, Clone, Serialize)]
 struct SaidUnder {
-    /// `declined` for the claims the reader put no subject on.
     id: &'static str,
     label: &'static str,
     claims: u64,
@@ -772,7 +723,6 @@ struct SaidUnder {
 struct Searched {
     query: String,
     reviews: u64,
-    /// Of the reviews the reading counted, like every other rate on the page.
     share: Option<f64>,
     claims: u64,
     praise: u64,
@@ -785,8 +735,6 @@ struct Searched {
     page: Vec<Evidence>,
 }
 
-/// `side` and `subject` narrow the page and nothing else: the counts are always of every claim that
-/// says it.
 #[tauri::command]
 #[expect(
     clippy::too_many_arguments,
@@ -858,13 +806,10 @@ async fn search_game(
     .map_err(text)?
 }
 
-/// Holds the readings file's time, so a game read again since is searched again.
 type ReadingsKey = (PathBuf, Option<std::time::SystemTime>);
 
 type SearchKey = (ReadingsKey, steamgauge_core::search::Phrase);
 
-/// One of each, not a history. Loading readings is most of a search, and a search is asked again as
-/// pages turn, but a game's every hit for a common word is tens of megabytes.
 #[derive(Default)]
 struct Searching {
     readings: Option<(ReadingsKey, Arc<steamgauge_core::search::Readings>)>,
@@ -874,8 +819,6 @@ struct Searching {
 #[derive(Default)]
 struct LastSearch(Arc<Mutex<Searching>>);
 
-/// Holds the lock while searching. The words and the meaning are asked at once and the meaning
-/// leaves out what the words found, so whichever comes second waits for the first one's search.
 fn words_found(
     last: &Mutex<Searching>,
     snapshot: &Path,
@@ -909,7 +852,6 @@ fn words_found(
     Ok(said)
 }
 
-/// Each takes seconds to load, which a search or a queue of games would otherwise spend every time.
 #[derive(Default)]
 struct Models {
     encoder: Kept<steamgauge_core::search_models::SearchEncoder>,
@@ -924,7 +866,6 @@ impl Models {
         self.reader.let_go_if_idle();
     }
 
-    /// Waits for whoever is using one, so the next use loads what a fetch just put on disk.
     fn let_go_of_search(&self) {
         self.encoder.let_go();
         self.reranker.let_go();
@@ -952,7 +893,6 @@ struct MeaningOffer {
     download_bytes: u64,
     every_game: bool,
     job: Option<u64>,
-    /// `prepare` on a card, where it is minutes. `wait` on a processor, where it is hours.
     recommended: &'static str,
 }
 
@@ -1044,8 +984,6 @@ struct NearClaim {
     evidence: Evidence,
 }
 
-/// Refuses a search while any byte of the pinned search models is still to fetch. The vectors
-/// were made by the pinned encoder, and a query embedded by another release lands elsewhere.
 fn search_models_are_here(bytes_left: u64) -> Result<(), String> {
     if bytes_left > 0 {
         return Err(
@@ -1070,7 +1008,6 @@ async fn search_by_meaning(
         search_models::{ENCODER, RERANKER, SHOWN_FROM, SearchEncoder, SearchReranker, candidates},
     };
 
-    /// Past this the claims are the least near of the near.
     const MOST: usize = 50;
 
     let dir = library_dir(&app);
@@ -1084,8 +1021,6 @@ async fn search_by_meaning(
         let mut reranking = reranker.lock()?;
         let reranker = reranking.get(&cache, SearchReranker::load)?;
         let wanted = {
-            // A preparation holds the encoder for as long as it runs, which on a processor is
-            // hours, and a search that waited for it would look like one that had hung.
             let mut slot = encoder.try_lock()?.ok_or_else(|| {
                 "a game is being prepared; search by meaning is back when it finishes or is \
                  stopped"
@@ -1121,8 +1056,6 @@ async fn search_by_meaning(
             .into_iter()
             .map(|claim| (claim.review_id, claim.at, claim.polarity, claim.confidence))
             .collect();
-        // A review edited since its vectors were made may no longer say at those bytes what
-        // was embedded, and a claim quoted from the wrong bytes is worse than one not shown.
         let near: Vec<NearClaim> = evidence(&snapshot, app_id, wanted)?
             .into_iter()
             .filter_map(|found| {
@@ -1141,7 +1074,6 @@ async fn search_by_meaning(
             .zip(near)
             .filter(|(score, _)| *score >= SHOWN_FROM)
             .collect();
-        // Stable, so claims the reranker scores alike keep the embedding's order.
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
         Ok(ranked.into_iter().take(MOST).map(|(_, one)| one).collect())
     })
@@ -1232,8 +1164,6 @@ fn claims_under(
     Ok((total, wanted))
 }
 
-/// Only the capture says what a claim says, so it is walked once per page rather than once per
-/// review, which on a million reviews is the difference between a click and a wait.
 fn claims_using(
     snapshot: &Path,
     narrowed: &Narrowed<'_>,
@@ -1296,12 +1226,8 @@ pub(crate) fn mcp_tool_list() -> rmcp::model::ListToolsResult {
 }
 
 /// # Errors
-///
-/// Fails if the webview cannot be created.
 pub(crate) fn run() -> anyhow::Result<()> {
     tauri::Builder::default()
-        // First, so a second copy brings this one's window forward before it starts anything of
-        // its own.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             mcp::bring_forward(app);
         }))
@@ -1321,8 +1247,6 @@ pub(crate) fn run() -> anyhow::Result<()> {
             cockpit::check_when_due(app.handle());
             newer::remember_opening(app.handle());
             newer::check_on_opening(app.handle());
-            // The library is kept up to date only while the app is open. It may stay open for days,
-            // so the check for a newer release runs here too.
             let open = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 loop {
@@ -1729,7 +1653,6 @@ mod tests {
             read_report(&serde_json::json!({"reviews": 200, "top_helpful": 20, "claims": 1000}));
         let agreement = agreeing();
         let row = subject_row(&found, &counted("bugs", 100, 5, 300), Some(&agreement));
-        // Observed 0.3, false positives 0.2 and sensitivity 0.6: (0.3 - 0.2) / (0.6 - 0.2).
         assert!(
             (row.corrected.unwrap() - 0.25).abs() < 1e-9,
             "{:?}",

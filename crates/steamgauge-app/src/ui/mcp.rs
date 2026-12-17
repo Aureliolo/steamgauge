@@ -1,8 +1,3 @@
-//! The app as a Model Context Protocol server: every tool is something the window can do, called
-//! through the same function the window's command is, so a client and a person can never be
-//! offered different things. A client reaches it through `steamgauge mcp` (see `crate::mcp`),
-//! and only while the window is open: closing the window closes the app, clients or not.
-
 use std::{io, path::Path, pin::Pin, sync::LazyLock};
 
 use base64::Engine as _;
@@ -32,7 +27,6 @@ use super::{
 };
 use crate::mcp::{rendezvous, socket_name};
 
-/// What a client is told the server is for, before it has looked at a single tool.
 const INSTRUCTIONS: &str = "SteamGauge downloads every Steam review of a game and reads each \
 claim in them with a model on this machine, then shows what players praise and criticise, with \
 the reviews behind every figure. Each tool here is something the SteamGauge window can do, and \
@@ -44,14 +38,10 @@ behind them. show puts a \
 page in front of the person. SteamGauge answers only while its window is open. When a tool says it \
 is not open, ask the person to open it rather than trying to start it.";
 
-/// What a tool does to the app, which tells a client how carefully to call it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Effect {
-    /// Only looks: nothing on disk or in the window changes.
     Looks,
-    /// Starts work or changes what is kept, and nothing is lost by it.
     Changes,
-    /// Removes something that has to be downloaded or worked out again to get back.
     Removes,
 }
 
@@ -62,7 +52,6 @@ impl Effect {
             .destructive(self == Self::Removes)
     }
 
-    /// Whether the page on screen has to draw itself again after the tool ran.
     fn steers(self) -> bool {
         self != Self::Looks
     }
@@ -76,7 +65,6 @@ struct Entry {
     call: Box<dyn Fn(AppHandle, JsonObject) -> Answer + Send + Sync>,
 }
 
-/// A tool whose answer is given as it is.
 fn answering<A, F, Fut>(
     name: &'static str,
     effect: Effect,
@@ -103,7 +91,6 @@ where
     }
 }
 
-/// A tool whose answer is what the window's command returns, as JSON.
 fn tool<A, R, F, Fut>(name: &'static str, effect: Effect, description: &'static str, f: F) -> Entry
 where
     A: DeserializeOwned + JsonSchema + Send + 'static,
@@ -122,8 +109,6 @@ where
     })
 }
 
-/// A window command that works on the window's thread, run on a blocking one here so a client's
-/// call never holds up the server's.
 async fn off_thread<R: Send + 'static>(
     work: impl FnOnce() -> R + Send + 'static,
 ) -> Result<R, String> {
@@ -132,14 +117,12 @@ async fn off_thread<R: Send + 'static>(
         .map_err(text)
 }
 
-/// As [`off_thread`], for a command that can fail.
 async fn off_thread_trying<R: Send + 'static>(
     work: impl FnOnce() -> Result<R, String> + Send + 'static,
 ) -> Result<R, String> {
     off_thread(work).await?
 }
 
-/// The arguments of a tool that takes none.
 mod nothing {
     #![expect(
         clippy::empty_enums,
@@ -192,10 +175,8 @@ struct ReadingAsked {
     languages: bool,
 }
 
-/// How many themes a side `reading` gives when not asked for a number.
 const THEMES_GIVEN: usize = 10;
 
-/// A reading cut to what was asked for.
 fn as_asked(found: &impl Serialize, asked: &ReadingAsked) -> Result<serde_json::Value, String> {
     let mut reading = serde_json::to_value(found).map_err(text)?;
     let Some(fields) = reading.as_object_mut() else {
@@ -234,10 +215,8 @@ struct WorkAsked {
     jobs: Option<usize>,
 }
 
-/// How many jobs of each state `work` gives when not asked for a number.
 const JOBS_GIVEN: usize = 10;
 
-/// The board cut to what was asked for, with how many of each state were left out.
 fn work_as_asked(board: Vec<work::Job>, asked: &WorkAsked) -> serde_json::Value {
     let board: Vec<work::Job> = board
         .into_iter()
@@ -523,7 +502,6 @@ impl Show {
     }
 }
 
-/// The picture's type, from its first bytes: the store serves JPEG, and anything else is said.
 const fn picture_type(bytes: &[u8]) -> &'static str {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => "image/png",
@@ -973,7 +951,6 @@ fn tool_called(name: &str) -> Option<&'static Entry> {
     TOOLS.iter().find(|entry| entry.tool.name == name)
 }
 
-/// One client's server: what it answers is the app's, so every client is served the same app.
 #[derive(Clone)]
 pub(super) struct Server {
     app: AppHandle,
@@ -985,7 +962,6 @@ impl Server {
     }
 }
 
-/// Every tool as the documentation describes it.
 pub(crate) fn reference() -> Vec<crate::reference::Tool> {
     entries()
         .into_iter()
@@ -1063,7 +1039,6 @@ impl ServerHandler for Server {
         };
         let answer = (entry.call)(self.app.clone(), request.arguments.unwrap_or_default()).await;
         if entry.effect.steers() {
-            // The page on screen draws itself again, so the person sees what was done.
             let _ = self.app.emit("steered", ());
         }
         Ok(match answer {
@@ -1074,7 +1049,6 @@ impl ServerHandler for Server {
     }
 }
 
-/// Brings the window forward.
 pub(super) fn bring_forward(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -1083,7 +1057,6 @@ pub(super) fn bring_forward(app: &AppHandle) {
     }
 }
 
-/// Shows the window and starts the server, which lasts as long as the app does.
 pub(super) fn start(app: &AppHandle) {
     bring_forward(app);
     let listening = app.clone();
@@ -1102,9 +1075,6 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// A pipe only this user can reach. Its name is drawn at random each time the app opens and is
-/// told only through the user's own folder, so nobody else can find it or take it first. Pipes
-/// refuse other machines, and other users are given read access alone, which sends nothing.
 #[cfg(windows)]
 fn bind(_local: &Path) -> io::Result<(Listener, String)> {
     let mut drawn = [0_u8; 16];
@@ -1116,7 +1086,6 @@ fn bind(_local: &Path) -> io::Result<(Listener, String)> {
     Ok((listener, written))
 }
 
-/// A socket file in a folder only this user may enter.
 #[cfg(unix)]
 fn bind(local: &Path) -> io::Result<(Listener, String)> {
     use std::os::unix::fs::PermissionsExt as _;
@@ -1153,7 +1122,6 @@ async fn serve(app: AppHandle, stream: Stream) {
 mod tests {
     use super::*;
 
-    /// The names the window's commands are registered under, read from the registration itself.
     fn window_commands() -> Vec<String> {
         let source = include_str!("mod.rs");
         let list = source
@@ -1479,7 +1447,6 @@ mod tests {
         assert_eq!(hex(&[0, 15, 255]), "000fff");
     }
 
-    /// A folder of its own for one test. It stands in for the app's local data.
     fn folder() -> std::path::PathBuf {
         let mut drawn = [0_u8; 8];
         getrandom::fill(&mut drawn).unwrap();
@@ -1488,8 +1455,6 @@ mod tests {
         folder
     }
 
-    /// Connects as a client of the given era to what `steamgauge mcp` serves, with no app open,
-    /// and lists the tools.
     async fn tools_seen_by(lifecycle: rmcp::service::ClientLifecycleMode) -> Vec<String> {
         let (server_end, client_end) = tokio::io::duplex(1 << 16);
         let local = folder();
@@ -1534,8 +1499,6 @@ mod tests {
         assert_eq!(seen, every_tool());
     }
 
-    /// An open app as the bridge meets it: a server on the socket the rendezvous names, which
-    /// answers every call with the tool's name.
     struct Open;
 
     impl ServerHandler for Open {
@@ -1555,7 +1518,6 @@ mod tests {
         }
     }
 
-    /// Opens a stand-in app on `local` that serves one connection, and returns what ends it.
     fn open_app(local: &Path) -> tokio::task::JoinHandle<()> {
         let (listener, written) = bind(local).unwrap();
         std::fs::write(rendezvous(local), written).unwrap();
@@ -1611,8 +1573,6 @@ mod tests {
         assert_eq!(text, crate::mcp::CLOSED);
     }
 
-    /// What a client of the given era receives for a call made through `steamgauge mcp` to an
-    /// open app.
     async fn call_seen_by(lifecycle: rmcp::service::ClientLifecycleMode) -> CallToolResult {
         let local = folder();
         let _app = open_app(&local);
