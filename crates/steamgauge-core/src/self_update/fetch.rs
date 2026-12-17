@@ -1,8 +1,3 @@
-//! Fetches a release's file, its build provenance and the root Sigstore checks signatures against.
-//!
-//! Nothing fetched is trusted for where it came from: the file is trusted once [`super::verify()`]
-//! says so, and the provenance and root carry their own signatures.
-
 use std::{io::Write, path::Path, time::Duration};
 
 use sha2::{Digest as _, Sha256};
@@ -10,12 +5,9 @@ use sigstore_verify::trust_root::{TrustedRoot, TufBootstrap, TufConfig};
 
 use super::verify::{Refusal, embedded_root};
 
-/// GitHub everywhere but in a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origins {
-    /// Release files, as `<downloads>/v<version>/<name>`.
     pub downloads: String,
-    /// The attestations API, as `<attestations>/sha256:<digest>`.
     pub attestations: String,
     pub tuf: String,
 }
@@ -42,22 +34,13 @@ pub fn provenance_name(version: &semver::Version) -> String {
     format!("steamgauge-{version}.provenance.sigstore.json")
 }
 
-/// The largest file an update downloads. The biggest installer is tens of megabytes. This only
-/// stops a server that never stops sending from filling the disk.
 pub const MOST: u64 = 1 << 30;
 
-/// The largest provenance read: a bundle is about thirteen kilobytes, and the attestations API's
-/// answer wraps a few of them.
 const MOST_PROVENANCE: u64 = 4 << 20;
 
-/// Long enough for a slow line to make progress, short enough that a dead one is given up.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// Follows redirects only to HTTPS: GitHub serves release files from another host.
-///
 /// # Errors
-///
-/// Fails where no TLS client can be built.
 pub fn client() -> reqwest::Result<reqwest::Client> {
     crate::http::builder()
         .user_agent(concat!("steamgauge/", env!("CARGO_PKG_VERSION")))
@@ -76,13 +59,10 @@ pub fn client() -> reqwest::Result<reqwest::Client> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Hop {
     Follow,
-    /// The redirect itself is the answer, which a download takes for a failure.
     Stop,
     TooMany,
 }
 
-/// The redirect after `previous` others, to an address of `scheme`: followed to HTTPS, ten at
-/// most, as a browser would.
 fn hop(previous: usize, scheme: &str) -> Hop {
     if previous >= 10 {
         Hop::TooMany
@@ -96,14 +76,11 @@ fn hop(previous: usize, scheme: &str) -> Hop {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetched {
     pub bytes: u64,
-    /// Lower-case hex, taken over the bytes as they were written.
     pub sha256: String,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Failed {
-    /// The causes are in the message rather than behind `source`, so that a report walking the
-    /// chain does not print them twice.
     #[error("{}", crate::http::explained(.0))]
     Http(reqwest::Error),
     #[error("the file could not be written: {0}")]
@@ -120,11 +97,7 @@ impl From<reqwest::Error> for Failed {
     }
 }
 
-/// Hashes every byte as it is written, and reports bytes arrived of bytes announced.
-///
 /// # Errors
-///
-/// Fails on a non-success status, on transport and write failures, and past `most` bytes.
 pub async fn download(
     http: &reqwest::Client,
     url: &str,
@@ -160,8 +133,6 @@ pub async fn download(
 }
 
 /// # Errors
-///
-/// Fails where `from` cannot be read.
 pub fn sha256_of(from: &mut impl std::io::Read) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0_u8; 1 << 16];
@@ -184,12 +155,7 @@ fn hex(bytes: &[u8]) -> String {
         })
 }
 
-/// An attestation given only as a link to a compressed blob is passed over: the release asset is
-/// where a bundle is read from, and the API is only asked where that is missing.
-///
 /// # Errors
-///
-/// Fails on an answer that is not the API's JSON.
 pub fn bundles_in_answer(answer: &[u8]) -> serde_json::Result<Vec<String>> {
     #[derive(serde::Deserialize)]
     struct Answer {
@@ -224,11 +190,7 @@ async fn small(request: reqwest::RequestBuilder) -> Option<Vec<u8>> {
     Some(body)
 }
 
-/// The release's own bundle first, then only if that is missing the ones GitHub's attestations
-/// API keeps, which allows sixty unauthenticated requests an hour per address.
 /// # Errors
-///
-/// Returns [`Refusal::NoProvenance`] when neither gives a bundle.
 pub async fn provenance(
     http: &reqwest::Client,
     origins: &Origins,
@@ -256,11 +218,7 @@ pub async fn provenance(
         .ok_or(Refusal::NoProvenance)
 }
 
-/// Sigstore's current root through TUF, else the cached copy verified offline, else the embedded
-/// one.
 /// # Errors
-///
-/// Fails only if the embedded root does not parse.
 pub async fn trusted_root(
     http: &reqwest::Client,
     origins: &Origins,

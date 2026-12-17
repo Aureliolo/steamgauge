@@ -1,9 +1,3 @@
-//! Updates this copy of `SteamGauge` to a newer release, with no signing key anywhere.
-//!
-//! A file is installed only when Sigstore build provenance proves this repository's release
-//! workflow built it at the tag of a newer release, under that file's name and with the digest it
-//! arrived with. The window decides when and shows progress.
-
 pub mod fetch;
 pub mod install;
 #[cfg(unix)]
@@ -20,11 +14,7 @@ pub use verify::{Arrived, Builder, RELEASE_BUILD, Refusal, verify};
 pub use semver::Version;
 use sigstore_verify::trust_root::TrustedRoot;
 
-/// The refusal given is the last bundle's, or [`Refusal::NoProvenance`] where there is none.
-///
 /// # Errors
-///
-/// Refuses a release no newer than `running` at once, whatever the other bundles say.
 pub fn verify_any(
     bundles: &[String],
     arrived: &Arrived<'_>,

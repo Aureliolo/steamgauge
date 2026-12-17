@@ -1,9 +1,3 @@
-//! The two models search by meaning runs.
-//!
-//! An encoder puts a game's claims and a search in one space, and a reranker reads the search and
-//! each claim near it together. Both are this project's own exports (`training/export_search.py`),
-//! pinned by hash and fetched from where published. A cached copy matching its pin needs no fetch.
-
 use std::path::{Path, PathBuf};
 
 use ndarray::Array2;
@@ -15,7 +9,6 @@ use crate::{
     model::{self, Asset, DownloadProgress},
 };
 
-/// The prompts both were trained to be asked in, shared with the export that checks them.
 #[derive(serde::Deserialize)]
 struct Prompts {
     instruction: String,
@@ -30,23 +23,15 @@ static PROMPTS: std::sync::LazyLock<Prompts> = std::sync::LazyLock::new(|| {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Model {
-    /// The cache directory, and what this machine's pace with the model is recorded under.
     pub name: &'static str,
-    /// Empty until published.
     pub repository: &'static str,
-    /// The commit it is fetched from. Empty until published.
     pub revision: &'static str,
-    /// The release tag that commit carries, to name it to a person. Empty until published.
     pub release: &'static str,
-    /// The Hub's origin, [`model::HUB`] everywhere but a test. After the three above, which
-    /// `training/publish.py` finds together to pin.
     pub hub: &'static str,
     graph: Asset,
     tokenizer: Asset,
 }
 
-// The pins are of the files `export_search.py` wrote and that are to be published. An export
-// run again is not byte for byte the same file, so these are the ones, not any export.
 pub const ENCODER: Model = Model {
     name: "search-encoder",
     repository: "Aureliolo/steamgauge-search-encoder",
@@ -89,25 +74,16 @@ pub const RERANKER: Model = Model {
 
 pub const DIMENSIONS: usize = 1024;
 
-/// Claims the reranker reads per search, on the device it runs on. A card reads a hundred.
-/// On a processor a hundred took 28 s, and the nearest 30 found as much in 8 s.
 #[must_use]
 pub fn candidates(device: &str) -> usize {
     if device == "cpu" { 30 } else { 100 }
 }
 
-/// A claim the reranker scores below this is not shown. On the judged pairs it keeps 93% of what
-/// was asked for and leaves out half of what was not.
 pub const SHOWN_FROM: f32 = 0.1;
 
-/// A claim, or a search in its instruction, is cut to this.
 const ENCODE_TOKENS: usize = 512;
-/// A search and a claim in the reranker's prompt, which is about sixty tokens on its own.
 const RERANK_TOKENS: usize = 320;
 pub const CLAIMS_A_RUN: usize = 64;
-/// On a card a batch is padded to at least this many tokens, then to the next power of two.
-/// `DirectML` prepares itself afresh for every new input shape, at hundreds of milliseconds a
-/// time, so a handful of shapes prepares a game more than twice as fast.
 const SHORTEST_ON_A_CARD: usize = 64;
 
 impl Model {
@@ -116,20 +92,16 @@ impl Model {
         cache_dir.join(self.name)
     }
 
-    /// What a game's vectors and themes are recorded as made by.
     #[must_use]
     pub fn pins(self) -> String {
         model::pins(&[self.tokenizer, self.graph])
     }
 
-    /// Only the files not here count.
     #[must_use]
     pub fn bytes_left(self, cache_dir: &Path) -> u64 {
         model::bytes_left(&[self.tokenizer, self.graph], &self.dir(cache_dir))
     }
 
-    /// Whether a fetch has hashed both files to their pins. A copy can be here before any fetch has
-    /// hashed it.
     #[must_use]
     pub fn fetched(self, cache_dir: &Path) -> bool {
         let dir = self.dir(cache_dir);
@@ -137,9 +109,6 @@ impl Model {
     }
 
     /// # Errors
-    ///
-    /// Fails if a file is missing or unpinned and the model has not been published, if a
-    /// fetched file does not match its pin, or on transport and filesystem failures.
     pub async fn ensure(
         self,
         cache_dir: &Path,
@@ -154,9 +123,6 @@ impl Model {
             revision: self.revision,
         };
         for asset in [self.tokenizer, self.graph] {
-            // A copy here that matches its pin is used without asking anyone. One that does not
-            // is fetched again, which before publication fails rather than running a file
-            // nothing vouches for.
             model::ensure_asset(&http, source, asset, &dir, &mut on_progress).await?;
         }
         Ok(())
@@ -170,9 +136,6 @@ impl Model {
         let pad = tokenizer
             .token_to_id("<|endoftext|>")
             .ok_or_else(|| Error::Tokenizer("no <|endoftext|> to pad with".to_owned()))?;
-        // Right padding to the longest of the batch, which is what the graph reads each row's
-        // last real token under. Only the id is set: the graph is handed ids, and the text a
-        // padded position would carry is read by nothing.
         tokenizer.with_padding(Some(PaddingParams {
             pad_id: pad,
             ..PaddingParams::default()
@@ -201,9 +164,6 @@ struct Loaded {
 }
 
 impl Loaded {
-    /// On a card every run is handed `rows` rows, the last filled with copies of its first text
-    /// that are thrown away, and a length from [`SHORTEST_ON_A_CARD`]'s few, since that costs less
-    /// than a new shape. A processor is handed only what there is.
     fn run(
         &mut self,
         texts: Vec<String>,
@@ -214,8 +174,6 @@ impl Loaded {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
-        // With the tokenizer's own special tokens: the encoder's closes every text with the end
-        // token its vector is read at, which is how the model was trained and exported.
         let encodings = self
             .tokenizer
             .encode_batch(texts, true)
@@ -237,8 +195,6 @@ impl Loaded {
     }
 }
 
-/// What one run of a graph is handed: `rows` texts of `cols` ids each with their mask, of which
-/// the first `kept` are answers and the rest filling.
 #[derive(Debug, PartialEq, Eq)]
 struct Run {
     ids: Vec<i64>,
@@ -304,8 +260,6 @@ impl std::fmt::Debug for SearchEncoder {
 
 impl SearchEncoder {
     /// # Errors
-    ///
-    /// Fails if the files are missing or corrupt, or the graph loads on no backend.
     pub fn load(cache_dir: &Path) -> Result<Self> {
         ENCODER.session(cache_dir, ENCODE_TOKENS).map(Self)
     }
@@ -316,19 +270,12 @@ impl SearchEncoder {
     }
 
     /// # Errors
-    ///
-    /// Fails if tokenisation or the forward pass fails.
     pub fn claims(&mut self, claims: &[String]) -> Result<Vec<Vec<f32>>> {
         self.0
             .run(claims.to_vec(), CLAIMS_A_RUN, "vector", DIMENSIONS)
     }
 
-    /// A search is asked in the instruction the encoder was trained on: a search is a question and
-    /// a claim an answer, and only the question is told what it is.
-    ///
     /// # Errors
-    ///
-    /// Fails if tokenisation or the forward pass fails.
     pub fn search(&mut self, query: &str) -> Result<Vec<f32>> {
         let asked = PROMPTS
             .query
@@ -354,13 +301,10 @@ impl std::fmt::Debug for SearchReranker {
     }
 }
 
-/// Pairs read at once: a card takes more, and a processor gains nothing past a handful.
 const RERANK_BATCH: usize = 16;
 
 impl SearchReranker {
     /// # Errors
-    ///
-    /// Fails if the files are missing or corrupt, or the graph loads on no backend.
     pub fn load(cache_dir: &Path) -> Result<Self> {
         RERANKER.session(cache_dir, RERANK_TOKENS).map(Self)
     }
@@ -370,11 +314,7 @@ impl SearchReranker {
         self.0.device
     }
 
-    /// From 0 to 1, in the claims' order.
-    ///
     /// # Errors
-    ///
-    /// Fails if tokenisation or the forward pass fails.
     pub fn score(&mut self, query: &str, claims: &[String]) -> Result<Vec<f32>> {
         let asked = PROMPTS
             .reranker
@@ -443,13 +383,9 @@ mod tests {
         assert_eq!(candidates("directml"), candidates("cuda"));
     }
 
-    /// The words the tiny models know, after `[PAD]` and `[UNK]`.
     const WORDS: [&str; 3] = ["<|endoftext|>", "good", "bad"];
     const GOOD: usize = 3;
 
-    /// Tiny copies of both models in `cache`: the encoder's vector counts each token at the
-    /// dimension of its id, and the reranker's score counts "good"s. `[PAD]` counts in both and
-    /// the end token in neither, so a batch padded with anything but the end token shows.
     fn tiny_models(cache: &Path) {
         let vocabulary = WORDS.len() + 2;
         let vectors: Vec<Vec<f32>> = (0..vocabulary)
@@ -479,8 +415,6 @@ mod tests {
         }
     }
 
-    /// Texts of `longest` tokens and fewer after it, padded to the longest as the tokenizer pads
-    /// them: each text's ids are its number, padding is 0, and its mask says which are which.
     fn tokenised(longest: usize, texts: usize) -> Vec<(Vec<u32>, Vec<u32>)> {
         (0..texts)
             .map(|text| {
