@@ -1,8 +1,3 @@
-//! The MCP server over HTTP, answered on 127.0.0.1 only once Settings switches it on. A port
-//! there is open to every program and web page, unlike the socket, so a request must carry the
-//! token, a browser request is refused by `Origin`, and any other `Host` is refused, which stops
-//! a page that renamed itself to 127.0.0.1.
-
 use std::{
     convert::Infallible,
     io,
@@ -78,7 +73,6 @@ pub(super) struct Http {
 pub(super) struct Reach {
     pub address: Option<String>,
     pub token: Option<String>,
-    /// Why it is not answering though switched on.
     pub problem: Option<String>,
 }
 
@@ -190,7 +184,6 @@ fn carries(headers: &header::HeaderMap, token: &str) -> bool {
     same(given.as_bytes(), token.as_bytes())
 }
 
-/// Compared in constant time, so timing does not reveal how much of the token was right.
 fn same(given: &[u8], token: &[u8]) -> bool {
     given.len() == token.len()
         && given

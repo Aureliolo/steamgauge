@@ -1,6 +1,3 @@
-//! The notice that a newer `SteamGauge` is out. The core asks and remembers. This decides when
-//! to ask, where the answer is kept, and tells the window.
-
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -20,23 +17,18 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 use super::{now_unix, settings::Settings};
 use crate::update::{Folders, Verified};
 
-/// Opening the app and saving the settings can both start a question. One is enough.
 static ASKING: AtomicBool = AtomicBool::new(false);
 
 fn dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok()
 }
 
-/// Asks in the background where the person wants it, however recently it was asked: a release
-/// that came out since the last question is offered the next time the app opens.
 pub(super) fn check_on_opening(app: &AppHandle) {
     if let Some(dir) = dir(app) {
         ask_in_background(app, dir);
     }
 }
 
-/// Asks in the background where the person wants it and
-/// [`ASK_EVERY`](steamgauge_core::newer_version::ASK_EVERY) has passed, for an app left open.
 pub(super) fn check_when_due(app: &AppHandle) {
     if let Some(dir) = dir(app)
         && Asked::load(&dir).due(now_unix())
@@ -45,8 +37,6 @@ pub(super) fn check_when_due(app: &AppHandle) {
     }
 }
 
-/// Tells the window when the answer names a newer release. Returns at once: opening the app never
-/// waits on it.
 fn ask_in_background(app: &AppHandle, dir: PathBuf) {
     if !Settings::load(app).check_newer_version || ASKING.swap(true, Ordering::AcqRel) {
         return;
@@ -54,7 +44,6 @@ fn ask_in_background(app: &AppHandle, dir: PathBuf) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let asked = Asked::load(&dir).ask(LATEST, now_unix()).await;
-        // Kept before the window is told, so a window that asks after the event still hears it.
         let _ = asked.save(&dir);
         ASKING.store(false, Ordering::Release);
         if let Some(release) = asked.newer_than(env!("CARGO_PKG_VERSION")) {
@@ -63,7 +52,6 @@ fn ask_in_background(app: &AppHandle, dir: PathBuf) {
     });
 }
 
-/// The newer release last heard of, from what is kept on disk. Nothing is asked here.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -76,46 +64,30 @@ pub(super) fn newer_version(app: AppHandle) -> Option<Release> {
     Asked::load(&dir(&app)?).newer_than(env!("CARGO_PKG_VERSION"))
 }
 
-/// Where a problem is reported: the issue forms, which ask for what [`About::details`] holds.
 const ISSUES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new/choose");
 
-/// The repository's security policy, `SECURITY.md` as GitHub shows it.
 const CHECKING: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/security/policy");
 
-/// The file every release carries the third-party licences and notices in.
 const NOTICES: &str = "THIRD-PARTY-NOTICES.txt";
 
-/// This copy, and what GitHub last said about the newest release, as the About page shows it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(super) struct About {
     pub running: String,
-    /// Who makes `SteamGauge`, by name.
     pub made_by: String,
-    /// The newest release GitHub last named.
     pub latest: Option<String>,
-    /// When GitHub was last asked, in Unix seconds. Zero for never.
     pub asked: i64,
-    /// When GitHub last answered, in Unix seconds. None where that is not known.
     pub answered: Option<i64>,
-    /// A release newer than this copy, where the last answer named one.
     pub newer: Option<Release>,
-    /// The version this copy was updated from, and whether what changed has been shown.
     pub updated: Option<Updated>,
-    /// What a report of a problem needs to say about this copy, in the order it is shown.
     pub details: Vec<Detail>,
-    /// This copy's own release page, which the window may open.
     pub notes: String,
     pub site: &'static str,
     pub repository: &'static str,
     pub issues: &'static str,
-    /// The security policy, which says how a download is checked by hand.
     pub checking: &'static str,
     pub licence: &'static str,
-    /// What `SteamGauge` is built on, from the notices' table of contents.
     pub built_on: Vec<String>,
-    /// Whether this copy carries the third-party notices, which [`open_notices`] opens.
     pub notices: bool,
-    /// Whether the app asks GitHub by itself, on opening and every six hours while open.
     pub by_itself: bool,
 }
 
@@ -131,7 +103,6 @@ pub(super) struct Detail {
     pub value: String,
 }
 
-/// The authors' names, without the addresses Cargo keeps beside them.
 fn made_by() -> String {
     env!("CARGO_PKG_AUTHORS")
         .split(':')
@@ -181,8 +152,6 @@ fn installed() -> Detail {
     }
 }
 
-/// Whether this copy's build was checked: by the update that installed it, which verified the
-/// release file's provenance before installing it, or not at all.
 fn build(verified: Option<&Verified>) -> Detail {
     Detail {
         name: "Build",
@@ -198,9 +167,6 @@ fn build(verified: Option<&Verified>) -> Detail {
     }
 }
 
-/// Where the release put the third-party notices: beside the program from the setup program and
-/// the portable archives, in the bundle's Resources on macOS, and with the package's
-/// documentation from a `.deb` or `.rpm`.
 fn notices_file() -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?;
     let dir = program.parent()?;
@@ -213,8 +179,6 @@ fn notices_file() -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
-/// What the notices' table of contents names, with the number of crates in place of the bare
-/// heading, and without the part that only gathers the crates' own NOTICE files.
 fn built_on(head: &str) -> Vec<String> {
     let crates = head.lines().find_map(|line| {
         let (count, _) = line.split_once(" crates.")?;
@@ -235,8 +199,6 @@ fn built_on(head: &str) -> Vec<String> {
         .collect()
 }
 
-/// The start of the notices, which holds the table of contents and the crate count. The file is
-/// about a megabyte, and About needs only this.
 fn notices_head(path: &Path) -> Option<String> {
     use std::io::Read as _;
     let mut head = String::new();
@@ -312,11 +274,7 @@ fn verified(app: &AppHandle) -> Option<Verified> {
     Verified::load(&Folders::under(&local).verified)
 }
 
-/// Opens the third-party notices this copy carries in the system's viewer for text.
-///
 /// # Errors
-///
-/// Says where the notices are not beside this copy, as in a build not made by the release.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -332,7 +290,6 @@ pub(super) fn open_notices(app: AppHandle) -> Result<(), String> {
         .map_err(super::text)
 }
 
-/// This copy and the newest release last heard of. Nothing is asked here.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -350,9 +307,6 @@ pub(super) fn about(app: AppHandle) -> About {
     )
 }
 
-/// Asks GitHub now for the newest release, whatever the setting and however recently it was
-/// asked: the person asked. The window is told either way, so a notice the answer no longer
-/// bears out goes.
 #[tauri::command]
 pub(super) async fn check_for_updates(app: AppHandle) -> Result<About, String> {
     let dir = dir(&app).ok_or("there is no folder to keep the answer in")?;
@@ -367,8 +321,6 @@ pub(super) async fn check_for_updates(app: AppHandle) -> Result<About, String> {
     ))
 }
 
-/// Keeps the version this copy opens as, and the one before it where that is older, once as the
-/// app starts.
 pub(super) fn remember_opening(app: &AppHandle) {
     let Some(dir) = dir(app) else {
         return;
@@ -380,8 +332,6 @@ pub(super) fn remember_opening(app: &AppHandle) {
     }
 }
 
-/// The person has been shown what changed since the version this copy was updated from, so the
-/// rail stops pointing at it.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -400,7 +350,6 @@ pub(super) fn saw_what_changed(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// What each release between two versions changed in what people download, newest first.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(super) struct WhatsNew {
     pub from: String,
@@ -408,16 +357,9 @@ pub(super) struct WhatsNew {
     pub releases: Vec<Changed>,
 }
 
-/// The last list GitHub gave, kept while the app runs: the API answers each address sixty times
-/// an hour, and the About page is opened more often than releases come out.
 static KEPT: Mutex<Option<WhatsNew>> = Mutex::new(None);
 
-/// What changed between this copy and the newer release last heard of, or, with none, between
-/// the version this copy was updated from and this one. Nothing where there is neither.
-///
 /// # Errors
-///
-/// Says why GitHub gave no list.
 #[tauri::command]
 pub(super) async fn whats_new(app: AppHandle) -> Result<Option<WhatsNew>, String> {
     let running = env!("CARGO_PKG_VERSION");
@@ -455,8 +397,6 @@ pub(super) async fn whats_new(app: AppHandle) -> Result<Option<WhatsNew>, String
 
 #[cfg(test)]
 mod tests {
-    /// The opener's own rule: a URL may be opened when no denied pattern matches it and an
-    /// allowed one does.
     fn may_open(url: &str) -> bool {
         let capability: serde_json::Value =
             serde_json::from_str(include_str!("../../capabilities/default.json")).unwrap();
@@ -605,7 +545,6 @@ mod tests {
         assert_ne!(arch, "");
     }
 
-    /// A notices file in a folder of its own, removed on drop.
     struct Notices(std::path::PathBuf);
 
     impl Drop for Notices {
@@ -677,8 +616,6 @@ mod tests {
         assert!(may_open(&steamgauge_core::updates::link(
             "1844751498220713"
         )));
-        // The address Steam's news API names for a post is on a content server. The window
-        // never opens it, and the allow-list does not reach it.
         assert!(!may_open(
             "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/\
              1844751498220713"
