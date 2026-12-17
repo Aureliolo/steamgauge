@@ -1,7 +1,3 @@
-//! Core library for `SteamGauge`.
-//!
-//! Nothing here is stable yet. See the repository README for what is being built.
-
 pub mod api;
 pub mod before_after;
 mod bounded;
@@ -71,16 +67,11 @@ pub use shard::{DEFAULT_SHARD_TARGET, Shard};
 pub use state::CrawlState;
 pub use taxonomy::{Category, SHEET};
 
-/// Anything that can go wrong while building a corpus.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The causes are in the message rather than behind `source`, so that a report walking the
-    /// chain does not print them twice.
     #[error("http request failed: {}", crate::http::explained(.0))]
     Http(reqwest::Error),
 
-    /// Valve answers an empty response for unknown app IDs and for apps whose reviews are
-    /// not served, which is not an HTTP error and would otherwise look like an empty corpus.
     #[error("steam served no review data for app {app_id}")]
     NoSuchCorpus { app_id: u32 },
 
@@ -90,23 +81,15 @@ pub enum Error {
     #[error("review payload missing {field}")]
     MalformedPayload { field: &'static str },
 
-    /// A shard task died rather than returning an error. Reporting a completed crawl here
-    /// would claim coverage the corpus does not have.
     #[error("a shard task failed: {detail}")]
     ShardPanicked { detail: String },
 
-    /// A write that would have destroyed work rather than adding to it. The reference sets are
-    /// not in version control, so a merge that replaces a labelling with nothing is a loss
-    /// with no undo, and refusing costs only the command being run again correctly.
     #[error("{0}")]
     Refused(String),
 
-    /// Somebody asked a long job to stop, and it did. Not a failure: what it finished is kept.
     #[error("stopped before it finished")]
     Stopped,
 
-    /// A model file that does not match its pinned hash would change every number the tool
-    /// reports without anything appearing to go wrong, so it is refused rather than used.
     #[error("model file {file} failed verification: expected {expected}, got {actual}")]
     ModelChecksum {
         file: &'static str,
@@ -114,8 +97,6 @@ pub enum Error {
         actual: String,
     },
 
-    /// A server sending a pinned file at another length is sending another file, and one
-    /// sending more than the pin says could fill the disk before any hash is taken.
     #[error("model file {file} did not arrive at its pinned length of {} bytes", figure_text::thousands(*.expected))]
     ModelLength { file: &'static str, expected: u64 },
 
@@ -127,8 +108,6 @@ pub enum Error {
     )]
     NoKeptText { path: std::path::PathBuf },
 
-    /// A review drawn again from a capture that holds an edited copy of it. Keeping the new copy
-    /// would move every offset its labels name, so the draw is refused instead.
     #[error(
         "review {review_id} reads differently from the copy kept at {path}; it was edited after it was drawn"
     )]
@@ -154,10 +133,6 @@ pub enum Error {
     #[error("no claim reader at {path}; train one or fetch the published model")]
     NoAnchors { path: std::path::PathBuf },
 
-    /// Written by another build: a column this one reads is absent or of another type. The
-    /// readings inside cannot be partly interpreted, so they are refused rather than joined
-    /// to whatever the columns that are there happen to say. The bring is named before a read,
-    /// since it mends an earlier release's file in place and a read answers every claim again.
     #[error(
         "{path} was written by another build and has no usable `{field}` column. Opening its \
          library in the app, or running any `steamgauge` command on it, brings it to this \
@@ -168,8 +143,6 @@ pub enum Error {
         field: &'static str,
     },
 
-    /// A model trained against a different taxonomy would move every subject boundary without
-    /// anything appearing to go wrong, so it is refused.
     #[error("this was produced for a different {field}: expected {expected}, got {actual}")]
     StaleAnchors {
         field: &'static str,
@@ -203,8 +176,6 @@ pub enum Error {
 }
 
 impl Error {
-    /// `missing()` where a read failed because the file is not there, and the I/O error itself
-    /// otherwise, so a file that exists but cannot be read is not reported as absent.
     pub(crate) fn unless_missing(error: std::io::Error, missing: impl FnOnce() -> Self) -> Self {
         if error.kind() == std::io::ErrorKind::NotFound {
             missing()
