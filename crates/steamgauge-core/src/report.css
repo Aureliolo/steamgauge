@@ -1,5 +1,3 @@
-/* One stylesheet, inlined into the page. Nothing is fetched to render this report. */
-
 :root {
   --ink: #1f1b17;
   --ink-soft: #4a443d;
@@ -11,8 +9,6 @@
   --accent: #c43e0b;
   --accent-soft: #fcede5;
   --over: #be123c;
-  /* Pale on purpose: the only thing drawn on it is the 12px chip for the most helpful review, and
-     4.4:1 is not enough to read at that size. */
   --over-soft: #fdecf0;
   --under: #1f6f6b;
   --warn-bg: #fdf6e3;
@@ -20,14 +16,10 @@
 
   --radius: 10px;
 
-  /* Page width less its padding, capped at a comfortable reading measure. Reviews appear both inside
-     a table that scrolls sideways and outside one. */
   --measure: min(52rem, calc(min(68rem, 100vw) - 3rem));
   color-scheme: light dark;
 }
 
-/* Screens only. Paper is white whatever the machine prefers, and a palette built for a backlit panel
-   prints as solid blocks of ink. Scoping the dark values here leaves the light ones standing in print. */
 @media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --ink: #f3eee6;
@@ -117,15 +109,12 @@ h3 {
   font-size: 1.3rem;
 }
 
-/* Distinct from the hidden attribute, which on these same rows means folded shut and which printing opens. */
 .filtered-out {
   /* biome-ignore lint/complexity/noImportantStyles: it must beat every display rule on the table rows it hides, and any lower-specificity declaration would lose to them. */
   display: none !important;
 }
 
-/* Carried by the accessibility tree and nothing else, for a glyph that says something to the eye alone.
-   Left in the flow: positioned hidden text keeps its static position, and half of these sit in cells
-   of a table that scrolls sideways, so absolute positioning made the page pan sideways. */
+/* Left in the flow: positioned hidden text keeps its static position and pans a sideways-scrolling table. */
 .read-aloud {
   display: inline-block;
   width: 1px;
@@ -137,7 +126,6 @@ h3 {
   clip-path: inset(50%);
 }
 
-/* Never a trap: it becomes visible the moment it is focused. */
 .skip {
   position: absolute;
   top: 0;
@@ -213,7 +201,6 @@ form.filter input:hover {
   color: var(--ink-faint);
 }
 
-/* Deliberately not sticky: the table headers below are, and two sticky bars fighting for one edge is worse than one. */
 nav.contents {
   background: var(--card);
   border-bottom: 1px solid var(--line);
@@ -283,7 +270,6 @@ table.corpora :where(thead) th {
   border-bottom: 1px solid var(--line-strong);
 }
 
-/* A Steam title is long and this table is four columns wide, so the name wraps and the figures stay on screen. */
 table.corpora :where(tbody) th {
   font-weight: 600;
   white-space: normal;
@@ -302,7 +288,6 @@ table.matrix td {
   border-bottom: 1px solid var(--line);
 }
 
-/* One long name wraps rather than taking a third of the table from the games beside it. */
 table.matrix thead th.num {
   min-width: 6rem;
   max-width: 9rem;
@@ -331,8 +316,6 @@ table.matrix .num {
   text-align: right;
 }
 
-/* The rate comes first so every one sits at the same place down the column. A Steam title runs to forty
-   characters and wraps after it. */
 table.matrix .leader {
   min-width: 12rem;
   max-width: 14rem;
@@ -359,7 +342,6 @@ table.matrix thead th a:hover {
   text-decoration: underline;
 }
 
-/* Shading is a second reading of a number that is always printed, never the only one. */
 td.heat {
   background: color-mix(in srgb, var(--accent) calc(var(--heat) * 45%), transparent);
 }
@@ -396,7 +378,6 @@ section.game {
   font-variant-numeric: tabular-nums;
 }
 
-/* Laid out as a list rather than a table because these rows have no numbers to line up. */
 dl.induced {
   max-width: var(--measure);
   margin: 0 0 1.5rem;
@@ -427,7 +408,6 @@ dl.induced summary {
   cursor: pointer;
 }
 
-/* A callout runs as wide as the tables beside it, and its text keeps the 52rem measure. */
 .headline {
   padding: 1rem max(1.25rem, 100% - 50.75rem) 1rem 1.25rem;
   margin: 0 0 0.5rem;
@@ -470,7 +450,6 @@ dl.induced summary {
   list-style: none;
 }
 
-/* The side's colour on the edge rather than behind the text keeps every line at full contrast in both themes. */
 .said-list li {
   display: grid;
   gap: 0.15rem;
@@ -548,7 +527,6 @@ figure.timeline .midline {
   vector-effect: non-scaling-stroke;
 }
 
-/* Invisible, and the only thing wide enough to point at in a chart of hundreds of months. */
 figure.timeline .hit {
   fill: transparent;
 }
@@ -566,7 +544,6 @@ figure.timeline figcaption {
   color: var(--ink-faint);
 }
 
-/* Dashed and in ink, so an update reads as a moment on the chart rather than another series. */
 figure.timeline .update {
   stroke: var(--ink-soft);
   stroke-width: 1.25;
@@ -694,8 +671,6 @@ table.categories :where(thead) th {
   border-bottom: 1px solid var(--line-strong);
 }
 
-/* Seven columns do not fit on a phone, and scrolling right is no use once the row's name has gone off the
-   left. The matrix keeps its first column for the same reason. */
 table.categories :where(tbody) th {
   position: sticky;
   left: 0;
@@ -743,7 +718,6 @@ th[aria-sort="descending"] .arrow {
   transform: rotate(180deg);
 }
 
-/* Nothing to click without scripting, so nothing should look clickable. */
 html:not(.js) .arrow {
   display: none;
 }
@@ -792,7 +766,6 @@ button.disclose:focus-visible {
   transition: transform 0.15s ease;
 }
 
-/* Nothing to open without scripting, where every row is already open. */
 html:not(.js) .chevron {
   display: none;
 }
@@ -806,8 +779,6 @@ button.disclose[aria-expanded="true"] .chevron {
   min-width: 11rem;
 }
 
-/* Scoped to the two places a bar is a box in the page: a bare `.bar` also reaches the timeline's rects,
-   where `height` is geometry and would flatten every month to the same three pixels. */
 .bar-cell .bar,
 :where(ul).languages .bar {
   background: var(--line);
@@ -851,7 +822,6 @@ ul.languages .bar::before {
   min-width: 12rem;
 }
 
-/* Three shares of one row of reviews drawn as one bar, so the split reads without adding three numbers up. */
 .said .mix {
   position: absolute;
   right: 0.9rem;
@@ -876,7 +846,6 @@ ul.languages .bar::before {
   background: var(--over);
 }
 
-/* Both at once is not halfway between the two, and a blend of their colours would read as that. */
 .said .both {
   background: var(--line-strong);
 }
@@ -938,8 +907,6 @@ tr.panel > td {
   background: var(--paper);
 }
 
-/* The evidence under a row is read at screen width, not at the width of a table that scrolls sideways:
-   on a phone the table is twice the viewport. */
 tr.panel > td > * {
   max-width: var(--measure);
 }
@@ -1024,7 +991,6 @@ figure.spark polyline {
   vector-effect: non-scaling-stroke;
 }
 
-/* Something must run the whole width, or a line that stops halfway reads as a subject that stopped being raised. */
 figure.spark .axis {
   stroke: var(--line);
   stroke-width: 1;
@@ -1072,7 +1038,6 @@ h4.side .count {
   color: var(--ink-faint);
 }
 
-/* Each carries its reviewer count, so a term is a number a reader can weigh, not a word cloud. */
 .stands-out {
   display: flex;
   flex-wrap: wrap;
@@ -1137,7 +1102,6 @@ li.review {
   white-space: pre-wrap;
 }
 
-/* Folding needs scripting. Without it the whole review stays on the page rather than being clipped with no way to unclip it. */
 .js .text.long p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1368,7 +1332,6 @@ footer.page li {
     margin-left: 0;
   }
 
-  /* Out of the corner, where it would sit over the title. */
   .theme {
     position: static;
     margin-top: 0.75rem;
@@ -1382,8 +1345,6 @@ footer.page li {
   }
 }
 
-/* Paper has no pointer, so anything that only responds to one is noise on it, and every
-   fold has to be open because nobody can open it later. */
 @media print {
   .theme,
   button.more,
@@ -1410,8 +1371,7 @@ footer.page li {
     background: #fff;
   }
 
-  /* Sticky positioning has nowhere to stick on a page and leaves the header floating over its rows. A repeated
-     header group is the printed equivalent. */
+  /* Sticky headers float over their rows in print, so a repeated header group stands in. */
   table.categories thead th,
   table.categories tbody th,
   table.matrix tbody th {

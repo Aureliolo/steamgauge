@@ -1,8 +1,3 @@
-//! The pipeline from a capture on disk to a page, without a model or a network. Every stage after
-//! embedding reads what the stage before wrote, joined by column name and hash. A change breaks
-//! those joins three commands away with an error naming neither, so this builds a small corpus by
-//! hand and walks through it.
-
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 use arrow::{
@@ -16,8 +11,6 @@ use arrow::{
 use parquet::arrow::ArrowWriter;
 use steamgauge_core::taxonomy::SHEET;
 
-/// One axis per category, so a review's nearest anchor is the one this test names and not
-/// whichever of several tied categories the iterator happened to end on.
 const DIM: usize = SHEET.len();
 const MODEL: &str = "test-encoder";
 
@@ -31,8 +24,6 @@ struct Seed {
 }
 
 fn seeds() -> Vec<Seed> {
-    // Deliberately includes a repeated text, a blank one, and two reviews whose votes put them
-    // at the top of the pile.
     vec![
         Seed {
             id: "1",
@@ -132,8 +123,6 @@ fn write_capture(snapshot: &Path) {
     columns.insert("weighted_vote_score", Arc::new(weighted.finish()));
     columns.insert("raw_json", Arc::new(raw.finish()));
 
-    // Anything the capture schema has and this test does not fill is written as nulls, so a
-    // new column never silently becomes this test's problem.
     let rows = seeds().len();
     let ordered: Vec<ArrayRef> = schema
         .fields()
@@ -236,8 +225,6 @@ fn sha256_hex(text: &str) -> String {
         })
 }
 
-/// The fingerprint a readings file keeps of the text each answer was read from: the first
-/// eight bytes of its SHA-256, little-endian.
 fn text_key(text: &str) -> u64 {
     use sha2::{Digest as _, Sha256};
     let digest = Sha256::digest(text.as_bytes());
@@ -273,8 +260,6 @@ fn reading_json(given: &serde_json::Value) -> Vec<u8> {
     serde_json::to_vec_pretty(&fields).unwrap()
 }
 
-/// Every review with text is read as one claim, its first, the only shape that lets a test assert
-/// exact counts without asserting how the splitter cuts prose. This tests the joins, not the sums.
 fn write_readings(snapshot: &Path) {
     let schema = readings_schema();
 
@@ -413,8 +398,6 @@ fn a_capture_becomes_a_page_without_a_model_or_a_network() {
     let rendered = steamgauge_core::report::build(&[1], &reporting(&root)).unwrap();
     let app = &rendered.apps[0];
 
-    // Six reviews in the capture. The blank one is in no rate at all, not even the
-    // denominator, which is what makes the others mean what they say.
     assert_eq!(
         app.reading.reviews, 5,
         "a review with no text is not a review here"
@@ -434,13 +417,9 @@ fn a_capture_becomes_a_page_without_a_model_or_a_network() {
     );
     assert_eq!(by_id("performance").mention_reviews, 1);
 
-    // The top of the pile is the two crash reports, so bugs are far more of the top than of the
-    // corpus.
     assert_eq!(app.reading.top_helpful, 2);
     assert!(app.bias(by_id("bugs")).unwrap() > 1.0);
 
-    // The evidence has to survive the join from readings to capture: a claim is quoted by
-    // review id and claim index, and the text it names is read back out of the shards.
     let quoted: usize = app.examples.iter().map(|(_, shown)| shown.len()).sum();
     assert!(quoted > 0, "no claim reached the page as evidence");
 
@@ -461,8 +440,6 @@ fn a_capture_becomes_a_page_without_a_model_or_a_network() {
 
 #[test]
 fn counts_the_corpus_no_longer_supports_are_refused_rather_than_drawn() {
-    // A reading made against another taxonomy counts subjects this build does not have. It
-    // would render perfectly and every number in it would be about something else.
     let (root, snapshot) = build_corpus("stale");
 
     let sidecar = snapshot.join("reading.json");
@@ -558,8 +535,6 @@ fn write_two_declines(snapshot: &Path) {
     );
 }
 
-/// Replaces the reading rows of the two-review corpus with `rows`, so a test can write one that
-/// names bytes no claim covers and watch it go unasked.
 fn write_declines(snapshot: &Path, rows: &[(&str, usize, usize, Option<&str>)]) {
     let reading_schema = readings_schema();
     let mut ids = StringBuilder::new();
@@ -639,9 +614,6 @@ fn a_teaching_draw_asks_only_about_what_the_reader_declined() {
         "the claim the reader answered is still handed over, because it is the review"
     );
 
-    // A row naming bytes that are not a claim here is nothing a labeller can be asked about.
-    // It needs no version to detect: the span either covers a claim of this review or it does
-    // not, and that is answered by the corpus rather than by comparing two names.
     write_declines(snapshot.as_path(), &[("10", 4, 9, None)]);
     let after = steamgauge_core::claimset::draw_declined(&root, 1, &reference, 10, 1).unwrap();
     assert!(
