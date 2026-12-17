@@ -1,6 +1,3 @@
-//! Reading times on this machine's processor, per size and language. A published figure cannot
-//! say how fast this processor is, and one language takes only a share of a capture's time.
-
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -18,16 +15,12 @@ pub struct ReadingTimes {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Taken {
     reader: String,
-    /// `None` for a reading of every language.
     language: Option<String>,
     seconds: f64,
-    /// Reviews in the captures read, whatever the language: all that is known before a game is
-    /// read.
     reviews: u64,
 }
 
 impl ReadingTimes {
-    /// A missing or unreadable file gives none: a reading must never wait on an estimate.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(FILE))
@@ -37,8 +30,6 @@ impl ReadingTimes {
     }
 
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(&self, dir: &Path) -> Result<()> {
         crate::whole_file::write(&dir.join(FILE), &serde_json::to_vec_pretty(self)?)?;
         Ok(())
@@ -65,9 +56,6 @@ impl ReadingTimes {
         }
     }
 
-    /// From its own readings where it has any, else another size's in the same language scaled by
-    /// the two sizes' processor seconds. `None` where nothing is read in that language: a ratio
-    /// says how much longer, never how long.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
