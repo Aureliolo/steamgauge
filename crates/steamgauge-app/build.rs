@@ -1,9 +1,8 @@
 fn main() {
     let windows_msvc = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|abi| abi == "msvc");
-    // Tauri puts its manifest into the resource file it links into binaries only, so the test
-    // programs of the library would start without Common Controls 6 and fail at load on an
-    // import comctl32 version 5 lacks. The linker embeds the same manifest into every program.
+    // Tauri's manifest reaches binaries only, so library test programs would fail at load
+    // without Common Controls 6. The linker embeds the manifest into every program instead.
     let windows = if windows_msvc {
         tauri_build::WindowsAttributes::new_without_app_manifest()
     } else {
