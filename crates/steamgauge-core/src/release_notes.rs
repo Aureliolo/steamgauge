@@ -1,6 +1,3 @@
-//! What each release changed, from the notes section `tools/release/notes.mjs` writes. GitHub
-//! answers sixty anonymous calls an hour, so it is asked only when a page shows the list.
-
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -9,17 +6,12 @@ use crate::{Error, Result, newer_version::version};
 
 pub const RELEASES_API: &str = "https://api.github.com/repos/Aureliolo/steamgauge/releases";
 
-/// The heading `tools/release/notes.mjs` gives the changes that reach the download.
 const SECTION: &str = "### In what you download";
 
-/// The most releases one page holds. A shorter page is the last.
 const PER_PAGE: usize = 100;
 
-/// Pages asked at most, to stay within the sixty an hour per address.
 const PAGES: usize = 5;
 
-/// The largest page read. A page of a hundred releases is a few hundred kilobytes. This only
-/// stops a server that never stops sending.
 const MOST: usize = 8 << 20;
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -41,12 +33,7 @@ struct Listed {
     prerelease: bool,
 }
 
-/// Releases newer than `from` and no newer than `to`, newest first.
-///
 /// # Errors
-///
-/// Fails where GitHub cannot be reached, does not answer with a list of releases, or answers
-/// with more than `MOST` bytes.
 pub async fn between(
     api: &str,
     from: &semver::Version,
@@ -111,7 +98,6 @@ pub async fn between(
                 },
             ));
         }
-        // Releases come newest first, so one at or below `from` means the rest are older still.
         if reached_from || listed.len() < PER_PAGE {
             break;
         }
@@ -120,7 +106,6 @@ pub async fn between(
     Ok(found.into_iter().map(|(_, changed)| changed).collect())
 }
 
-/// The titles listed under [`SECTION`], without the author and the link each line ends with.
 fn changes_in(notes: &str) -> Vec<String> {
     let mut lines = notes.lines().map(str::trim);
     if !lines.any(|line| line == SECTION) {
