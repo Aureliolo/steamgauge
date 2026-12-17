@@ -135,7 +135,6 @@ const PROGRESS_EVERY_TEXTS: u64 = 5_000;
                   sent anywhere."
 )]
 struct Cli {
-    // No command opens the window, which `lib::run` does before parsing.
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -1015,8 +1014,6 @@ pub(crate) fn command() -> clap::Command {
     command.help_template(template)
 }
 
-/// The command asked for. Arguments that name none print the help and exit, as `--help` does.
-/// A bare `steamgauge` never gets here: it opens the window.
 fn asked() -> Command {
     let matches = command().get_matches();
     let asked = Cli::from_arg_matches(&matches)
@@ -1209,8 +1206,6 @@ async fn encoder_work(command: Command) -> Result<()> {
             )
             .await
         }
-        // Every reference-set command was answered above. A fresh arm here is one that
-        // reference_work does not know about.
         Command::SampleClaims { .. }
         | Command::Declined { .. }
         | Command::RareClaims { .. }
@@ -1246,8 +1241,6 @@ async fn encoder_work(command: Command) -> Result<()> {
     }
 }
 
-/// The commands that build and check reference sets, none of which touch the network.
-/// Kept apart because a dispatcher with one arm per command stopped being readable.
 fn reference_work(command: &Command) -> Option<Result<()>> {
     Some(match command {
         Command::SampleClaims {
@@ -1344,8 +1337,6 @@ fn reference_work(command: &Command) -> Option<Result<()>> {
     })
 }
 
-/// The commands that take a labeller's answers back, and the ones that score them.
-/// Split from the draws above, which put claims in front of a labeller.
 fn labelled_work(command: &Command) -> Option<Result<()>> {
     Some(match command {
         Command::IngestClaims {
@@ -1489,8 +1480,6 @@ fn run_ingest_induced(
 }
 
 fn run_report(app_ids: &[u32], out: &Path, to: &Path, examples: usize, seed: u64) -> Result<()> {
-    // Every game before any of them: a page of six corpora that dies on the sixth has read
-    // five of them and quoted a thousand reviews to say what one look would have said.
     for &app_id in app_ids {
         steamgauge_core::embed::latest_snapshot(out, app_id)?;
     }
@@ -1635,7 +1624,6 @@ fn is_time_to_tell(since: Duration) -> bool {
     since >= TELLS_EVERY
 }
 
-/// The last chunk is always said, so a finished download ends on its size.
 fn download_line(since_told: Duration, done: u64, total: Option<u64>) -> Option<String> {
     (is_time_to_tell(since_told) || total == Some(done)).then(|| match total {
         Some(total) => format!(
@@ -1647,8 +1635,6 @@ fn download_line(since_told: Duration, done: u64, total: Option<u64>) -> Option<
     })
 }
 
-/// Asks for the newest release itself rather than reading what the window last heard, so a copy
-/// whose window has never opened is updated too.
 async fn run_update() -> Result<()> {
     use steamgauge_core::{newer_version, self_update::Version};
 
@@ -1700,8 +1686,6 @@ async fn run_update() -> Result<()> {
     Ok(())
 }
 
-/// One decimal, since two readers less than a point apart must read differently, which the
-/// whole points of [`percent`] would hide.
 fn measured_share(value: Option<f64>) -> String {
     value.map_or_else(|| "-".to_owned(), |share| format!("{:.1}%", share * 100.0))
 }
@@ -1735,9 +1719,6 @@ fn run_sample_claims(app_ids: &[u32], out: &Path, how: &Draw<'_>) -> Result<()> 
         to,
         subset,
     } = *how;
-    // A draw not chosen by chance is not a sample of the corpus, and every prevalence figure
-    // is taken over the ones that are. So a named draw lands in its own directory and marks
-    // every review, as the teaching draws do. The two are never added together.
     if subset != "random" && !steamgauge_core::claimset::TEACHING_SETS.contains(&subset) {
         anyhow::bail!(
             "`{subset}` is not a draw this build knows: {}",
@@ -1934,9 +1915,6 @@ fn say_training_export(
     Ok(())
 }
 
-/// Every teaching draw is labelled and trained on, so drawing one from a validation or
-/// held-out game would make the only honest measurement a number about claims the model
-/// was shown.
 fn refuse_held_back(app_ids: &[u32]) -> Result<()> {
     let held_back: Vec<u32> = app_ids
         .iter()
@@ -2139,8 +2117,6 @@ fn run_rare_claims_by_keyword(
     Ok(())
 }
 
-/// The size chosen is said on stderr: a different size gives different answers, and a reading
-/// should never be done with one somebody did not know they were getting.
 fn reader_size(asked: Option<&str>) -> Result<&'static steamgauge_core::reader::Size> {
     use steamgauge_core::reader::{SIZES, Size, fits};
 
@@ -2176,8 +2152,6 @@ fn reader_reason(card: Option<steamgauge_core::card::Card>, reaches_a_card: bool
     }
 }
 
-/// A reader in any folder but the size's own in the app's model folder is left alone whatever
-/// the pins say, so a freshly trained model can be tried before it is published.
 async fn fetch_reader(size: &steamgauge_core::reader::Size, model_dir: &Path) -> Result<()> {
     if size.here(model_dir) {
         return Ok(());
@@ -2207,7 +2181,6 @@ async fn fetch_reader(size: &steamgauge_core::reader::Size, model_dir: &Path) ->
     Ok(())
 }
 
-/// Says the first chunk of each file, then one per ten megabytes.
 fn worth_saying(shown: &mut (String, u64), file: &str, downloaded: u64) -> bool {
     let step = downloaded / 10_000_000;
     if (file, step) == (shown.0.as_str(), shown.1) {
@@ -2243,8 +2216,6 @@ fn run_read(
     model_dir: &Path,
     options: &steamgauge_core::read::ReadOptions,
 ) -> Result<()> {
-    // Loaded once for the whole slate. Building the session takes longer than reading a
-    // small corpus, so doing it per game would be most of the time for a list of them.
     let mut model = steamgauge_core::reader::ClaimReader::load(model_dir)?;
     eprintln!("model        {} on {}", model_dir.display(), model.device());
     if !model.provenance().run_id.is_empty() {
@@ -2341,8 +2312,6 @@ fn read_one(
     steamgauge_core::embed::latest_snapshot(&options.out_dir, app_id)?;
     eprintln!("reading app {app_id}");
 
-    // Printed whether or not anyone is watching a terminal: this is the pass that takes
-    // hours, and a log with nothing in it is indistinguishable from a hang.
     let mut announced = 0;
     let report = steamgauge_core::read::read_corpus(model, app_id, options, |progress| {
         let Some(step) = announcement(progress.claims_read, announced) else {
@@ -2391,8 +2360,6 @@ fn read_one(
              distinct` will find it."
         );
     }
-    // Beside the time, because a reading is the one thing here that takes hours and the only
-    // way to tell a slow machine from a slow build is a rate.
     println!("{}", took_line(report.elapsed, report.forward_passes));
     println!("written to   {}\n", path.display());
 
@@ -2487,8 +2454,6 @@ fn revisit_question(
     }
 }
 
-/// Reads the claims a JSON Lines file names. Every field but the four that place a claim is
-/// ignored, so a labeller is never shown what else the file says.
 fn named_claims(
     file: &Path,
     app_ids: &[u32],
@@ -2589,8 +2554,6 @@ fn run_revisit(command: &Command) -> Result<()> {
     Ok(())
 }
 
-/// The page writes the whole file on every answer, so judgements of what else is acceptable
-/// get a file of their own and never replace a file of gold answers.
 fn answers_file(acceptable: bool, person: &str) -> PathBuf {
     let kind = if acceptable { "acceptable" } else { "answers" };
     PathBuf::from(format!("gold-{kind}-{person}.json"))
@@ -2602,8 +2565,6 @@ fn a_person(written: &str) -> std::result::Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-/// An enum because the two are exclusive: a served page writes its answers as they are made
-/// and has nowhere to put an HTML file, and a written one has no port.
 enum Delivery<'a> {
     Written(&'a Path),
     Served { answers: PathBuf, port: u16 },
@@ -2621,7 +2582,6 @@ struct Asking<'a> {
     boundaries: &'a [(String, String)],
 }
 
-/// Refuses zero, at which a read would rest forever, and anything above one.
 fn card_share(written: &str) -> std::result::Result<f64, String> {
     let share: f64 = written
         .parse()
@@ -2635,8 +2595,6 @@ fn card_share(written: &str) -> std::result::Result<f64, String> {
     }
 }
 
-/// Refuses a subject the sheet does not have: a typo would otherwise draw an empty page and
-/// look like agreement.
 fn a_boundary(written: &str) -> std::result::Result<(String, String), String> {
     let (left, right) = written
         .split_once('/')
@@ -2875,8 +2833,6 @@ fn answers_held_line(already: usize) -> Option<String> {
     })
 }
 
-/// A gold label cannot be recomputed, so it is never filed against a sheet it did not answer.
-/// An answer given under moved boundaries is a label to a different question.
 fn answered_this_sheet<'a>(
     out: &mut impl std::io::Write,
     stamps: impl Iterator<Item = Option<&'a str>>,
@@ -2923,8 +2879,6 @@ struct Adjudicated {
     app_id: u32,
     review_id: String,
     index: u16,
-    /// Either may be missing: the page writes the file as keys are pressed, so a claim given
-    /// a subject and not yet a polarity is in it, half answered.
     #[serde(default)]
     subject: String,
     #[serde(default)]
@@ -2935,15 +2889,10 @@ struct Adjudicated {
     split_wrong: bool,
     #[serde(default)]
     unsure: bool,
-    /// Given with the labellers' answers and the sheet's rule in view, after a first answer
-    /// given cold. How many of these there are is the finding a re-judge pass is run for.
     #[serde(default)]
     rejudged: bool,
-    /// Absent on anything exported before the page recorded it.
     #[serde(default)]
     sheet: Option<String>,
-    /// On an acceptability question: the reader's subject the person was asked about, and
-    /// whether they would accept it. Such a row is a judgement beside a gold answer, not one.
     #[serde(default)]
     offered: Option<String>,
     #[serde(default)]
@@ -2957,8 +2906,6 @@ impl Adjudicated {
     }
 }
 
-/// Written beside the file and renamed over it, as the server does, so a crash mid-write
-/// cannot leave half an adjudication where the whole one was.
 fn drop_answers(from: &Path, useless: &[AnswerKey]) -> Result<()> {
     let rows: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(from)?)?;
     let gone: std::collections::HashSet<&AnswerKey> = useless.iter().collect();
@@ -2983,9 +2930,6 @@ fn drop_answers(from: &Path, useless: &[AnswerKey]) -> Result<()> {
     Ok(())
 }
 
-/// Returns how many claims it wrote and how many the labeller on record had answered the
-/// same way. What it would not take goes into `useless`: no future build will score it, so
-/// the file need not keep it.
 fn adjudicate_one_game(
     app_id: u32,
     dir: &Path,
@@ -3020,8 +2964,6 @@ fn adjudicate_one_game(
     let mut declined = 0_u64;
     let mut recut = 0_u64;
     for answer in rows {
-        // The draw holds blank template options back, but an answers file can be older than that
-        // rule or hand-written, and a gold label on a declined option is scored as truth.
         if said
             .get(&(answer.review_id.as_str(), answer.index))
             .is_some_and(|text| steamgauge_core::claims::is_not_a_claim(text))
@@ -3030,15 +2972,11 @@ fn adjudicate_one_game(
             useless.push(answer.key());
             continue;
         }
-        // The span comes from the claim the person was shown. A label that carries only an index
-        // names whatever sentence sits there after the next splitter change.
         let Some(was) = silver.get(&(answer.review_id.as_str(), answer.index)) else {
             unplaced += 1;
             useless.push(answer.key());
             continue;
         };
-        // An answers file can be older than the rule the draw now applies, and a gold label on
-        // a span this build no longer cuts is scored as truth about a claim that is not there.
         if !steamgauge_core::gold::still_cut(cut, was) {
             recut += 1;
             useless.push(answer.key());
@@ -3057,14 +2995,10 @@ fn adjudicate_one_game(
             produced_by: by.to_owned(),
             subject: answer.subject.clone(),
             polarity: answer.polarity.clone(),
-            // The page does not ask about irony: the brief already says polarity is what the
-            // reviewer meant, so an adjudicator's polarity has accounted for it.
             ironic: false,
             confidence: if answer.unsure { "low" } else { "high" }.to_owned(),
             ambiguous: answer.ambiguous,
             split_wrong: answer.split_wrong,
-            // The page asks for the one subject a claim is chiefly about, so the gold set scores
-            // that and says nothing about any other.
             also: None,
         });
     }
@@ -3110,8 +3044,6 @@ fn say_refused(
     Ok(())
 }
 
-/// Errors on any trouble but a missing file, so an unreadable file is never filed over as if
-/// it were empty.
 fn labels_on_file(path: &Path) -> Result<Vec<steamgauge_core::claimset::ClaimLabel>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
@@ -3120,8 +3052,6 @@ fn labels_on_file(path: &Path) -> Result<Vec<steamgauge_core::claimset::ClaimLab
     }
 }
 
-/// Merged rather than replaced, since one person answers several pages over the same games
-/// and a replacement would lose the earlier pages. An answer given again replaces the old one.
 fn file_gold(
     dir: &Path,
     by: &str,
@@ -3140,9 +3070,6 @@ fn file_gold(
         let (review, span) = label.bytes_named();
         !now.contains(&(review.to_owned(), span))
     }));
-    // The answers file follows the order the page wrote and the server merged, which moves
-    // whenever an answer is given again. Filed by claim, a commit's diff is the answers that
-    // changed and nothing else.
     given.sort_by(|a, b| (&a.review_id, a.index).cmp(&(&b.review_id, b.index)));
     std::fs::create_dir_all(&out)?;
     steamgauge_core::whole_file::write(
@@ -3161,9 +3088,6 @@ fn run_ingest_gold(from: &Path, reference: &Path) -> Result<()> {
         .into_iter()
         .partition(|answer| answer.offered.is_some());
 
-    // A subject without a polarity is a claim somebody is still on, not a label: the page
-    // keeps it so they can finish it, and a gold label with half its answer would be scored
-    // as truth about the half nobody gave.
     let (answers, unfinished): (Vec<Adjudicated>, Vec<Adjudicated>) = answers
         .into_iter()
         .partition(|answer| !answer.subject.is_empty() && !answer.polarity.is_empty());
@@ -3175,8 +3099,6 @@ fn run_ingest_gold(from: &Path, reference: &Path) -> Result<()> {
         );
     }
 
-    // Every row is checked before the first is filed, so a file drawn under another sheet
-    // leaves the reference set as it was.
     answered_this_sheet(
         &mut std::io::stdout(),
         judged
@@ -3203,8 +3125,6 @@ fn run_ingest_gold(from: &Path, reference: &Path) -> Result<()> {
         let dir = reference.join(app_id.to_string());
         let answered: std::collections::HashSet<String> =
             rows.iter().map(|answer| answer.review_id.clone()).collect();
-        // An answer on a span this build no longer cuts would be scored as truth about a claim
-        // no reader is handed, and only the review's kept text says which spans it cuts.
         let cut = steamgauge_core::claimset::spans_cut_in(&dir, &answered)?;
         let (wrote, matched) = adjudicate_one_game(app_id, &dir, &rows, &cut, by, &mut useless)?;
         written += wrote;
@@ -3246,9 +3166,6 @@ fn run_ingest_gold(from: &Path, reference: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A page is made for one person and stamps every answer with their name, so a file naming
-/// two was put together by hand, and filing it under either would put one person's answers
-/// in the other's place.
 fn answered_by(answers: &[Adjudicated]) -> Result<&str> {
     let people: std::collections::BTreeSet<&str> =
         answers.iter().map(|answer| answer.by.as_str()).collect();
@@ -3353,9 +3270,6 @@ fn run_second_opinion(
         }
         let target = dir.join(into);
         let drawn = steamgauge_core::claimset::draw_second(&dir, share, seed)?;
-        // A reading grows by drawing again with a larger share. The same seed ranks the set the same
-        // way, so the reviews already read head the new draw. One left out would lose its labels at
-        // ingest, which keeps a label only for a claim the sample asks about.
         let answered = steamgauge_core::claimset::answered_reviews(&target, &drawn)?;
         let already = steamgauge_core::claimset::answered_reviews(
             &target,
@@ -3455,7 +3369,6 @@ fn run_distinct(
     Ok(())
 }
 
-/// Most first, alphabetical between equals.
 fn languages_ranked(drawn: &[steamgauge_core::diverse::Handout]) -> Vec<(&str, usize)> {
     let mut languages: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for review in drawn {
@@ -3495,8 +3408,6 @@ fn run_ceiling(app_ids: &[u32], out: &Path, reference: &Path) -> Result<()> {
 
     let wanted = read_twice(app_ids, reference, "second")?;
 
-    // Pooled apart, because a figure over games the model trained on is not a measurement of
-    // anything and averaging it in would hide the one figure that is.
     let mut pooled: Vec<(Role, steamgauge_core::measure::Ceiling, usize)> = vec![
         (
             Role::HeldOut,
@@ -3521,9 +3432,6 @@ fn run_ceiling(app_ids: &[u32], out: &Path, reference: &Path) -> Result<()> {
             app_id,
             &reference.join(app_id.to_string()),
         ) {
-            // A game read under an older splitter has readings whose indexes name other
-            // sentences, and a game never read has none at all. Both are skipped by name
-            // rather than stopping the run, so the games that can be scored are.
             Err(
                 steamgauge_core::Error::StaleAnchors { .. }
                 | steamgauge_core::Error::NoClassifications { .. },
@@ -3688,8 +3596,6 @@ fn run_compare_labels(
         table(&pooled);
     }
 
-    // The contested flag is the one field with no way to check itself, and the one the reports
-    // lean on hardest. This is the check.
     let contested = &pooled.contested;
     println!(
         "\n  contested: the first labeller flagged {}, the second {}",
@@ -3818,9 +3724,6 @@ fn run_measure_claims(
     Ok(())
 }
 
-/// Pooled, because per game it cannot match: each is a few hundred claims, twenty points apart.
-/// A gap of more than a point or so pooled means the tool and the trainer are not asking the
-/// model the same question, with every answer looking plausible.
 fn print_pooled(
     out: &mut impl std::io::Write,
     every: &[steamgauge_core::measure::ClaimAgreement],
@@ -4000,9 +3903,6 @@ fn run_brief(to: &Path) -> Result<()> {
         ("labelling-brief.txt", Unit::Review),
         ("claim-brief.txt", Unit::Claim),
     ];
-    // A file path names one sheet, which is what a caller who wants only the review sheet
-    // asks for. A directory gets every sheet, because they drift apart the moment one is
-    // regenerated without the others.
     if to.extension().is_some() {
         std::fs::write(to, labelling_brief(Unit::Review))?;
         println!("brief    {}", to.display());
@@ -4032,7 +3932,6 @@ const fn leaves_a_line_open(interactive: bool, announced: &str) -> bool {
     interactive && !announced.is_empty()
 }
 
-/// A pipe to a log gets a line each so often, not one for every batch.
 const fn worth_a_text_line(done: u64, last_line: &mut u64) -> bool {
     if done - *last_line >= PROGRESS_EVERY_TEXTS {
         *last_line = done;
@@ -4252,8 +4151,6 @@ async fn run_embed(
     precision: steamgauge_core::model::Precision,
     unit: steamgauge_core::taxonomy::Unit,
 ) -> Result<()> {
-    // Before the model, which on a first run is a download, and which a game that was never
-    // crawled has no use for.
     steamgauge_core::embed::latest_snapshot(out, app_id)?;
     let interactive = std::io::stderr().is_terminal();
     let mut embedder = load_encoder(model_dir, encoder, precision).await?;
@@ -4314,7 +4211,6 @@ fn captured_games(out: &Path) -> Vec<u32> {
                 .ok()
         })
         .filter(|&app_id| {
-            // A removed game's folder stays, holding lock files alone.
             !matches!(
                 steamgauge_core::embed::latest_snapshot(out, app_id),
                 Err(steamgauge_core::Error::NoCapture { .. })
@@ -4337,8 +4233,6 @@ async fn ask_the_store_where_unknown(app_ids: &[u32], out: &Path) -> Result<()> 
     run_store_facts(&unknown, out, Path::new("reference/claims")).await
 }
 
-/// A game the store gives no answer for is said and left without one: reading it as played
-/// on a screen would record a guess as a fact.
 async fn run_store_facts(app_ids: &[u32], out: &Path, reference: &Path) -> Result<()> {
     let wanted: Vec<u32> = if app_ids.is_empty() {
         let mut every: std::collections::BTreeSet<u32> =
@@ -4388,15 +4282,12 @@ async fn run_store_facts(app_ids: &[u32], out: &Path, reference: &Path) -> Resul
 #[cfg(debug_assertions)]
 const STAND_IN: &str = "STEAMGAUGE_STAND_IN";
 
-/// A request to an empty origin goes nowhere, so empty names none.
 #[cfg(any(debug_assertions, test))]
 fn stand_in_named(named: Option<String>) -> Option<String> {
     named.filter(|origin| !origin.is_empty())
 }
 
-/// A release build holds no read of the variable, and the `Refuse a program that reads the
-/// stand-in` step of `binaries.yml` holds it to that. One function with two blocks, so no
-/// second `stand_in` exists for a mutant to change in a build no test compiles.
+// A release build must hold no read of the variable: `binaries.yml` checks it.
 #[cfg_attr(
     not(debug_assertions),
     expect(
@@ -4431,8 +4322,6 @@ fn steam_client(pace: Duration) -> Result<SteamClient> {
 async fn run_crawl(app_id: u32, options: &CrawlOptions, pace: Duration) -> Result<()> {
     let client = steam_client(pace)?;
 
-    // A crawl of a large corpus runs for hours, so it is often piped to a log, where a
-    // carriage-returned progress line becomes one unreadable smear.
     let interactive = std::io::stderr().is_terminal();
 
     eprintln!("crawling app {app_id}");
@@ -4522,8 +4411,6 @@ async fn run_sweep(app_id: u32, out: &Path, pace: Duration) -> Result<()> {
     Ok(())
 }
 
-/// Best effort: reviews already fetched are the job, and a game whose updates Steam will not
-/// list keeps whatever was kept before.
 async fn refresh_updates(client: &SteamClient, app_id: u32, out: &Path) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -4599,7 +4486,6 @@ fn print_report(
     Ok(())
 }
 
-/// A million-review crawl takes hours, and "11455.3s" is arithmetic before it means anything.
 fn elapsed(taken: Duration) -> String {
     let seconds = taken.as_secs();
     if seconds < 60 {
@@ -4637,8 +4523,6 @@ mod tests {
         assert_eq!(part_of(0, 5), "0%");
     }
 
-    /// A flag's value must name the library's own value for it: every variant is tried, so none
-    /// can be answered by a default.
     #[test]
     fn each_flag_value_names_its_own_library_value() {
         use steamgauge_core::{Encoder, model::Precision, read::Depth, taxonomy::Unit};
@@ -4828,7 +4712,6 @@ mod tests {
             asked_line(4, 0, 5).as_deref(),
             Some("asked        4 of them (20% of the corpus was written before)")
         );
-        // The answers kept from the last reading were not written before either.
         assert_eq!(
             asked_line(3, 1, 5).as_deref(),
             Some("asked        3 of them (20% of the corpus was written before)")
@@ -5134,9 +5017,6 @@ mod tests {
 
     #[test]
     fn the_flag_default_is_the_encoder_the_library_would_have_picked() {
-        // Two defaults that must agree: what `--model` falls back to, and what a corpus is
-        // embedded with when nothing says otherwise. Drift between them would leave a corpus
-        // holding vectors from an encoder nothing else expects, which is refused much later.
         let parsed = Cli::parse_from(["steamgauge", "embed", "1"]);
         let Some(Command::Embed { model, .. }) = parsed.command else {
             panic!("embed did not parse as embed");
@@ -5231,7 +5111,6 @@ mod tests {
     fn a_set_is_asked_of_every_game_where_it_is_labelled() {
         let dir = std::env::temp_dir().join(format!("steamgauge-sets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        // 7 was drawn only to teach, 8 has a random draw alone, 9 has both.
         for set in ["7/keyword", "8", "9", "9/keyword"] {
             std::fs::create_dir_all(dir.join(set)).unwrap();
             std::fs::write(dir.join(set).join("labels.json"), b"[]").unwrap();
@@ -5240,7 +5119,6 @@ mod tests {
         assert_eq!(super::labelled_with(&dir, Some("keyword")).unwrap(), [7, 9]);
         assert_eq!(super::labelled_with(&dir, None).unwrap(), [8, 9]);
 
-        // Only 9's random draw has a second reading.
         std::fs::create_dir_all(dir.join("9/second")).unwrap();
         std::fs::write(dir.join("9/second/labels.json"), b"[]").unwrap();
         assert_eq!(super::read_twice(&[], &dir, "second").unwrap(), [9]);
@@ -5360,15 +5238,12 @@ mod tests {
         assert!(said.contains("--to sets/<app id>/retrieved"), "{said}");
     }
 
-    /// The command says so before it reaches for a model, which on a first run is a download.
     #[tokio::test]
     async fn a_game_with_no_capture_fails_before_any_model_is_fetched() {
         use steamgauge_core::{Encoder, model::Precision, taxonomy::Unit};
 
         let dir = steamgauge_stand_ins::tempdir::Dir::new();
         let (encoder, precision) = (Encoder::default(), Precision::default());
-        // A model folder no program can make, so a build that reached for the model first fails
-        // on the folder before it could ask anybody for a file.
         let plain = dir.path().join("plain");
         std::fs::write(&plain, b"").unwrap();
         let models = plain.join("models");
@@ -5741,7 +5616,6 @@ mod tests {
             labels_on_file(&path).unwrap_err();
         }
 
-        /// The review the set is drawn from, which this build cuts into two claims.
         const REVIEW: &str = "The game runs badly on my laptop. It is worth the full price.";
 
         fn a_set(reference: &Path) -> PathBuf {
@@ -5810,8 +5684,6 @@ mod tests {
             );
             std::fs::write(&kept, held_text).unwrap();
 
-            // An older splitter kept the review whole. This build cuts it in two, so an answer
-            // about the whole review is about no claim the reader is handed.
             let labels = json!([{
                 "review_id": "r1", "index": 0, "app_id": 7, "language": "russian",
                 "subset": "random", "start": 0, "end": 61, "taxonomy": "a-sheet",
