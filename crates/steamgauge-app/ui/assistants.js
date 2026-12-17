@@ -1,11 +1,7 @@
-/* The AI assistants that steer SteamGauge: the ones on this computer it adds itself to, what to
-   give any other, and the HTTP server for an assistant that cannot start a program. */
-
 import { copiers, el, invoke, make, page, set } from './common.js';
 
 let shown = null;
 
-/* Where an MCP client stands with this copy, in one line. */
 function clientState(client) {
   switch (client.state) {
     case 'installed':
@@ -92,9 +88,6 @@ async function load() {
   draw();
 }
 
-/* Only the two choices on this page change. Every other setting is saved as it stands now, read
-   afresh, so a choice made on the Settings page or by an assistant since this page was drawn is
-   kept. */
 async function save() {
   try {
     const now = await invoke('settings');

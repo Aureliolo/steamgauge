@@ -1,7 +1,3 @@
-/* Finding a game to add: by its name, its app ID or its store link, from the welcome's box or the
-   page for adding one. The store's own search answers names. An ID or a link goes straight to the
-   game. */
-
 import {
   art,
   el,
@@ -26,7 +22,6 @@ const ALL_DIGITS = /^\d+$/u;
 const STORE_APP_LINK = /store\.steampowered\.com\/app\/(?<id>\d+)/iu;
 const COMMUNITY_APP_LINK = /steamcommunity\.com\/app\/(?<id>\d+)/iu;
 
-/* The app ID in a store link or a bare number, or null for words to search. */
 function appIdIn(typed) {
   const text = typed.trim();
   if (ALL_DIGITS.test(text)) {
@@ -36,11 +31,8 @@ function appIdIn(typed) {
   return linked ? Number(linked.groups.id) : null;
 }
 
-/* Waits this long after the last key before asking the store, so a name typed quickly is one
-   question rather than one per letter. */
 const PAUSE = 300;
 
-/* A box that lists what the store finds as somebody types, and hands the chosen game on. */
 function searchAs(input, list, pick) {
   let timer = null;
   let asked = '';
@@ -97,7 +89,6 @@ function searchAs(input, list, pick) {
     timer = setTimeout(() => ask(typed), PAUSE);
   });
 
-  /* Enter takes an ID or a link straight to the game, and words to the first game listed. */
   return async () => {
     clearTimeout(timer);
     const typed = input.value.trim();
