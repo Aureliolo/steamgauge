@@ -24,7 +24,6 @@ use steamgauge_core::{
     who::{SEGMENTS, SegmentCount, SegmentMonth},
 };
 
-/// Four, because a table of two fits on a phone and a real one does not.
 const DEFAULT_GAMES: usize = 4;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,7 +34,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .cloned()
         .unwrap_or_else(|| "sample-report.html".to_owned())
         .into();
-    // A report of one game has no cross-game table and no contents, and is a different page.
     let alone = arguments.iter().any(|argument| argument == "--one-game");
     let wanted = match arguments
         .iter()
@@ -51,8 +49,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         apps.push(game(11, "An Unmeasured Game", false));
         apps.push(game(13, "A Third Game With A Rather Long Name", true));
         apps.push(game(17, "A Fourth Game", true));
-        // Filler beyond the four distinctive games: a census of a genre runs to dozens, and every
-        // part of the page that grows with the game count has to be read at that size.
         for extra in apps.len()..wanted {
             let id = 100 + u32::try_from(extra)?;
             apps.push(game(id, &format!("Filler Game {extra}"), true));
@@ -144,8 +140,6 @@ fn themes() -> Themes {
 }
 
 fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
-    // Corpora differ in size, which is why the page compares games and lets its table be
-    // reordered on any column.
     let reviews = 2_000 + u64::from(app_id % 11) * 900;
     let positive = reviews * 7 / 10;
     let subjects = subjects(app_id, reviews);
@@ -159,7 +153,6 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
             valve_total_reviews: reviews + 20,
             valve_total_positive: positive,
             valve_total_negative: reviews - positive,
-            // Never all of it: the one number a reader may take as a claim of completeness.
             coverage: Some(0.998),
             snapshot_unix: 1_759_000_000,
             swept_unix: Some(1_759_500_000),
@@ -176,8 +169,6 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
             batch_size: steamgauge_core::read::DEFAULT_READ_BATCH,
             claims: reviews * 3,
             forward_passes: reviews * 2,
-            // Over half, as every real reading is, so the page renders the caveat above the table
-            // rather than the footnote below.
             unclassified_claims: reviews * 3 * 3 / 5,
             silent_reviews: reviews / 50,
             claimless_reviews: 0,
@@ -209,10 +200,7 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
                 ("russian".to_owned(), reviews / 10),
                 ("indonesian".to_owned(), reviews / 50),
             ],
-            // A language the reference set barely covers, so the page shows the sentence explaining
-            // the decline.
             unread_languages: vec![("indonesian".to_owned(), reviews / 50)],
-            // The larger of the two causes, so both sentences show and the check sees they differ.
             strict_languages: vec![
                 ("schinese".to_owned(), reviews * 3 / 10),
                 ("russian".to_owned(), reviews / 10),
@@ -235,7 +223,6 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
         } else {
             Measurement::Unlabelled
         },
-        // A measured game read twice, as the held-out games are, so the ceiling paragraph shows.
         ceiling: measured.then_some(steamgauge_core::measure::Ceiling {
             compared: 420,
             labellers_agreed: 387,
@@ -249,8 +236,6 @@ fn game(app_id: u32, name: &str, measured: bool) -> AppReport {
         }),
         induced: induced(app_id),
         updates: updates(app_id),
-        // An unmeasured game was not prepared for search by meaning either, so the page is driven
-        // both with the section and without it.
         themes: measured.then(themes),
         paragraph: measured.then(|| PARAGRAPH.to_owned()),
     }
@@ -265,12 +250,7 @@ fn subjects(app_id: u32, reviews: u64) -> Vec<SubjectCount> {
         .iter()
         .enumerate()
         .map(|(slot, category)| {
-            // Falling with the slot, so sorting has something to reorder. The last subject is raised
-            // by nobody, the only thing that puts a dash in the rightmost column.
             let quiet = slot + 1 == SHEET.len();
-            // A game leads a subject only where it clears every other in the printed figures. The
-            // spread is distinct per game except on one subject where all land together, which the
-            // page must leave unclaimed rather than outline a rounding difference.
             let tied = slot == 5;
             let spread = if tied {
                 0
@@ -298,7 +278,6 @@ fn subjects(app_id: u32, reviews: u64) -> Vec<SubjectCount> {
         .collect()
 }
 
-/// Three quoted claims for every subject anybody raised, none for a subject nobody raised.
 fn examples(app_id: u32, subjects: &[SubjectCount]) -> Vec<(String, Vec<Example>)> {
     subjects
         .iter()
@@ -379,8 +358,6 @@ fn months(app_id: u32) -> Vec<Month> {
         .collect()
 }
 
-/// A quoted claim and the review it came from. The review is longer than the page clips at, so
-/// the rest sits behind a control a reader has to be able to open.
 fn example(app_id: u32, which: u16, text: &str, from_the_top: bool) -> Example {
     let whole = format!(
         "{text} {}",
@@ -442,8 +419,6 @@ fn agreement(app_id: u32) -> ClaimAgreement {
                     read: labelled + 3,
                     agreed: labelled * 2 / 3,
                     seen: labelled * 2,
-                    // A subject read as one particular other subject is a boundary the taxonomy
-                    // has not settled, and the page says so.
                     mistaken_for: (slot == 2).then_some(("difficulty", 7)),
                 }
             })
@@ -456,9 +431,6 @@ fn agreement(app_id: u32) -> ClaimAgreement {
     }
 }
 
-/// Every subject counted again for each kind of reviewer, in shares of the game's own counts.
-/// The Deck has a kind too small to say anything about, and the unmeasured game was read before
-/// reviewers were told apart, which the page says instead.
 fn who(
     app_id: u32,
     reviews: u64,
@@ -527,7 +499,6 @@ fn who(
         .collect()
 }
 
-/// Subjects this game's players raise that the sheet has no row for. Only some games have them.
 fn induced(app_id: u32) -> Vec<InducedEvidence> {
     if app_id.is_multiple_of(2) {
         return Vec::new();
@@ -560,10 +531,6 @@ fn induced(app_id: u32) -> Vec<InducedEvidence> {
 const NEW_YEAR_2023: i64 = 1_672_531_200;
 const DAY: i64 = 86_400;
 
-/// The first game's updates over its calendar, each with the four weeks either side counted from
-/// made-up reviews. Together they draw every way an update can read, including one with too few
-/// reviews before it and one the capture holds only days after. The second game was never asked
-/// about, and the rest posted nothing that reads as an update.
 fn updates(app_id: u32) -> Updates {
     match app_id {
         7 => {}

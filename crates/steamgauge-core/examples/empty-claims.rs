@@ -1,19 +1,9 @@
-//! What share of the claims this build emits say nothing a reader could judge.
-//!
-//! Such a claim costs as much as a real one and returns noise. Causes are counted apart because
-//! the fixes differ. Also reports repeated claims: a template phrase used 500 times is 500 votes.
-//!
-//!     cargo run --release -p steamgauge-core --example empty-claims -- 1091500 1222670
-
 use std::collections::HashMap;
 
 use steamgauge_core::figure_text::thousands;
 
-/// Steam's replacement for a word its filter objected to, so the reviewer's own words are gone.
 const CENSORED: char = '\u{2665}';
 
-/// The marks a template offers, ticked or blank. Kept apart from the splitter's list so this
-/// measures the splitter, and a disagreement between the two shows.
 const BOXES: [char; 10] = [
     '\u{2610}',
     '\u{2611}',
@@ -30,11 +20,7 @@ const BLANK: [char; 5] = ['\u{2610}', '\u{25A1}', '\u{1F532}', '\u{1F533}', '\u{
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Empty {
-    /// An option the reviewer was offered and did not take. Its text means the opposite of what it
-    /// says.
     Declined,
-    /// An option taken, cut from the heading it answers. "Graphics" under "What I enjoy" is a
-    /// claim, alone it is a word.
     Orphaned,
     Censored,
     Markup,
@@ -58,15 +44,12 @@ impl Empty {
 fn option(claim: &str) -> Option<bool> {
     let mut chars = claim.trim_start().chars();
     let first = chars.next()?;
-    // A bar of marks showing a score out of ten, not a column of boxes to choose from.
     if chars.next().is_some_and(|after| BOXES.contains(&after)) {
         return None;
     }
     BOXES.contains(&first).then(|| !BLANK.contains(&first))
 }
 
-/// Whether a ticked option brought its heading, which supplies the polarity and sits on its own
-/// line above the group.
 fn kept_its_heading(claim: &str) -> bool {
     claim
         .lines()
@@ -88,8 +71,6 @@ fn why_empty(claim: &str) -> Option<Empty> {
         return Some(Empty::Censored);
     }
     let stripped = bare.trim();
-    // A tag, not a bracketed aside: Chinese has no spaces, so "no space inside the brackets" alone
-    // called every bracketed Chinese sentence markup.
     let tag = stripped
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'));

@@ -22,9 +22,8 @@ fn main() {
         "clang's runtime library is not in {}",
         runtime.display()
     );
-    // ONNX Runtime's CoreML provider uses `@available`, which clang compiles to a call into its
-    // runtime library. rustc links Apple targets without the default compiler libraries, so it is
-    // named here or linking fails on ___isPlatformVersionAtLeast.
+    // CoreML's `@available` calls into clang's runtime, which rustc does not link on Apple targets,
+    // so it is named here or linking fails on ___isPlatformVersionAtLeast.
     println!("cargo::rustc-link-search=native={}", runtime.display());
     println!("cargo::rustc-link-lib=static=clang_rt.osx");
 }
