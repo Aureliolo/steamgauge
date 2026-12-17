@@ -1,14 +1,8 @@
-/* A game's own updates on its timeline, and each subject in the weeks before one against the
-   weeks after it. The core decides what an update is and what changed across it. This draws
-   what it is told. Titles come from Steam and are always set as text. */
-
 import { day, el, invoke, make, openOutside, set, share, whole } from './common.js';
 import { chosenKind } from './who.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const CHART_WIDTH = 1000;
-/* Markers closer than this share of the chart's width are one marker: at the narrowest window
-   two of them would otherwise overlap. */
 const TOO_CLOSE = 2.4;
 const NOTE = ' Vertical lines are updates. Click a mark under the chart to open one.';
 const NONE = { asked: null, enough: 100, updates: [], window_days: 28 };
@@ -16,15 +10,11 @@ const NONE = { asked: null, enough: 100, updates: [], window_days: 28 };
 let game = null;
 let listed = NONE;
 let chosen = null;
-/* The months the timeline last drew, by label: everyone's, or one kind of reviewer's. */
 let drawn = [];
-/* The kind of reviewer the update on show was counted over, or null for every reviewer. */
 let countedOver = null;
 
 const dated = (unix) => day.format(new Date(unix * 1000));
 
-/* The updates kept for a game, marked on whichever months the timeline draws. An update chosen on
-   the same game stays chosen, so coming back from the points behind a figure comes back to it. */
 async function loadUpdates(appId) {
   const kept = game === appId ? chosen : null;
   game = appId;
@@ -53,8 +43,6 @@ async function loadUpdates(appId) {
   }
 }
 
-/* Called whenever the timeline is drawn, with the months it drew. A timeline of one kind of
-   reviewer is redrawn when the kind changes, and an update on show is counted again over it. */
 function markUpdates(months) {
   drawn = months.length < 2 ? [] : months.map((month) => month.label);
   drawMarks();
@@ -63,8 +51,6 @@ function markUpdates(months) {
   }
 }
 
-/* Where an update falls on the months drawn, in columns from the left edge: its month's column
-   and how far through it, or where the next column starts when its month has none. */
 function columnOf(update) {
   if (drawn.length === 0 || update.month < drawn[0] || update.month > drawn.at(-1)) {
     return null;
@@ -108,7 +94,6 @@ function drawChoices() {
   select.value = '';
 }
 
-/* Updates closer together than a marker can be told apart are one marker. */
 function groupNearby(placed, months) {
   const groups = [];
   for (const update of placed) {
@@ -140,13 +125,10 @@ function markOf(updates) {
   mark.setAttribute('aria-label', label);
   mark.title = named.join('\n');
   mark.dataset.gids = updates.map((update) => update.gid).join(' ');
-  /* The newest of a group, since an update is most often followed by its fixes and the
-     list beside it offers the rest. */
   mark.addEventListener('click', () => choose(updates.at(-1).gid));
   return mark;
 }
 
-/* Lines on the chart where each update falls, and under it the markers that choose one. */
 function drawMarks() {
   const svg = el('timeline-svg');
   for (const old of svg.querySelectorAll('.update-line')) {
@@ -178,7 +160,6 @@ function drawMarks() {
       line.setAttribute(key, value);
     }
     line.dataset.gid = update.gid;
-    /* Under the months' hit areas, so a month stays readable where an update falls in it. */
     svg.insertBefore(line, firstTarget);
   }
 
@@ -236,8 +217,6 @@ async function choose(gid) {
   body.hidden = false;
 }
 
-/* A share either side, the later one marked where the difference is a change. `worse` says
-   which way is bad news for this share. */
 function either(compared, worse) {
   const cell = make(
     'span',
@@ -253,7 +232,6 @@ function either(compared, worse) {
   return cell;
 }
 
-/* A small count as a word, as a sentence opens with one. */
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const spelled = (count) => WORDS[count] ?? whole.format(count);
 
@@ -266,7 +244,6 @@ function drawAround(found, kind) {
   steam.onclick = () => openOutside(update.link);
 
   const afterDays = Math.floor((after.to - after.from) / 86_400);
-  /* Said first, because the same update reads differently over one kind of reviewer. */
   let counts = kind
     ? `Counted over one kind of reviewer alone, ${kind.label.toLowerCase()}, as chosen above: `
     : 'Counted over every reviewer: ';
@@ -295,7 +272,6 @@ function drawAround(found, kind) {
   el('around-table-wrap').hidden = !found.enough;
   el('around-summary').hidden = !found.enough;
 
-  /* What changed is marked in the line and the table below. Only its absence needs saying. */
   const changed =
     found.recommended?.change ||
     found.subjects.some((subject) => subject.praise.change || subject.complaint.change);

@@ -1,17 +1,8 @@
-/* Who wrote a game's reviews. Steam records beside every review how long its writer had played,
-   whether mostly on a Steam Deck, whether during early access and whether they got the game free.
-   One kind of reviewer can be shown beside everyone else or beside another kind, and the timeline,
-   the table and the points behind every figure follow the choice. Which gaps are marked is decided
-   by the core, by the rule what moved is held to: too wide for chance and wide enough to act on.
-   A kind with too few reviews is offered no figure at all. */
-
 import { button, el, invoke, make, set, share, shareRange, whole } from './common.js';
 
-/* Differences listed before the rest wait behind a button. */
 const FINDINGS_SHOWN = 6;
 
 let hooks = null;
-/* The reading the page last drew, and what was chosen on it. */
 let reading = null;
 let choice = { appId: null, others: '', these: '' };
 let showingAll = false;
@@ -29,8 +20,6 @@ function setUpWho(given) {
   });
 }
 
-/* Drawn with every reading the page shows. A choice made on the same game is kept, so coming back
-   from the points behind a figure comes back to the same view. */
 function drawWho(found) {
   if (choice.appId !== found.app_id) {
     choice = { appId: found.app_id, others: '', these: '' };
@@ -45,8 +34,6 @@ function drawWho(found) {
   choose(choice.these, choice.others);
 }
 
-/* The kind of reviewer the page shows, as its id and the label it is listed under, or null for
-   everyone. */
 function chosenKind() {
   if (!(reading && choice.these)) {
     return null;
@@ -95,8 +82,6 @@ function fillFirst() {
   el('who-first').value = choice.these;
 }
 
-/* What the chosen kind can be set beside: everyone else, or another answer to the same question.
-   A question with two answers has one other, and it is everyone else. */
 function fillOthers() {
   const { split } = kindOf(choice.these);
   const others = split.kinds.filter((kind) => kind.id !== choice.these);
@@ -179,7 +164,6 @@ function drawFindings() {
   set(el('who-more'), `Show ${whole.format(findings.length - FINDINGS_SHOWN)} more`);
 }
 
-/* A gap the core marked, said as what the first kind does more or less of. */
 function mark(gap, more, less, tone) {
   if (!gap.clear) {
     return null;
@@ -203,8 +187,6 @@ function figuresCell(figures, widest, corrected, marks) {
     piece.style.width = `${(100 * count) / raised}%`;
     bar.append(piece);
   }
-  /* Where the share would likely fall with more reviews like these: wide on a few hundred, a
-     hairline on a hundred thousand. */
   const range = make('span', 'range');
   range.style.left = across(figures.low);
   range.style.width = across(figures.high - figures.low);
@@ -306,8 +288,6 @@ function drawBeside(view) {
         ]),
         figuresCell(subject.others, widest, subject.others_corrected, []),
       );
-      /* The whole row opens the points behind the first kind's figures. The name stays the button
-         a keyboard reaches. */
       row.addEventListener('click', (event) => {
         if (event.target !== open) {
           open.click();
