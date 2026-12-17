@@ -1,10 +1,3 @@
-// The git refs a release is built on: whether a tag or branch exists, and creating one.
-// Only a 404 means absent: a 503 read as absent would call a taken tag free. Anything else is asked again (github.mjs).
-// Creating is repeatable: a ref already at the commit asked for succeeds, and a ref at another commit is refused.
-//
-//   node tools/release/github-ref.mjs state tags/v0.1.0             prints present or absent
-//   node tools/release/github-ref.mjs create heads/release/v0.1.0 <sha>
-//   node tools/release/github-ref.mjs reset heads/release/v0.1.0 <sha>   moves it if it exists
 import process from 'node:process';
 
 import { answered, askGitHub, fromEnvironment, isMain, pause } from './github.mjs';
@@ -55,8 +48,6 @@ async function createRef({ ask, repository, ref, sha, wait }) {
   throw new Error(`Creating ${ref} got HTTP ${answer.status}: ${JSON.stringify(answer.body)}`);
 }
 
-// A branch set to `sha` whether or not it existed, for a branch this tooling owns: a release
-// branch left by a run that stopped half way is started again rather than refused.
 async function resetRef({ ask, repository, ref, sha, wait }) {
   if ((await refState(ask, repository, ref, wait)) === 'absent') {
     return createRef({ ask, ref, repository, sha, wait });

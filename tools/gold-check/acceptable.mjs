@@ -1,9 +1,3 @@
-// Drives a page of acceptability questions in headless Chrome and fails if it does not do what
-// it promises: each question asks whether a reader's other subject would also do, answered yes
-// or no from the keyboard or the mouse, kept, and exported with the subject it was about.
-//
-//   cargo run -p steamgauge-core --example sample-gold -- sample-acceptable-gold.html --acceptable
-//   node tools/gold-check/acceptable.mjs sample-acceptable-gold.html
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -34,7 +28,6 @@ const PROBE = `(function () {
   var mark = document.querySelector('.review mark');
   check('the claim is not marked inside its review', !!mark && mark.textContent === question.claim);
 
-  // A letter picks a subject on every other page; here it must answer nothing.
   press('s');
   check('a letter moved the page', at() === 1);
   press('y');

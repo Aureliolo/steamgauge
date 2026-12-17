@@ -1,25 +1,15 @@
-// Drives the adjudication page in headless Chrome. The page is the only place a person's judgement
-// enters, so a dead shortcut, a lost answer or a dropped export field would surface after a thousand
-// claims were read. `served.mjs` covers the served page. This one asserts the page, opened as a file,
-// fetches nothing and keeps its own answers.
-//
-//   steamgauge gold --for <name> --to gold.html
-//   node tools/gold-check/check.mjs gold.html
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { debuggerUrl, open, sleep } from '../chrome.mjs';
 import { connect } from './chrome.mjs';
 
-// Runs in the page and returns every failure.
 const PROBE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
   var press = function (key) {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));
   };
-  // Which claim is on screen, and nothing else: the counter beside it also carries how many
-  // have been answered, which moves whenever an answer is given without the page advancing.
   var at = function () {
     return Number(/^(\\d+) of/.exec(document.querySelector('header.bar .count').textContent)[1]);
   };
@@ -33,9 +23,6 @@ const PROBE = `(function () {
 
   check('nothing is rendered', document.querySelectorAll('button.pick').length > 0);
 
-  // Every category must be reachable from the keyboard, and by its own key. Two categories
-  // sharing one means the reader finds out at claim four hundred that half the sheet cannot
-  // be picked without the mouse.
   var shortcuts = Array.prototype.map.call(
     document.querySelectorAll('button.pick kbd'), function (k) { return k.textContent; }
   );
@@ -44,7 +31,6 @@ const PROBE = `(function () {
     new Set(shortcuts).size === shortcuts.length);
   check('there are fewer shortcuts than categories', shortcuts.length === data.categories.length);
 
-  // And the key must pick the category it is printed on, not merely some category.
   var buttons = document.querySelectorAll('button.pick');
   var wanted = buttons[buttons.length - 1];
   var wantedId = wanted.getAttribute('data-subject');
@@ -55,7 +41,6 @@ const PROBE = `(function () {
   check('the sheet is not on the page to consult',
     document.querySelectorAll('details.sheet dt').length === data.categories.length);
 
-  // The claim must be marked inside its review, once, and the marked text must be the claim.
   var mark = document.querySelector('.review mark');
   check('the claim is not marked inside its review', !!mark);
   if (mark) {
@@ -64,23 +49,19 @@ const PROBE = `(function () {
   }
 
 
-  // A blind question must show no answer.
   if (!data.questions[0].shown) {
     check('a blind question shows an answer', document.querySelectorAll('.shown').length === 0);
   }
 
-  // Picking a subject alone must not advance: half an answer is not an answer.
   var first = at();
   document.querySelector('button.pick').click();
   check('picking a subject alone advances the page', at() === first);
   check('picking a subject does not mark it chosen',
     document.querySelectorAll('button.pick.chosen').length === 1);
 
-  // Adding a polarity completes it and must advance.
   document.querySelector('button.tone[data-tone="praise"]').click();
   check('a complete answer does not advance the page', at() === first + 1);
 
-  // The keyboard must do the same work as the mouse.
   var second = at();
   var letter = document.querySelector('button.pick kbd').textContent;
   press(letter);
@@ -90,15 +71,10 @@ const PROBE = `(function () {
   press('ArrowLeft');
   check('the left arrow does not go back', at() === second);
 
-  // An answer already given must come back when the claim does.
   check('an answered claim does not show its answer again',
     document.querySelectorAll('button.pick.chosen').length === 1 &&
     document.querySelectorAll('button.tone.chosen').length >= 1);
 
-  // What holds the page is a flag pressed last, not a flag existing. Flagging and then
-  // answering is the ordinary order and has no reason to wait; flagging after answering must
-  // wait, because those are the claims the whole exercise is for and a page that leaves while
-  // the reader reaches for the key is how one of them gets lost.
   press('ArrowRight');
   press('ArrowRight');
   var third = at();
@@ -116,11 +92,6 @@ const PROBE = `(function () {
   press('0');
   check('flagging an answered claim carried the page away from it', at() === third);
 
-  // An answered set is not a prefix. A claim set aside and asked again when a rule moves under
-  // it, or one a later draw holds back, leaves a hole behind wherever the reader has got to, so
-  // stepping one place on from an answer walks into a claim they have already judged. The
-  // question before the flagged one is the only hole left on this page, and answering it has to
-  // step over the flagged one rather than onto it.
   press('ArrowLeft');
   var hole = at();
   var overlooked = document.querySelector('button.pick kbd').textContent;
@@ -128,24 +99,18 @@ const PROBE = `(function () {
   press('1');
   check('answering walked onto a claim that had already been answered', at() === hole + 2);
 
-  // A subject without a polarity is a claim somebody is still on, not an answer. Counted as
-  // one, it hid behind the count, the page stepped past it and never came back, and the
-  // ingest refused the whole file over the field it lacked.
   var half = at();
   var counted = answeredCount();
   press(document.querySelector('button.pick kbd').textContent);
   check('a subject without a polarity was counted as an answer', answeredCount() === counted);
   press('ArrowRight');
   check('the right arrow does not move on from a half answer', at() === half + 1);
-  // Two on, so the claim in between stays unanswered for the reload below, and answering the
-  // last one has to wrap back to the half answer rather than onto the finished screen.
   press('ArrowRight');
   press(document.querySelector('button.pick kbd').textContent);
   press('1');
   check('the page did not come back to the half-answered claim', at() === half);
   check('finishing another claim counted the half-answered one', answeredCount() === counted + 1);
 
-  // Everything answered must be kept, so a closed tab does not cost a night.
   var kept = Object.keys(localStorage).filter(function (k) { return k.indexOf('steamgauge-gold') === 0; });
   check('nothing is kept for the next sitting', kept.length === 1);
   var held = JSON.parse(localStorage.getItem(kept[0]) || '{}');
@@ -155,19 +120,13 @@ const PROBE = `(function () {
     check('a kept answer has no ' + field, one[field] !== undefined);
   });
 
-  // An exported answer has to say which sheet it answered. A gold label is the only thing here
-  // that cannot be recomputed, so one whose wording nobody can name can never be checked against
-  // anything again.
   var data = JSON.parse(document.getElementById('data').textContent);
   var out = window.__exportForCheck ? window.__exportForCheck() : null;
   check('the page will not hand its answers over for checking', out !== null);
   check('nothing was exported, so the stamp went unchecked', out !== null && out.length > 0);
   if (out && out.length) {
     check('an exported answer does not say which sheet it answered', out[0].sheet === data.taxonomy);
-    // Filed under this name when it comes back, whoever runs the ingest.
     check('an exported answer does not say who gave it', out[0].by === data.for && !!data.for);
-    // Where the claim is, which is the whole of what an answer has to carry to be joined back
-    // to anything. A name for the rules that cut it would be a second thing to keep in step.
     var asked = {};
     data.questions.forEach(function (question) {
       asked[question.app_id + '#' + question.review_id + '#' + question.index] = true;
@@ -181,12 +140,6 @@ const PROBE = `(function () {
   check('the progress bar never moves',
     parseFloat(document.querySelector('.progress i').style.width) > 0);
 
-  // A reader who opens the sheet to settle a boundary must not have it shut on them by the
-  // act of answering, which is the one moment they were reading it for.
-  //
-  // On the half-answered claim the page came back to. Both clicks have to land on the same
-  // claim: on one that is already answered the first completes it, the page moves, and the
-  // polarity goes to whatever came next.
   var sheet = document.querySelector('details.sheet');
   sheet.open = true;
   sheet.dispatchEvent(new Event('toggle'));
@@ -198,14 +151,11 @@ const PROBE = `(function () {
   return wrong;
 })()`;
 
-// Marking by a byte offset highlights most of a Chinese review instead of one sentence, and the first
-// question in a fixture is usually English.
 const MARKS = `(function () {
   var data = JSON.parse(document.getElementById('data').textContent);
   var wrong = [];
-  // An HTML parser turns every carriage return in a text node into a newline, so a claim
-  // written on Windows can never come back out of the DOM byte for byte. Both sides are put
-  // in the same shape rather than the comparison being loosened to "close enough".
+  // An HTML parser turns every carriage return in a text node into a newline, so both sides are
+  // put in that shape.
   var same = function (text) { return String(text).replace(/\\r\\n?/g, '\\n'); };
   for (var i = 0; i < data.questions.length; i += 1) {
     var shown = document.querySelector('.review mark');
@@ -214,13 +164,9 @@ const MARKS = `(function () {
       wrong.push(i + ' marks ' + JSON.stringify(shown.textContent.slice(0, 30)) +
                  ' where the claim is ' + JSON.stringify(data.questions[i].claim.slice(0, 30)));
     }
-    // A re-judgement is a different question from a cold reading: whether the person accepts
-    // the rule. So their own first answer and the sheet's rule for every category anybody
-    // named have to be on the page, and on no other kind of question.
     var was = data.questions[i].was;
     var rules = document.querySelectorAll('.rules p');
     if (was) {
-      // An acceptability question names the reader's subject beside the person's.
       var named = [was.subject]
         .concat((data.questions[i].shown || []).map(function (s) { return s.subject; }))
         .concat(data.questions[i].offered ? [data.questions[i].offered] : []);
@@ -246,9 +192,6 @@ const MARKS = `(function () {
   return wrong;
 })()`;
 
-// On a re-judgement every answer is already on the page, so each is a button giving both halves and moving on.
-// On a split it must not be: a button is a suggestion taken. Run on a fresh page and cleaned up after, since
-// the marks are walked next on an unanswered one.
 const TAKE = `(function () {
   var wrong = [];
   var data = JSON.parse(document.getElementById('data').textContent);
@@ -309,8 +252,6 @@ const RELOADED = `(function () {
   return wrong;
 })()`;
 
-// A browser can lose its storage and the reader has the file they exported. Emptying the store and reloading
-// is that loss exactly, so the file must load back and a file from another draw must be refused.
 const EMPTIED = `(function () {
   var kept = Object.keys(localStorage).filter(function (k) { return k.indexOf('steamgauge-gold') === 0; });
   if (kept.length !== 1) return null;
@@ -331,7 +272,6 @@ const restoring = (saved) => `(function () {
 
   var stranger = { app_id: 999999, review_id: 'not-in-this-draw', index: 0, subject: 'price',
                    polarity: 'praise', ambiguous: false, split_wrong: false, unsure: false };
-  // The first claim answered again by somebody else, after the page's own answer to it.
   var first = rows[0];
   var firstKey = first.app_id + '#' + first.review_id + '#' + first.index;
   var other = Object.assign({}, first, { by: 'someone-else',
@@ -400,8 +340,6 @@ try {
   ];
   await reload();
   await ready();
-  // Walked before the probe, on a page nobody has answered anything on, because answering moves which
-  // question is on screen and the marks have to be checked against all of them.
   const marks = (await evaluate(MARKS)).result?.result?.value ?? ['the marks could not be read'];
   await reload();
   await ready();
@@ -412,8 +350,6 @@ try {
     ...(answer.result?.result?.value ?? ['the page could not be driven at all']),
   ];
 
-  // Reloading is what a reader does after closing the tab, and it is the whole reason the
-  // answers are kept at all.
   await reload();
   await ready();
   const again = (await evaluate(RELOADED)).result?.result?.value ?? [];

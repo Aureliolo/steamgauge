@@ -1,23 +1,11 @@
-// Whether the code a release ships passed every required check, read from the pull request that
-// brought it to main. The release commit only raises the version, so the code is its parent's. A parent
-// holding no code had its builds skipped, so the walk goes back to the first commit that changed code. Its
-// pull request needs every required check green on a head whose tree is the commit's: main requires an up-to-date branch.
-//
-//   GH_REPO=<owner/repo> GH_TOKEN=<token> node tools/release/checked.mjs <release commit>
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 
 import { answered, askGitHub, fromEnvironment, isMain, pause } from './github.mjs';
 import { scopeOf } from './scope.mjs';
 
-// More commits in a row with no code than any run of releases and manifest updates leaves.
 const MOST_WITHOUT_CODE = 50;
 
-// `look` answers questions about the history: parent, kind (scope.mjs's verdict on the commit's change),
-// merged ({ number, head } of the squashed pull request, or null), tree, checks (Map of check name to
-// latest conclusion on a head) and required (the ruleset's names).
-// The conclusions GitHub's ruleset counts as passed. A job skipped by its own condition, such as
-// fuzzing a change that touches no fuzz target, reports `skipped`.
 const PASSING = new Set(['success', 'neutral', 'skipped']);
 
 async function requirePassed(look, pull, commit) {

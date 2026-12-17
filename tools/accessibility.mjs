@@ -1,5 +1,4 @@
-// axe-core finds what a screen reader, a keyboard or weak eyes would hit on a page, against WCAG 2.2 A and AA.
-// It is injected through the DevTools protocol, not a script tag, so the page's content security policy stays as shipped.
+// axe-core goes in through the DevTools protocol, not a script tag, so the page's content security policy stays as shipped.
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +9,6 @@ const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 let source = null;
 
-// Every rule `where` breaks, one line each. `evaluate` is the connection's, which awaits and returns by value.
 export async function audit(evaluate, where) {
   if (source === null) {
     try {
