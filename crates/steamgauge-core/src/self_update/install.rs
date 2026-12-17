@@ -1,6 +1,3 @@
-//! How this copy of `SteamGauge` was installed, which decides the release file an update
-//! downloads and how that file is put in place.
-
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -9,29 +6,20 @@ use std::{
 
 use semver::Version;
 
-/// How a copy was installed, where that is a way an update can follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Install {
-    /// The per-user setup program, which updates over itself without uninstalling first.
     WindowsSetup,
-    /// An app bundle, replaced whole.
     MacApp { bundle: PathBuf },
-    /// The `.deb`, which the package manager installs.
     Deb,
-    /// The `.rpm`, which the package manager installs.
     Rpm,
-    /// The portable archive, unpacked into a folder the person owns, whose files are replaced.
     LinuxArchive { dir: PathBuf },
 }
 
-/// The app bundle every macOS release holds, by the name the bundler gives it.
 pub const APP: &str = "SteamGauge.app";
 
-/// The files beside the program that only the portable archive puts there.
 const ARCHIVE_FILES: [&str; 3] = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"];
 
 impl Install {
-    /// The release file this copy is updated from, as `tools/release/names.sh` names it.
     #[must_use]
     pub fn asset(&self, version: &Version) -> String {
         match self {
@@ -44,21 +32,12 @@ impl Install {
     }
 }
 
-/// The folder the Linux archive holds its files in.
 #[must_use]
 pub fn linux_folder(version: &Version) -> String {
     format!("steamgauge-{version}-x86_64-linux-gnu")
 }
 
-/// How a copy on Windows was installed, from where its program is.
-///
-/// The setup program leaves
-/// its uninstaller beside it. Scoop and the portable archive leave none, and a setup program
-/// run over either would install a second copy elsewhere.
-///
 /// # Errors
-///
-/// Says why a copy installed another way is not updated from the window.
 pub fn on_windows(program: &Path) -> Result<Install, String> {
     let dir = program.parent().unwrap_or(program);
     if dir.join("uninstall.exe").is_file() {
@@ -77,13 +56,7 @@ pub fn on_windows(program: &Path) -> Result<Install, String> {
     )
 }
 
-/// How a copy on macOS was installed: the program inside an app bundle is updated by
-/// replacing the bundle.
-///
 /// # Errors
-///
-/// Says why a program outside a bundle, the portable archive's, is not updated from the window,
-/// nor one macOS runs from the read-only copy it makes of an app opened where it was downloaded.
 pub fn on_macos(program: &Path) -> Result<Install, String> {
     if program
         .components()
@@ -113,7 +86,6 @@ pub fn on_macos(program: &Path) -> Result<Install, String> {
         })
 }
 
-/// Which package database, if either, lists a Linux program as one of its package's files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
     Dpkg,
@@ -121,8 +93,6 @@ pub enum Owner {
     Nobody,
 }
 
-/// The questions that find a Linux program's [`Owner`], each asked in turn: whichever succeeds
-/// first owns it, and one that fails or is not installed owns nothing.
 #[must_use]
 pub fn owner_questions(program: &Path) -> [(Owner, Command); 2] {
     let mut dpkg = Command::new("dpkg-query");
@@ -132,12 +102,7 @@ pub fn owner_questions(program: &Path) -> [(Owner, Command); 2] {
     [(Owner::Dpkg, dpkg), (Owner::Rpm, rpm)]
 }
 
-/// How a copy on Linux was installed: by a package, or from the portable archive into a folder
-/// this account can write to.
-///
 /// # Errors
-///
-/// Says why any other copy is not updated from the window.
 pub fn on_linux(program: &Path, owner: Owner) -> Result<Install, String> {
     match owner {
         Owner::Dpkg => return Ok(Install::Deb),
@@ -160,8 +125,6 @@ pub fn on_linux(program: &Path, owner: Owner) -> Result<Install, String> {
     })
 }
 
-/// Whether a file can be made in `dir`, which is the only reliable answer: permissions, ACLs
-/// and read-only mounts each say no in their own way.
 #[must_use]
 pub fn writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".steamgauge-probe-{}", std::process::id()));
@@ -176,11 +139,6 @@ pub fn writable(dir: &Path) -> bool {
     made
 }
 
-/// Runs the setup program as the in-app update runs it: passive, so it shows its progress and
-/// asks nothing.
-///
-/// As an update it installs over this copy without uninstalling it and leaves its
-/// shortcuts where they are. Where `reopen`, it starts the new program when done.
 #[must_use]
 pub fn setup_command(setup: &Path, reopen: bool) -> Command {
     let mut command = Command::new(setup);
@@ -191,9 +149,6 @@ pub fn setup_command(setup: &Path, reopen: bool) -> Command {
     command
 }
 
-/// Installs a verified Linux package through the system's own package manager, which resolves
-/// what it depends on, as root after the desktop's password prompt. `None` for a copy no
-/// package manager installs.
 #[must_use]
 pub fn package_command(install: &Install, package: &Path) -> Option<Command> {
     let manager: &[&str] = match install {
@@ -206,22 +161,11 @@ pub fn package_command(install: &Install, package: &Path) -> Option<Command> {
     Some(command)
 }
 
-/// pkexec's status when the person dismissed the prompt or was not allowed, which is not a
-/// failed install: nothing was tried.
 #[must_use]
 pub const fn declined(status: Option<i32>) -> bool {
     matches!(status, Some(126 | 127))
 }
 
-/// Swaps `staged` and `bundle` as root, after macOS asks for an administrator's password, where
-/// this account cannot write beside the bundle.
-///
-/// The swap is the same exchange as
-/// `super::replace::swap`, made by `renamex_np` through JavaScript for Automation, which ships
-/// with every macOS. Where the file system cannot exchange, the bundle is moved to `backup` and
-/// the new one into its place, and the old one is restored if that fails. Follows the privileged
-/// install of Tauri's updater, `plugins/updater/src/updater.rs` in tauri-apps/plugins-workspace
-/// (Apache-2.0 or MIT).
 #[must_use]
 pub fn privileged_swap(staged: &Path, bundle: &Path, backup: &Path) -> Command {
     const SWAP: &str = r#"function run(argv) {
@@ -244,17 +188,14 @@ pub fn privileged_swap(staged: &Path, bundle: &Path, backup: &Path) -> Command {
     command
 }
 
-/// `path` as one `sh` word, whatever it holds.
 fn sh_quote(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 
-/// `text` as an `AppleScript` string literal.
 fn applescript_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', r"\\").replace('"', "\\\""))
 }
 
-/// The arguments of `command`, as text, for a test or a log line.
 #[must_use]
 pub fn words(command: &Command) -> Vec<OsString> {
     std::iter::once(command.get_program().to_os_string())
@@ -301,8 +242,6 @@ mod tests {
         );
     }
 
-    /// The release scripts name every file. A name here they do not write is a file no
-    /// release carries.
     #[test]
     fn the_release_scripts_write_every_name_an_update_asks_for() {
         let names = include_str!("../../../../tools/release/names.sh");
