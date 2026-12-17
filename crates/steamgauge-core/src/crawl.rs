@@ -1,5 +1,3 @@
-//! Sharded, resumable walk over a corpus.
-
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -21,8 +19,6 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct CrawlOptions {
     pub out_dir: PathBuf,
-    /// Request pacing is enforced globally by the client, so this changes ordering, not how hard
-    /// Valve is hit.
     pub concurrency: usize,
     pub shard_target: u64,
     pub resume: bool,
@@ -39,12 +35,9 @@ impl Default for CrawlOptions {
     }
 }
 
-/// Anything other than [`StopReason::Exhausted`] means the window was not fully served, so read
-/// coverage as a floor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopReason {
     Exhausted,
-    /// Expected on helpfulness-ranked ordering, a bug anywhere else.
     CursorRepeated,
     NoCursor,
 }
@@ -71,7 +64,6 @@ pub struct Progress {
 #[derive(Debug, Clone)]
 pub struct CrawlReport {
     pub app_id: u32,
-    /// Empty where neither the store nor the crawl record has one, so callers fall back to the id.
     pub name: String,
     pub shards: usize,
     pub pages: u32,
@@ -86,12 +78,10 @@ pub struct CrawlReport {
     pub complete: bool,
     pub resumed: bool,
     pub shards_restarted: usize,
-    /// Still short after every walk. These stay unfinished.
     pub shards_short: usize,
 }
 
 impl CrawlReport {
-    /// Only meaningful against a total reported for the same request parameters.
     #[must_use]
     pub fn coverage(&self) -> Option<f64> {
         coverage_of(self.unique, self.valve_total)
@@ -106,13 +96,7 @@ fn coverage_of(unique: u64, valve_total: u64) -> Option<f64> {
     (valve_total > 0).then(|| unique as f64 / valve_total as f64)
 }
 
-/// Downloads every review Valve will serve for `app_id` into an immutable Parquet capture.
-///
 /// # Errors
-///
-/// Fails on transport, throttling, database or Parquet errors, and an interrupted crawl resumes
-/// from its completed shards. [`crate::Error::Refused`] while another crawl, a removal of the
-/// game or another job holding the capture's lock stands in the way.
 pub async fn crawl(
     client: &SteamClient,
     app_id: u32,
@@ -166,7 +150,6 @@ pub async fn crawl(
 
     let complete = state.all_shards_done(crawl_id)?;
     let (windows, pages) = state.completed_totals(crawl_id)?;
-    // Asked before the lock, since a sweep begun while the store answers would be refused.
     let asked_name = client.name(app_id).await;
     // Held in a binding until the record is written: `_` would let go at once.
     let record_lock = take_lock(&dir.join(SWEEP_LOCK), app_id)?;
@@ -212,7 +195,6 @@ pub async fn crawl(
         newest_edit.map(|edit| edit.saturating_add(1)),
         recorded,
     )?;
-    // Finishing last keeps a crawl whose record is missing resumable.
     if complete {
         state.finish_crawl(crawl_id)?;
     }
@@ -221,7 +203,6 @@ pub async fn crawl(
     Ok(report)
 }
 
-/// A write in place that died can leave half a record, which reads as none.
 fn recorded_fields(dir: &std::path::Path) -> Result<serde_json::Map<String, Value>> {
     match std::fs::read(dir.join("crawl.json")) {
         Ok(bytes) => Ok(match serde_json::from_slice(&bytes) {
@@ -233,8 +214,6 @@ fn recorded_fields(dir: &std::path::Path) -> Result<serde_json::Map<String, Valu
     }
 }
 
-/// Resuming reuses the original snapshot timestamp so every shard of a corpus shares a directory.
-/// A new crawl first asks Steam for its newest edit and keeps it in the state.
 async fn prepare(
     client: &SteamClient,
     app_id: u32,
@@ -264,9 +243,6 @@ async fn prepare(
         )
         .await?;
     let edit = newest_on(&first.reviews);
-    // The newest edit Steam serves now is a stamp from the clock that stamps every review. The
-    // windows run to the later of it and this computer's clock, so they hold everything written
-    // before it and no other crawl has asked them.
     let shards = shard::plan(
         client,
         app_id,
@@ -329,8 +305,6 @@ async fn run_shards(
             let _permit = permits.acquire_owned().await;
             state.mark_running(crawl_id, record.idx)?;
             let outcome = crawl_shard(&client, app_id, record.shard, &path, keep_until).await?;
-            // A window still short after every walk stays unfinished: marking it done would fold a
-            // known undercount into the corpus. The next run walks it again.
             if !outcome.short {
                 state.mark_done(
                     crawl_id,
@@ -352,7 +326,6 @@ async fn run_shards(
     };
     let mut done = 0;
     while let Some(joined) = tasks.join_next().await {
-        // A panicking shard task must not be reported as a completed crawl.
         let outcome = joined.map_err(|e| crate::Error::ShardPanicked {
             detail: e.to_string(),
         })??;
@@ -372,16 +345,10 @@ async fn run_shards(
     Ok(tally)
 }
 
-/// Steam intermittently stops serving a window early, after full pages, which is
-/// indistinguishable from a genuine end. Accepting the first walk would undercount the corpus
-/// while reporting every shard finished.
 const MAX_SHARD_WALKS: u32 = 3;
 
-/// Honest windows land within a handful of reviews of expectation and stalled ones miss a
-/// quarter or more, so both bounds have wide margins.
 const SHORTFALL_RATIO: f64 = 0.95;
 
-/// Shortfalls smaller than this are drift rather than evidence, however small the window.
 const SHORTFALL_FLOOR: u64 = 20;
 
 #[expect(
@@ -404,14 +371,10 @@ struct ShardOutcome {
     stop: StopReason,
     max_created: Option<i64>,
     past: u64,
-    /// More than one means Steam stopped early at least once.
     walks: u32,
     short: bool,
 }
 
-/// Each walk asks for one review fewer a page than the last. Steam keeps what it answered a
-/// keyless caller for up to ten minutes, so an identical walk gets the same early end, and a
-/// different page size is a different query.
 async fn crawl_shard(
     client: &SteamClient,
     app_id: u32,
@@ -421,7 +384,6 @@ async fn crawl_shard(
 ) -> Result<ShardOutcome> {
     let mut last = walk_shard(client, app_id, shard, path, MAX_PER_PAGE, keep_until).await?;
     for walk in 2..=MAX_SHARD_WALKS {
-        // The count held the reviews left out as too new, so they stand for rows here.
         if !fell_short(last.rows + last.past, shard.expected) {
             return Ok(last);
         }
@@ -471,9 +433,6 @@ async fn walk_shard(
             if !new {
                 continue;
             }
-            // Written after the newest edit Steam served as the crawl began. The first sweep
-            // walks from the second after that edit and brings it in, so a shard that kept it
-            // would have it counted twice.
             let created = review.get("timestamp_created").and_then(Value::as_i64);
             if keep_until
                 .zip(created)
@@ -513,10 +472,6 @@ async fn walk_shard(
     })
 }
 
-/// The crawl sets its own fields and keeps the rest, since a sweep may have run between two runs. A
-/// sweep field of a type the sweep would not read is dropped, so the record still reads as
-/// [`crate::report::CrawlFacts`]. `walk_from_unix` is set only where absent, since a sweep moves it
-/// on.
 fn write_sidecar(
     report: &CrawlReport,
     snapshot: i64,
@@ -579,22 +534,12 @@ pub struct SweepProgress {
 pub struct SweepReport {
     pub app_id: u32,
     pub dir: PathBuf,
-    /// When the sweep started: this computer's clock, or one second past the last recorded sweep
-    /// and the newest sweep file where the clock has not passed them. It names the file the sweep
-    /// wrote.
     pub started: i64,
-    /// The moment this sweep walked back towards: the record's `walk_from_unix`, or the last
-    /// sweep's start where the record holds none as a whole number, or the crawl's start where it
-    /// was never swept.
     pub watermark: i64,
     pub pages: u32,
-    /// Rows written: reviews new since the watermark plus reviews edited since it.
     pub rows: u64,
-    /// Of those, reviews created since the watermark that no recorded sweep held.
     pub new: u64,
-    /// Of those, copies of reviews the crawl or a recorded sweep already held.
     pub edited: u64,
-    /// The capture's unique reviews after the sweep, against Valve's total as the walk began.
     pub unique: u64,
     pub valve_total: u64,
     pub stop: StopReason,
@@ -608,21 +553,9 @@ impl SweepReport {
     }
 }
 
-/// Valve orders by last edit but not exactly: a review can arrive a few places later than its
-/// time says.
 const SWEEP_SLACK: i64 = 24 * 60 * 60;
 
-/// One walk in last-edit order finds edits and arrivals alike and stops at the watermark.
-///
-/// Rows land in a sweep file of their own, so nothing captured is touched. `stop` is checked
-/// between pages, and a stopped sweep returns [`crate::Error::Stopped`] leaving an unfinished file
-/// no reader looks for.
-///
 /// # Errors
-///
-/// Fails if the capture is missing, the network does, or the files cannot be written.
-/// [`crate::Error::Refused`] while another job holds the capture's lock or the game's files are
-/// being removed. Steam's totals are asked before the walk, so a failure there writes no file.
 pub async fn sweep(
     client: &SteamClient,
     app_id: u32,
@@ -645,9 +578,6 @@ pub async fn sweep(
             field: "snapshot_unix",
         })?;
     forget_unfinished_sweeps(&dir)?;
-    // One past the last recorded sweep and the newest sweep file where the clock has not passed
-    // them, as when two sweeps run in one second. The file is named for the start, and each of
-    // those files may be counted.
     let floor = crate::capture::shards_of(&dir)?
         .into_iter()
         .map(|(_, start)| start)
@@ -660,9 +590,6 @@ pub async fn sweep(
         None => crate::capture::Newest::default(),
     };
     let path = dir.join(crate::capture::sweep_file(started));
-    // Valve's total moves with the corpus, so coverage is read against today's figure rather
-    // than the one the crawl saw. Asked before the walk, so a failed request cannot leave a
-    // finished sweep file the record has not reached.
     let summary = client.summary(app_id).await?;
     let walked = walk_since(
         client,
@@ -676,8 +603,6 @@ pub async fn sweep(
     if walked.rows == 0 {
         std::fs::remove_file(&path)?;
     }
-    // Counted from the files, so a review only an unrecorded sweep file holds is counted where
-    // Steam serves it to no later walk.
     let unique = facts
         .get("rows_unique")
         .and_then(Value::as_u64)
@@ -692,9 +617,6 @@ pub async fn sweep(
         .saturating_add(walked.rows);
     if let Some(object) = facts.as_object_mut() {
         object.insert("swept_unix".to_owned(), json!(started));
-        // The later of this sweep's watermark and the earlier of its start and the newest edit on
-        // the first page. The walk asked only up to its start, and a value behind the watermark
-        // would bring a shard's review in again as an edit.
         object.insert(
             "walk_from_unix".to_owned(),
             json!(watermark.max(started.min(walked.top))),
@@ -721,11 +643,7 @@ pub async fn sweep(
         );
     }
     write_facts(&dir, &facts)?;
-    // The lookup takes the lock itself, and a second handle in one program is refused as another
-    // program's would be.
     drop(lock);
-    // The store is being asked about the game anyway. A name it will not give is not a reason
-    // to fail a sweep that has already landed.
     let _ = name_where_missing(client, out_dir, app_id).await;
 
     Ok(SweepReport {
@@ -744,25 +662,17 @@ pub async fn sweep(
     })
 }
 
-/// Locked by a sweep, a crawl's record step and a name lookup, and never removed: removing it would
-/// let a program that has it open lock a file no other program can find.
 const SWEEP_LOCK: &str = "sweep.lock";
 
-/// Locked by a crawl from its start until it returns, so a second crawl is refused before it
-/// touches state or capture. It stays, as `SWEEP_LOCK` does.
 const CRAWL_LOCK: &str = "crawl.lock";
 
 /// # Errors
-///
-/// [`crate::Error::Refused`] while a job writes in the game.
 pub fn lock_for_removal(out_dir: &std::path::Path, app_id: u32) -> Result<crate::FileLock> {
     let game = out_dir.join(format!("appid={app_id}"));
     std::fs::create_dir_all(&game)?;
     take_lock(&game.join(crate::lock_file::WRITING_LOCK), app_id)
 }
 
-/// Refuses where another handle holds the lock, in this program or another. It lets go when what
-/// it returns is dropped or the program ends.
 fn take_lock(file: &std::path::Path, app_id: u32) -> Result<crate::FileLock> {
     crate::FileLock::alone(file)?.ok_or_else(|| {
         crate::Error::Refused(format!(
@@ -772,8 +682,6 @@ fn take_lock(file: &std::path::Path, app_id: u32) -> Result<crate::FileLock> {
     })
 }
 
-/// A stopped sweep leaves a file no later sweep writes over, and nothing in it was counted, since a
-/// pass reads whole files only. Called under the sweep's lock, so no running sweep loses its file.
 fn forget_unfinished_sweeps(dir: &std::path::Path) -> Result<()> {
     for entry in std::fs::read_dir(dir)?.filter_map(std::result::Result::ok) {
         let name = entry.file_name();
@@ -785,20 +693,12 @@ fn forget_unfinished_sweeps(dir: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-/// Moved over the old record, so a record is never half one version and half the next.
 fn write_facts(dir: &std::path::Path, facts: &Value) -> Result<()> {
     crate::whole_file::write(&dir.join("crawl.json"), &serde_json::to_vec_pretty(facts)?)?;
     Ok(())
 }
 
-/// Captures made before the crawler asked for the name have none. Returns the name where one was
-/// found and kept.
-///
 /// # Errors
-///
-/// Fails if there is no capture or its crawl record cannot be read or written.
-/// [`crate::Error::Refused`] where another job holds the capture's lock once the store has
-/// answered, or the game's files are being removed.
 pub async fn name_where_missing(
     client: &SteamClient,
     out_dir: &std::path::Path,
@@ -813,8 +713,6 @@ pub async fn name_where_missing(
     let Some(name) = client.name(app_id).await.filter(|name| !name.is_empty()) else {
         return Ok(None);
     };
-    // The store is asked first, so no request runs under the lock. A sweep may have landed
-    // meanwhile, and the record is read again to keep what it wrote.
     let _lock = take_lock(&dir.join(SWEEP_LOCK), app_id)?;
     let mut facts: Value = serde_json::from_slice(&std::fs::read(dir.join("crawl.json"))?)?;
     if has_name(&facts) {
@@ -834,7 +732,6 @@ fn has_name(facts: &Value) -> bool {
         .is_some_and(|name| !name.is_empty())
 }
 
-/// 0 for a review without the stamp, `i64::MIN` where no review has an id.
 fn newest_on(reviews: &[Value]) -> i64 {
     reviews
         .iter()
@@ -855,13 +752,9 @@ struct Walked {
     new: u64,
     edited: u64,
     stop: StopReason,
-    /// `i64::MIN` where that page held no review with an id.
     top: i64,
 }
 
-/// Asks for reviews written up to `started`. Steam keeps each answer to a keyless caller for ten
-/// minutes and serves it to anyone asking the same thing, so a sweep not bounded by its own start
-/// could miss the latest edits until the next sweep.
 async fn walk_since(
     client: &SteamClient,
     app_id: u32,
@@ -905,8 +798,6 @@ async fn walk_since(
             if updated < watermark {
                 continue;
             }
-            // A copy a recorded sweep holds at this edit or a later one is already counted, and
-            // still shows how far back this page reaches.
             if recorded
                 .copies
                 .get(id)
@@ -917,8 +808,6 @@ async fn walk_since(
             if !seen.insert(id.to_owned()) {
                 continue;
             }
-            // Created since the watermark and in no recorded sweep file is a review the record
-            // has not counted. Anything else is a copy of one it has.
             if stamp("timestamp_created") >= watermark && !recorded.copies.contains_key(id) {
                 new += 1;
             } else {
@@ -1007,7 +896,6 @@ mod tests {
 
     #[test]
     fn ordinary_drift_between_planning_and_walking_is_not_a_stall() {
-        // Reviews are written and deleted while a crawl runs, so expectation is never exact.
         assert!(!fell_short(39_276, 39_278));
         assert!(!fell_short(29_048, 29_050));
         assert!(!fell_short(2_909, 2_909));
@@ -1016,8 +904,6 @@ mod tests {
 
     #[test]
     fn a_small_window_is_judged_by_reviews_missed_rather_than_by_share() {
-        // Losing three of twenty reviews is 15% and means nothing. The floor stops a tiny
-        // window from being walked three times over noise.
         assert!(!fell_short(17, 20));
         assert!(fell_short(60, 200), "a real shortfall must still be caught");
     }
@@ -1060,7 +946,6 @@ mod tests {
 
     const APP: u32 = 7;
     const DAY: i64 = 24 * 60 * 60;
-    /// What the stand-in serves a page of, whatever is asked for: Valve caps a page too.
     const PAGE: usize = 10;
 
     fn review(id: &str, created: i64, updated: i64) -> Value {
@@ -1090,9 +975,6 @@ mod tests {
         steam::valve(APP, PAGE, reviews, stalled, stalls)
     }
 
-    /// Forty reviews in 2014 and thirty in 2024, so that a target of forty plans the two years
-    /// as two windows, and one review of 2024 served twice, as a page boundary moving under a
-    /// cursor serves one.
     fn corpus() -> Vec<Value> {
         let year = |at: i64, prefix: &'static str, count: i64| {
             (0..count).map(move |n| {
@@ -1203,8 +1085,6 @@ mod tests {
         Arc::new(std::sync::Mutex::new(reviews))
     }
 
-    /// Valve over a corpus the test can change: counted and served by creation window, in
-    /// last-edit order where asked (`filter` 2), else newest written first.
     fn changing_steam(
         corpus: &Held,
     ) -> impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static {
@@ -1424,8 +1304,6 @@ mod tests {
         facts(dir)["walk_from_unix"].as_i64()
     }
 
-    /// `inner`, which then adds `late` to `corpus` once it has answered its first query for a page
-    /// of reviews, as reviews written while a crawl plans are.
     fn arriving_after_the_first_page(
         inner: impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static,
         corpus: &Held,
@@ -1597,7 +1475,6 @@ mod tests {
             .map(|i| review(&format!("late{i}"), stamped + 1 + i, stamped + 1 + i))
             .collect();
         let inner = arriving_after_the_first_page(changing_steam(&corpus), &corpus, late);
-        // The window of the late reviews ends after its first page on its first two walks.
         let walks = std::sync::atomic::AtomicUsize::new(0);
         let stalling = move |asked: &stand_in::Asked| {
             let input = asked.input();
@@ -1826,7 +1703,6 @@ mod tests {
             &json!({"snapshot_unix": WATERMARK, "swept_unix": WATERMARK, "rows_unique": 2, "name": "A Game"}),
         );
         std::fs::write(dir.join("sweep-1.parquet.partial"), b"stopped").unwrap();
-        // Written while the sweep before this one was walking, and fetched by it.
         let recorded = dir.join(crate::capture::sweep_file(WATERMARK));
         written_to(&recorded, &[review("r9", WATERMARK + 2, WATERMARK + 2)]);
 
@@ -1838,9 +1714,7 @@ mod tests {
                 review("r1", 500, w + 10),
             ],
             vec![review("r4", w, w), review("r3", w + 50, w + 50)],
-            // Exactly a day behind the watermark is still inside the slack.
             vec![review("r2", 600, w - DAY)],
-            // Out of order, as Valve's last-edit order sometimes is.
             vec![review("r5", w + 5, w + 5), review("r6", 100, w - 2 * DAY)],
             vec![review("r7", 100, w - 3 * DAY)],
             vec![review("r8", w + 7, w + 7)],
@@ -1913,7 +1787,6 @@ mod tests {
         );
     }
 
-    /// The id of every review a pass of the capture counts, one entry per count.
     fn counted_ids(dir: &std::path::Path) -> Vec<String> {
         let mut ids = crate::capture::rows_kept(dir, |row, _| Some(row.recommendationid)).unwrap();
         ids.sort();
@@ -2409,7 +2282,6 @@ mod tests {
             out.path(),
             &json!({"snapshot_unix": WATERMARK, "rows_unique": 2, "name": "A Game"}),
         );
-        // Both sweeps then start inside the next second.
         let turned = now_unix();
         while now_unix() == turned {
             std::thread::sleep(Duration::from_millis(5));
@@ -2601,7 +2473,6 @@ mod tests {
         assert_eq!(facts(&eight)["sweeps"], 1);
     }
 
-    /// Runs only as the child of the next test, which names the capture in `HOLD_SWEEP_LOCK`.
     #[test]
     fn holds_a_sweep_lock_for_the_test_that_starts_it() {
         let Some(dir) = std::env::var_os("HOLD_SWEEP_LOCK") else {
@@ -2782,17 +2653,14 @@ mod tests {
         })
     }
 
-    /// Steam's answer to a request for its totals that carries no totals at all.
     fn no_summary() -> stand_in::Answer {
         stand_in::Answer::json(&json!({"response": {"cursor": "*"}}))
     }
 
-    /// Whether Valve's totals over the whole corpus are being asked for, rather than a window's.
     fn whole_corpus(asked: &stand_in::Asked) -> bool {
         counting(asked) && asked.input().get("date_range_start").is_none()
     }
 
-    /// The error `report::crawl_facts` gives for the capture under `out`, where it gives one.
     fn unreadable(out: &std::path::Path) -> Option<String> {
         crate::report::crawl_facts(out, APP)
             .err()
@@ -2808,7 +2676,6 @@ mod tests {
             ]
         };
         let stop = std::sync::atomic::AtomicBool::new(false);
-        // A test thread has one scratch directory, so each library is a folder in it.
         let scratch = crate::tempdir::Dir::new();
         let library = |name: &str| {
             let out = scratch.path().join(name);
@@ -2840,7 +2707,6 @@ mod tests {
             .await
             .unwrap();
 
-        // Valve gives no total for the whole corpus while each window still counts its reviews.
         let crawled_zero = library("crawled-total-zero");
         let windows = valve(corpus(), None, 0);
         let server = stand_in::Server::new(move |asked| {
@@ -2884,7 +2750,6 @@ mod tests {
         );
     }
 
-    /// A crawl whose first window Steam keeps cutting short, so that one window is left.
     async fn short_crawl(out: &std::path::Path) -> CrawlReport {
         let server = stand_in::Server::new(valve(corpus(), Some(CORPUS_EPOCH), 3));
         let report = crawl(&client_of(&server), APP, &options(out), |_| {})
@@ -2899,7 +2764,6 @@ mod tests {
         crawl(&client_of(&server), APP, &options(out), |_| {}).await
     }
 
-    /// `inner`, with a store that has no name for the game.
     fn nameless(
         inner: impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static,
     ) -> impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static {
@@ -2920,7 +2784,6 @@ mod tests {
             .unwrap()
     }
 
-    /// A sweep after the crawl that brings in one new review and one edit of a crawled one.
     async fn sweep_after(out: &std::path::Path, snapshot: i64) -> SweepReport {
         let pages = vec![vec![
             review("late-0", 1_710_000_000, snapshot + 1),
@@ -3212,13 +3075,10 @@ mod tests {
         assert!(!crate::whole_file::beside(&dir.join("crawl.json")).exists());
     }
 
-    /// The lock on `file` that another program holds, taken on a handle of the test's own.
     fn lock_held_by_another_program(file: &std::path::Path) -> crate::FileLock {
         crate::FileLock::alone(file).unwrap().unwrap()
     }
 
-    /// `inner`, except that the store's answer about the game's name sets `asked` and then waits
-    /// until `released` is set, or ten seconds.
     fn name_held_back(
         inner: impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static,
         (asked, released): (

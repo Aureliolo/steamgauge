@@ -1,9 +1,3 @@
-//! Rewrites a library written by an earlier release into the format this build reads.
-//!
-//! Each step recognises its file by shape, not by version stamp, so a second pass changes nothing.
-//! A rewritten file keeps its write time, which vectors and themes are recorded by. What the
-//! current format cannot express is removed, which leaves its game downloaded and unread.
-
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -13,17 +7,13 @@ use crate::{Error, Result};
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Brought {
     pub keyed: Vec<PathBuf>,
-    /// Earlier releases told this by the time of the file.
     pub dated: Vec<PathBuf>,
     pub renamed: Vec<PathBuf>,
-    /// Each with why. Their game is left to be read again.
     pub removed: Vec<(PathBuf, String)>,
-    /// Each with the error, left as it was.
     pub failed: Vec<(PathBuf, String)>,
     pub named: Vec<PathBuf>,
 }
 
-/// Literals, since the pins of the current encoder move with its next release.
 const ENCODER_BY_NAME: (&str, &str) = (
     "search-encoder",
     "c87c38db060bafb0122019c0c749ec1eb1ae510dae43c93f0042ec51099942e8+f69a8a7017cfc32ae862bed62b8858a540d627ce691047f610a13821285aa859",
@@ -35,9 +25,6 @@ const WRITER_BY_GRAPH: (&str, &str) = (
 );
 
 /// # Errors
-///
-/// Fails if the library cannot be listed. A reading that cannot be brought does not stop the
-/// rest. It is listed in [`Brought::removed`] or [`Brought::failed`].
 pub fn bring_library(library: &Path) -> Result<Brought> {
     let mut brought = Brought::default();
     let Ok(games) = std::fs::read_dir(library) else {
@@ -52,7 +39,6 @@ pub fn bring_library(library: &Path) -> Result<Brought> {
         {
             continue;
         }
-        // Held until the game is brought, so a removal is refused until the whole of it is done.
         let _writing = match crate::lock_file::writing_in(&game) {
             Ok(held) => held,
             Err(refused) => {
@@ -62,7 +48,6 @@ pub fn bring_library(library: &Path) -> Result<Brought> {
         };
         for snapshot in std::fs::read_dir(&game)? {
             let snapshot = snapshot?.path();
-            // Before the reading, which a record by name outlives however the reading goes.
             match name_files(&snapshot) {
                 Ok(true) => brought.named.push(snapshot.clone()),
                 Ok(false) => {}
@@ -78,12 +63,7 @@ pub fn bring_library(library: &Path) -> Result<Brought> {
     Ok(brought)
 }
 
-/// A record that is absent, cannot be read or is no JSON object is left, since no release wrote
-/// one.
-///
 /// # Errors
-///
-/// Fails if a record that names its model by less cannot be written.
 fn name_files(snapshot: &Path) -> Result<bool> {
     let mut changed = false;
     for (file, field, (by, files)) in [
@@ -126,8 +106,6 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
         remove_reading(snapshot, "it is not a reading", brought)?;
         return Ok(());
     };
-    // Releases before 0.1.6 counted no kind of reviewer apart, and no release carries the reader
-    // that counting needs.
     if !fields.contains_key("who") {
         remove_reading(
             snapshot,
@@ -136,7 +114,6 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
         )?;
         return Ok(());
     }
-    // A recount moves the file time, which earlier releases told the day by.
     let dated = if fields.contains_key("read_unix") {
         false
     } else {
@@ -147,7 +124,6 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
         fields.insert("read_unix".to_owned(), Value::from(written));
         true
     };
-    // Releases before 0.2.0 kept the reader's held-out figure as `frozen`, in the same shape.
     let renamed = if let Some(figure) = fields.remove("frozen") {
         fields.entry("held_out").or_insert(figure);
         true
@@ -179,15 +155,8 @@ fn bring_reading(snapshot: &Path, brought: &mut Brought) -> Result<()> {
     Ok(())
 }
 
-/// The time of `file` goes on `partial` because what was made from `file` is recorded by it.
-/// On failure `partial` is removed and `file` is left as it was.
-///
 /// # Errors
-///
-/// Fails if the time of `file` cannot be read, the time cannot be set on `partial`, or the
-/// rename fails.
 pub(crate) fn replace_keeping_time(partial: &Path, file: &Path) -> std::io::Result<()> {
-    // The time goes on before the rename, so a stop between leaves the old file whole.
     let put = || -> std::io::Result<()> {
         let written = std::fs::metadata(file)?.modified()?;
         std::fs::File::options()
@@ -204,8 +173,6 @@ pub(crate) fn replace_keeping_time(partial: &Path, file: &Path) -> std::io::Resu
 }
 
 fn remove_reading(snapshot: &Path, why: &str, brought: &mut Brought) -> Result<()> {
-    // The readings file first: if it cannot be removed, `reading.json` stays and the reading is
-    // left whole.
     for file in ["readings.parquet", "reading.json"] {
         match std::fs::remove_file(snapshot.join(file)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -361,8 +328,6 @@ mod tests {
         edit_reading(&snapshot, |fields| {
             fields.remove("who");
         });
-        // A folder in place of the file: removing it as a file fails for a reason other than
-        // missing.
         std::fs::remove_file(snapshot.join("readings.parquet")).unwrap();
         std::fs::create_dir(snapshot.join("readings.parquet")).unwrap();
 
@@ -806,22 +771,17 @@ mod tests {
         let figure = serde_json::json!(
             {"games": 10, "claims": 7, "coverage": 0.9, "accuracy": 0.8, "macro_f1": 0.7}
         );
-        // Written by 0.1.0 to 0.1.5.
         edit_reading(&snapshot(0), |fields| {
             fields.remove("who");
         });
-        // As 0.4.0 left that one.
         std::fs::remove_file(snapshot(1).join("reading.json")).unwrap();
         std::fs::remove_file(snapshot(1).join("readings.parquet")).unwrap();
-        // Written by 0.1.6 to 0.1.10.
         unkey_readings(&snapshot(2));
         edit_reading(&snapshot(2), |fields| {
             fields.remove("held_out");
             fields.insert("frozen".to_owned(), figure.clone());
         });
-        // Written by 0.2.0 to 0.2.17.
         unkey_readings(&snapshot(3));
-        // A reading that cannot be removed.
         edit_reading(&snapshot(4), |fields| {
             fields.remove("who");
         });
