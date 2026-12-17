@@ -1,7 +1,3 @@
-//! The commands that take a labeller's answers back, score them or export them: `ingest-claims`,
-//! `ingest-revisit`, `ingest-gold`, `ingest-induced`, `measure-claims`, `compare-labels`,
-//! `ceiling`, `export-training` and `export-review-facts`.
-
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -18,18 +14,15 @@ fn has_line(out: &str, line: &str) -> bool {
     out.lines().any(|found| found == line)
 }
 
-/// Whether a line holds exactly these fields, whatever the padding between them.
 fn has_fields(out: &str, fields: &[&str]) -> bool {
     out.lines()
         .any(|line| line.split_whitespace().eq(fields.iter().copied()))
 }
 
-/// The JSON array a command wrote.
 fn array(path: &Path) -> Vec<Value> {
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
-/// The lines of a JSONL file, each parsed.
 fn rows(path: &Path) -> Vec<Value> {
     std::fs::read_to_string(path)
         .unwrap()
@@ -38,7 +31,6 @@ fn rows(path: &Path) -> Vec<Value> {
         .collect()
 }
 
-/// One returned label for the only claim of a review, in the form a labeller writes it.
 fn returned(review: &str, subject: &str, polarity: &str) -> Value {
     json!({
         "review_id": review,
@@ -51,7 +43,6 @@ fn returned(review: &str, subject: &str, polarity: &str) -> Value {
     })
 }
 
-/// Writes `answers` as the one file of a folder of returned labels.
 fn returned_folder(parent: &Path, name: &str, answers: &[Value]) -> std::path::PathBuf {
     let folder = parent.join(name);
     std::fs::create_dir_all(&folder).unwrap();
@@ -63,7 +54,6 @@ fn returned_folder(parent: &Path, name: &str, answers: &[Value]) -> std::path::P
     folder
 }
 
-/// The subject a label file holds for a review.
 fn subject_of(labels: &[Value], review: &str) -> String {
     labels
         .iter()
@@ -149,7 +139,6 @@ fn ingest_claims_files_what_came_back_under_its_labeller() {
     assert!(!done.out.contains("not clean"), "{}", done.out);
     assert!(!done.out.contains("kept "), "{}", done.out);
 
-    // Answers for one review leave the labels the set already holds for the rest.
     let again = returned_folder(dir.path(), "again", &[returned("501", "bugs", "complaint")]);
     let done = ran(
         dir.path(),
@@ -459,7 +448,6 @@ fn ingest_gold_says_how_many_answers_were_given_again_and_what_share_match() {
     }
 }
 
-/// The one answer on a claim of the held-out game that these tests file.
 fn answer_on_2701() -> Value {
     json!({
         "app_id": HELD_OUT,
@@ -729,8 +717,6 @@ fn ingest_induced_says_where_a_handout_is_missing_and_where_it_cannot_be_read() 
     );
     assert!(done.err.contains("steamgauge distinct 5"), "{}", done.err);
 
-    // A folder where the handout should be exists and cannot be read, which is not the same
-    // as there being none.
     let folder = dir.path().join("a-folder");
     std::fs::create_dir(&folder).unwrap();
     let done = ran(
@@ -780,7 +766,6 @@ fn compare_labels_counts_where_two_readings_differ() {
     assert!(!done.out.contains("pooled over every set"), "{}", done.out);
 }
 
-/// Marks the first `count` labels in a file as written in Russian.
 fn mark_russian(path: &Path, count: usize) {
     let mut rows = array(path);
     for row in rows.iter_mut().take(count) {
@@ -864,7 +849,6 @@ fn measure_claims_scores_what_the_reader_answered() {
     let split = "  split by how the labeller called it: 100.0% on 3 clear-cut, - on 0 contested";
     assert!(has_line(&done.out, split), "{split}\n{}", done.out);
 
-    // Only the subjects somebody labelled get a row, the best read first.
     let rows = done
         .out
         .lines()
@@ -1022,7 +1006,6 @@ fn export_training_writes_every_labelled_claim() {
     );
 }
 
-/// Hands review `id` of game `app_id` out as other words than its kept text holds at its label.
 fn hand_out_other_words(reference: &Path, app_id: u32, id: &str) {
     let sample = reference.join(app_id.to_string()).join("sample.json");
     let mut drawn: Vec<Value> = array(&sample);
@@ -1092,8 +1075,6 @@ fn ingest_gold_files_an_answer_on_the_words_the_page_showed() {
     )
     .unwrap();
 
-    // The page shows the kept text at the label's bytes, so the answer is about those words
-    // even where the labeller was handed others.
     hand_out_other_words(&reference, HELD_OUT, "2701");
     let done = ran(
         dir.path(),
