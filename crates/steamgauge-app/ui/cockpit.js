@@ -1,7 +1,3 @@
-/* The cockpit: what is running, what state the library is in, what moved lately across every
-   game, and what this machine reads with. The first page the app opens on, and for an empty
-   library a welcome that says what the app does and finds the first game. */
-
 import {
   button,
   day,
@@ -55,14 +51,12 @@ function setUpCockpit({ openGame, openSubject }) {
   page('cockpit', el('cockpit'), load);
 
   onWork((all) => {
-    /* Fetching a model is part of the welcome, not a sign the library is under way. */
     busy = all.some((job) => job.task.kind !== 'fetch_model');
     fetching = new Set(
       all
         .filter((job) => job.task.kind === 'fetch_model' && active(job))
         .map((job) => job.task.model),
     );
-    /* Drawn again when the cockpit is shown, so a hidden one is not laid out at every tick. */
     if (showing() === 'cockpit') {
       drawWork(all);
     }
@@ -92,8 +86,6 @@ function setUpCockpit({ openGame, openSubject }) {
   el('check-now').addEventListener('click', () => queue({ kind: 'check' }));
   el('to-settings').addEventListener('click', () => go('settings'));
 
-  /* A finished job changes what the cockpit counts, so it counts again, but only while it is
-     what is on screen: the walk over the library is not free. */
   listen('library', () => {
     if (showing() === 'cockpit') {
       load();
@@ -110,7 +102,6 @@ function setUpCockpit({ openGame, openSubject }) {
       return;
     }
     draw(overview, { openGame, openSubject });
-    /* Only a cockpit somebody can see has been looked at: a window behind others redraws too. */
     if (overview.games > 0 && document.visibilityState === 'visible') {
       try {
         await invoke('looked', { appId: null });
@@ -121,8 +112,6 @@ function setUpCockpit({ openGame, openSubject }) {
   }
 }
 
-/* Everything running, the next few waiting, and the last few finished: a library-wide update
-   queues a job for every game, and listing seventy of them would bury the one running. */
 function drawWork(all) {
   const running = all.filter((job) => job.state === 'running');
   const waiting = all.filter((job) => job.state === 'queued');
@@ -164,8 +153,6 @@ function waitingChip(job) {
   return chip;
 }
 
-/* An empty library with nothing on its way is a first visit: the welcome stands in for the
-   cockpit. */
 function welcome(found) {
   const first = found.games === 0 && !busy;
   el('cockpit-empty').hidden = !first;
@@ -183,7 +170,6 @@ function laterChosen() {
   }
 }
 
-/* Offered now so the download runs while a first game is chosen. */
 async function drawReady() {
   let found;
   try {
@@ -232,7 +218,6 @@ function drawFetch(job) {
 }
 
 function draw(found, { openGame, openSubject }) {
-  /* The band says what the library holds. The line under the title is for when it cannot. */
   el('cockpit-sub').hidden = true;
   welcome(found);
   drawSinceCard(found.since, { openGame, openSubject });
@@ -243,18 +228,12 @@ function draw(found, { openGame, openSubject }) {
   balance();
 }
 
-/* One lane on a window narrower than this, as app.css lays it out. */
 const ONE_LANE = globalThis.matchMedia('(max-width: 1080px)');
 
-/* Bit i of a placement is panel i in the right lane. */
 const inRight = (placing, at) => Math.floor(placing / 2 ** at) % 2 === 1;
 
-/* How much nearer level the lanes must come before a panel changes lane, so one that moved
-   stays put while what it holds grows and shrinks by a line or two. */
 const SETTLED = 96;
 
-/* Placed only when the figures are drawn or the window is resized, never as work moves, so no
-   panel shifts under the pointer. */
 function balance() {
   const left = el('lane-left');
   const right = el('lane-right');
@@ -265,7 +244,6 @@ function balance() {
     left.append(...panels);
     return;
   }
-  /* A page out of sight has nothing laid out to measure. */
   if (panels[0].offsetParent === null) {
     return;
   }
@@ -289,7 +267,6 @@ function balance() {
       now += 2 ** at;
     }
   }
-  /* Even placings from two: what is new stays on the left, and the right lane is never empty. */
   let best = 2;
   for (let placing = 4; placing < 2 ** panels.length; placing += 2) {
     if (tallest(placing) < tallest(best)) {
@@ -314,7 +291,6 @@ globalThis.addEventListener('resize', () => {
   }, 150);
 });
 
-/* A figure is read value first. The term still comes first for a screen reader. */
 function figure(value, term) {
   return make('div', null, make('dt', null, term), make('dd', null, value));
 }
@@ -436,7 +412,6 @@ function more(count, what) {
   return count > 0 ? make('li', 'move more', `and ${whole.format(count)} more ${what}`) : null;
 }
 
-/* The panel says once what the figures are set against. */
 function figures(shift, from, to) {
   return [
     make(
@@ -544,10 +519,8 @@ function modelItem(model) {
 
 function drawMachine(found) {
   const { machine } = found;
-  /* A card's memory is sold in binary gigabytes, so decimal ones read larger. */
   const memory =
     machine.card_bytes === null ? null : `${Math.round(machine.card_bytes / 2 ** 30)} GB`;
-  /* A model that is not published yet is nobody's to download, so it is not counted. */
   const published = machine.models.filter((model) => model.here || model.bytes_left > 0);
   const here = published.filter((model) => model.here).length;
   const coming = published.filter((model) => !model.here && fetching.has(model.key)).length;
@@ -563,7 +536,6 @@ function drawMachine(found) {
       coming > 0 ? `${whole.format(coming)} downloading` : null,
     ),
   );
-  /* On the card the figures above say it all. On the processor a person wants to know why. */
   const reads = el('machine-reads');
   reads.hidden = !machine.on_processor;
   set(
@@ -575,11 +547,7 @@ function drawMachine(found) {
 
   const list = el('models');
   list.replaceChildren();
-  /* A model not here yet comes the first time it is needed, or now, so the work that needs it
-     never waits on the download and the computer can go offline holding every model. */
   const missing = machine.models.filter((model) => !model.here && model.bytes_left > 0);
-  /* A model here and current needs nothing, so only one still to come or with a newer release
-     takes room in the cockpit. Storage lists every one. */
   const due = machine.models.filter(
     (model) => (!model.here && model.bytes_left > 0) || model.newer,
   );

@@ -1,10 +1,3 @@
-//! Scores the shipped reader over the exported training claims, in Rust, on the exact input
-//! training used. `training/train.py` builds the window in Python and this crate in Rust, and
-//! they have to agree.
-//!
-//!     cargo run --release -p steamgauge-core --example score-export -- \
-//!         training/data/claims.jsonl models/game-review-reader 214490
-
 use std::collections::HashMap;
 
 use steamgauge_core::{

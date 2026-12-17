@@ -1,8 +1,3 @@
-//! Each command is started as the program on a tiny library built by code, since an in-process test
-//! cannot see the parser, the dispatch, the exit code or a line read from a pipe. A call of `ran`,
-//! `ran_with` or `started` names its command as the first literal of the argument slice, so a test
-//! over the tested commands can read it.
-
 mod answers;
 mod draws;
 mod library;
@@ -24,12 +19,8 @@ struct Ran {
     err: String,
 }
 
-/// A port on this machine nothing listens on, so it fails at once.
 const NOWHERE: &str = "http://127.0.0.1:9";
 
-/// The seam and data variables a developer's shell may hold are removed, so a test never reaches a
-/// stand-in or a library it did not build. A build that ignores its stand-in fails its test rather
-/// than asking Steam or GitHub, and `update` can never install a real release.
 fn started(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_steamgauge"));
     command
@@ -51,7 +42,6 @@ fn started(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Child 
     command.spawn().unwrap()
 }
 
-/// So a full pipe never stalls the program.
 fn drained<R: std::io::Read + Send + 'static>(mut stream: R) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -84,7 +74,6 @@ fn ran_with(folder: &Path, args: &[&str], environment: &[(&str, &str)]) -> Ran {
     }
 }
 
-/// The program with no argument opens the window, so an empty list is refused.
 fn ran(folder: &Path, args: &[&str]) -> Ran {
     assert!(!args.is_empty(), "no argument would open the window");
     ran_with(folder, args, &[])
@@ -128,7 +117,6 @@ const UNTESTED: &[(&str, &str)] = &[(
     "its encoder is a pinned download checked by hash, and the core tests `embed_corpus` on a tiny graph",
 )];
 
-/// Takes source with its whitespace removed, and reads the first literal of each call's slice.
 fn started_commands(source: &str) -> Vec<&str> {
     let mut found = Vec::new();
     for call in ["ran(", "ran_with(", "started("] {

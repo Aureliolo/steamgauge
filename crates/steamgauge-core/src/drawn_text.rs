@@ -1,9 +1,3 @@
-//! A kept review put back to the text its labels were drawn on.
-//!
-//! A label names bytes, but the kept text can differ from the text drawn from: censor marks over
-//! plain words, or a later edit. The draw's text is rebuilt from the samples and the kept text,
-//! since no capture from the day of a draw is left.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -19,7 +13,6 @@ use crate::claimset::{
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Restored {
     pub rebuilt: usize,
-    /// Reviews whose kept text does not hold every claim and cannot be rebuilt whole.
     pub left_as_kept: usize,
     pub no_kept_text: usize,
     pub labels_moved: usize,
@@ -39,8 +32,6 @@ pub(crate) struct LabelFile {
     pub labels: Vec<(ClaimLabel, Option<DrawnClaim>)>,
 }
 
-/// The claims written as bytes at their spans, joined where they touch or overlap. `None` where
-/// a span ends before it starts or the joined bytes are not text.
 fn runs_written(claims: &[DrawnClaim]) -> Option<Vec<(usize, String)>> {
     let mut written: Vec<(usize, &str)> = Vec::new();
     for claim in claims {
@@ -54,8 +45,6 @@ fn runs_written(claims: &[DrawnClaim]) -> Option<Vec<(usize, String)>> {
     for (start, text) in written {
         match runs.last_mut() {
             Some((from, bytes)) if start <= *from + bytes.len() => {
-                // Where two claims hold other bytes at one place, the later claim is not held
-                // at its span in the result, which `rebuilt` refuses.
                 let covered = (*from + bytes.len() - start).min(text.len());
                 bytes.extend_from_slice(&text.as_bytes()[covered..]);
             }
@@ -67,11 +56,6 @@ fn runs_written(claims: &[DrawnClaim]) -> Option<Vec<(usize, String)>> {
         .collect()
 }
 
-/// The review as it read when `claims` were drawn: every claim's words at its bytes, the kept text
-/// elsewhere.
-///
-/// Nothing is searched for: the kept text is read in step, a censor mark standing for any one
-/// character. `None` where a run does not fit or a claim is not held at its span.
 #[must_use]
 pub fn rebuilt(kept: &str, claims: &[DrawnClaim]) -> Option<String> {
     let runs = runs_written(claims)?;
@@ -128,8 +112,6 @@ fn read_sample(path: &Path) -> Result<Vec<DrawnReview>> {
     Ok(serde_json::from_slice(&std::fs::read(path)?)?)
 }
 
-/// Every `labels.json` under `game`, each label beside the claim at its index in its set's sample.
-/// A set with no `sample.json`, such as gold answers, takes the game's own sample.
 pub(crate) fn label_files(game: &Path) -> Result<Vec<LabelFile>> {
     let own = game.join("sample.json");
     let mut files = Vec::new();
@@ -163,15 +145,7 @@ pub(crate) fn label_files(game: &Path) -> Result<Vec<LabelFile>> {
     Ok(files)
 }
 
-/// The `facts` of the reviews `game` keeps text for, ordered by review id as text.
-///
-/// `other_words` are the bytes of labels [`reads_at`] refuses. `tidied` are labels it takes at other
-/// bytes than drawn, with the words' own bytes: the training export writes those words, so a
-/// published label should cut them.
-///
 /// # Errors
-///
-/// Fails if a sample, a label file or the kept text cannot be read.
 pub fn kept_facts<S: std::hash::BuildHasher>(
     game: &Path,
     facts: HashMap<String, ReviewFacts, S>,
@@ -180,8 +154,6 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
         Err(crate::Error::NoKeptText { .. }) => HashMap::new(),
         other => other?,
     };
-    // The same test the training export and the gold draw use, so a label is published exactly
-    // where they would use it.
     let cuts: CutSpans = kept
         .iter()
         .map(|(id, review)| {
@@ -249,14 +221,7 @@ fn write_kept(game: &Path, kept: &HashMap<String, KeptReview>) -> Result<()> {
     Ok(())
 }
 
-/// Puts every review of `game` whose kept text does not hold its claims back to its drawn text.
-///
-/// Labels are written before `reviews.jsonl`, so a stop between leaves a game the next run
-/// finishes. A second run changes nothing.
-///
 /// # Errors
-///
-/// Fails if a sample, a label file or the kept text cannot be read, or a file cannot be written.
 pub fn restore(game: &Path) -> Result<Restored> {
     let mut claims: BTreeMap<String, Vec<DrawnClaim>> = BTreeMap::new();
     for path in files_named(game, "sample.json") {
@@ -317,7 +282,6 @@ pub fn restore(game: &Path) -> Result<Restored> {
     Ok(done)
 }
 
-/// Why a censored review keeps its kept text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Left {
     NoCopy,
@@ -336,10 +300,8 @@ impl Left {
     }
 }
 
-/// A claim of a recut review that no label of its set answers, and that its set asks about.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Unlabelled {
-    /// The set's folder inside the game, `.` for the game's own set.
     pub set: String,
     pub review_id: String,
     pub index: u16,
@@ -351,13 +313,11 @@ pub struct Unlabelled {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Uncensored {
     pub uncensored: usize,
-    /// Reviews whose claims are cut differently in the plain text.
     pub recut: usize,
     pub labels_moved: usize,
     pub labels_dropped: usize,
     pub left: Vec<(String, Left)>,
     pub unlabelled: Vec<Unlabelled>,
-    /// Claim texts in a `sample.json` put over the kept text.
     pub samples: usize,
 }
 
@@ -373,7 +333,6 @@ impl Uncensored {
     }
 }
 
-/// Where the claim reads at `start..end` of the kept text, as `text`. Returns 1 where that moved it.
 fn move_claim(claim: &mut DrawnClaim, start: u32, end: u32, text: &str) -> usize {
     if (claim.start, claim.end, claim.text.as_str()) == (start, end, text) {
         return 0;
@@ -383,15 +342,11 @@ fn move_claim(claim: &mut DrawnClaim, start: u32, end: u32, text: &str) -> usize
     1
 }
 
-/// Each claim's words found in the kept text, in order, for a sample cut other than this build
-/// cuts. A claim whose words are not there is left as it is.
 fn find_claims(kept: &str, claims: &mut [DrawnClaim]) -> usize {
     let mut changed = 0;
     let mut from = 0;
     let cut = claims_of(kept);
     for claim in claims {
-        // Markup inside a claim is no part of its text, so a claim with marks is met against the
-        // claims this build cuts.
         if claim.text.contains('\u{2665}')
             && let Some((range, text)) = cut
                 .iter()
@@ -418,8 +373,6 @@ fn find_claims(kept: &str, claims: &mut [DrawnClaim]) -> usize {
                     same_words(&claim.text, words).then_some((at, at + end, words))
                 })
         };
-        // Claims of an older cut can overlap or come out of order, so one past the cursor is
-        // looked for first.
         let found = look(from).or_else(|| look(0));
         if let Some((start, end, words)) = found
             && let (Ok(start), Ok(end)) = (u32::try_from(start), u32::try_from(end))
@@ -431,9 +384,6 @@ fn find_claims(kept: &str, claims: &mut [DrawnClaim]) -> usize {
     changed
 }
 
-/// Puts the kept text, and the bytes it gives, over each sample claim holding censor marks.
-///
-/// A claim whose words the kept text does not hold is left. Returns the claims changed.
 pub fn plain_claim_texts<S: std::hash::BuildHasher>(
     drawn: &mut [DrawnReview],
     kept: &HashMap<String, KeptReview, S>,
@@ -471,7 +421,6 @@ pub fn plain_claim_texts<S: std::hash::BuildHasher>(
     changed
 }
 
-/// Rewrites every `sample.json` of the game whose claims hold marks the kept text does not.
 fn plain_samples(game: &Path, kept: &HashMap<String, KeptReview>) -> Result<usize> {
     let mut changed = 0;
     for path in files_named(game, "sample.json") {
@@ -499,8 +448,6 @@ fn byte_of(text: &str, character: usize) -> Option<u32> {
     u32::try_from(at).ok()
 }
 
-/// Every claim's first and last character, so two texts of the same characters compare apart
-/// from their byte lengths.
 fn cut_at_characters(text: &str) -> Option<Vec<(usize, usize)>> {
     spans(text)
         .into_iter()
@@ -512,16 +459,13 @@ fn cut_at_characters(text: &str) -> Option<Vec<(usize, usize)>> {
         .collect()
 }
 
-/// A kept text under censor marks beside the plain text over it.
 struct Plain {
     old: String,
     new: String,
-    /// Each claim of the plain text as its characters, in cut order.
     claims: Vec<(usize, usize)>,
     same_cut: bool,
 }
 
-/// One label's place in the plain text, or none where its claim is no longer cut.
 fn placed(label: &ClaimLabel, plain: &Plain) -> Option<(u16, u32, u32)> {
     let from = character_at(&plain.old, label.start)?;
     let to = character_at(&plain.old, label.end)?;
@@ -533,9 +477,6 @@ fn placed(label: &ClaimLabel, plain: &Plain) -> Option<(u16, u32, u32)> {
     Some((index, byte_of(&plain.new, from)?, byte_of(&plain.new, to)?))
 }
 
-/// `raw` with each label's `index`, `start` and `end` replaced, in order, and every other byte kept,
-/// since files older builds wrote hold fields a rewrite would drop. A `None` drops the label.
-/// `None` unless the labels are as many as `edits`.
 fn with_labels(raw: &str, edits: &[Option<(u16, u32, u32)>]) -> Option<String> {
     let number = |block: &str, key: &str, value: u32| -> Option<String> {
         let marker = format!("\n    \"{key}\": ");
@@ -573,7 +514,6 @@ fn with_labels(raw: &str, edits: &[Option<(u16, u32, u32)>]) -> Option<String> {
     Some(format!("{list}{after}"))
 }
 
-/// The plain text for a kept text holding censor marks, or why there is none.
 fn plain_for(kept: &str, api: Option<&String>) -> std::result::Result<Plain, Left> {
     let api = api.ok_or(Left::NoCopy)?;
     if !same_words(kept, api) {
@@ -593,8 +533,6 @@ fn invalid(what: String) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, what)
 }
 
-/// Where a person's answer or the frontier key names a review whose claims are renumbered. Those
-/// are the owner's to settle, so nothing is written while there are any.
 fn answers_naming(game: &Path, ids: &BTreeSet<&String>) -> Vec<String> {
     let mut answers = files_named(&game.join("gold"), "labels.json");
     answers.extend(files_named(&game.join("gold"), "acceptable.json"));
@@ -615,8 +553,6 @@ fn answers_naming(game: &Path, ids: &BTreeSet<&String>) -> Vec<String> {
     named
 }
 
-/// Writes the new cut of each recut review to every `sample.json` that holds it, and lists the
-/// claims its set asks about that no label answers.
 fn write_recut_samples(
     game: &Path,
     plain: &BTreeMap<String, Plain>,
@@ -695,20 +631,7 @@ fn write_recut_samples(
     Ok(())
 }
 
-/// Puts the web API's text over every kept review of `game` that holds censor marks, and moves
-/// each label of such a review to its claim in the new text. `api` maps review ids to that text.
-///
-/// Where the plain text cuts other claims, a label follows the claim of its own characters under
-/// the new number, and is dropped where there is none. The review's claims are written to each
-/// `sample.json` that holds it, and the claims no label answers are listed.
-///
-/// A stop between the label files and `reviews.jsonl` leaves labels for the new text over the old,
-/// so the label files are put back from git before another run.
-///
 /// # Errors
-///
-/// Fails if a label file or the kept text cannot be read, a file cannot be written, or a person's
-/// answer or the frontier key names a review whose claims are renumbered.
 pub fn uncensor<S: std::hash::BuildHasher>(
     game: &Path,
     api: &HashMap<String, String, S>,
@@ -724,7 +647,6 @@ pub fn uncensor<S: std::hash::BuildHasher>(
     ids.sort();
     for id in ids {
         let review = &kept[id];
-        // The writer's own hearts are in the web API's text too.
         if !review.text.contains('\u{2665}') || api.get(id) == Some(&review.text) {
             continue;
         }
@@ -765,7 +687,6 @@ pub fn uncensor<S: std::hash::BuildHasher>(
         return Err(invalid(named.join("; ")).into());
     }
 
-    // The labels each set keeps, by the claim numbers of the new text.
     let mut answered: BTreeMap<PathBuf, BTreeSet<(String, u16)>> = BTreeMap::new();
     for file in &mut files {
         let mut edits = Vec::new();
@@ -817,11 +738,7 @@ pub fn uncensor<S: std::hash::BuildHasher>(
     Ok(done)
 }
 
-/// The web API's text of each review in `ids`, from the newest snapshot of `app_id` that holds it.
-///
 /// # Errors
-///
-/// Fails if the game has no capture or a shard cannot be read.
 pub fn api_texts<S: std::hash::BuildHasher>(
     library: &Path,
     app_id: u32,
@@ -1062,7 +979,6 @@ mod tests {
         found
     }
 
-    /// Five reviews: `1` and `3` censored, `2` as drawn, `4` without kept text, `5` edited since.
     fn a_game_to_restore() -> PathBuf {
         let game = std::env::temp_dir()
             .join(format!("steamgauge-restore-{}", std::process::id()))
@@ -1129,7 +1045,6 @@ mod tests {
                 &serde_json::to_vec_pretty(std::slice::from_ref(&moved)).unwrap(),
             );
         }
-        // Not in the pretty form a restore writes, so a file rewritten with nothing moved shows.
         put(
             &game.join("keyword").join("labels.json"),
             &serde_json::to_vec(std::slice::from_ref(&moved)).unwrap(),
@@ -1232,8 +1147,6 @@ mod tests {
         );
     }
 
-    /// A game keeping `kept` for review `1`, whose sample drew `handed` at `drawn` and whose one
-    /// label names `label`.
     fn a_game_with_one_label(
         game: &Path,
         kept: &str,
@@ -1505,7 +1418,6 @@ mod tests {
         "Into the radius is one of the most intense and fun VR games I have played.";
     const REST: &str = "hits the fan quick and you will fear for you life when it does.";
 
-    /// The marks and the word under them make the splitter cut the first two claims apart.
     fn a_recut_review() -> (String, String) {
         let censored = format!("{FIRST} {} {REST}", marks(4));
         let plain = format!("{FIRST} Shit {REST}");
@@ -1737,7 +1649,6 @@ mod tests {
             &[captured("1", "old one"), captured("2", "two")],
         );
         shard_in(&app.join("snapshot=200"), &[captured("1", "new one")]);
-        // An interrupted crawl and a stray folder are no snapshots to read.
         std::fs::create_dir_all(app.join("snapshot=300")).unwrap();
         std::fs::create_dir_all(app.join("notes")).unwrap();
         let ids: std::collections::HashSet<String> =
@@ -1848,7 +1759,6 @@ mod tests {
                 claim(3, 0, 1, "Not in the text."),
             ],
         )];
-        // One claim more than the text holds, so the claims are met one by one.
         assert_eq!(plain_claim_texts(&mut reviews, &kept), 3);
         assert_eq!(
             held(&reviews[0]),

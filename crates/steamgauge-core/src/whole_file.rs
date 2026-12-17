@@ -1,20 +1,12 @@
-//! A file is written beside its place under a name for its program, flushed, then renamed. A stop
-//! leaves the file before or after.
-
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-/// One write at a time in a program, so two writers of one record never share the file beside.
 static WRITING: Mutex<()> = Mutex::new(());
 
-/// How long a stopped program's file beside is kept before a later write removes it. A record's
-/// bytes are in memory, so no live write takes anything like this long.
 const LEFT_FOR: Duration = Duration::from_hours(1);
 
-/// Where `path`'s bytes are written before they are renamed into place: `<path>.<process id>.partial`.
-/// No two live programs share a process id, so none shares the file.
 #[must_use]
 pub fn beside(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
@@ -22,13 +14,7 @@ pub fn beside(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Writes `bytes` whole, flushed to the disk, and renames them over `path`, so a stop at any point
-/// leaves the file as it was or as it is meant to be.
-///
 /// # Errors
-///
-/// Fails where the file beside `path` cannot be written or renamed. `path` is then as it was.
-/// Fails while the files of the game `path` lies in are being removed.
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let _writing = crate::lock_file::writing_in(path).map_err(std::io::Error::other)?;
     let _one_at_a_time = WRITING
@@ -47,8 +33,6 @@ pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Removes each `<name>.<digits>.partial` of the record that was last written over an hour ago,
-/// which a stopped program left and no later program names.
 fn remove_left_beside(path: &Path) {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return;
@@ -75,12 +59,10 @@ fn remove_left_beside(path: &Path) {
     }
 }
 
-/// Whether a file beside a record, unwritten for `age`, was left by a stopped program.
 fn left_long_enough(age: Duration) -> bool {
     age > LEFT_FOR
 }
 
-/// The folder `path` sits in. A bare name's parent is empty, which no folder listing takes.
 fn folder_of(path: &Path) -> &Path {
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,

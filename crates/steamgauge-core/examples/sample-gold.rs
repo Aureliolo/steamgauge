@@ -1,12 +1,3 @@
-//! Renders an adjudication page from made-up claims, for the browser check.
-//!
-//! The real page needs reference sets that are not in the repository. The check drives behaviour,
-//! not claims, so invented ones do as well. With `--acceptable`, the page of other-answer
-//! questions.
-//!
-//!     cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
-//!     cargo run -p steamgauge-core --example sample-gold -- sample-acceptable-gold.html --acceptable
-
 use steamgauge_core::gold::{Answered, GoldDraw, Question, render};
 
 fn question(id: &str, claim: &str, review: &str, shown: Option<Vec<Answered>>) -> Question {
@@ -34,8 +25,6 @@ fn said(subject: &str, polarity: &str, confidence: &str, ambiguous: bool) -> Ans
     }
 }
 
-/// Whether a reader's other answer would also do: each question is yes or no, not a subject. Three,
-/// so a check can answer one each way and still find one left.
 fn acceptability() -> Vec<Question> {
     let asked = |id: &str, claim: &str, review: &str, was: &str, offered: &str| Question {
         was: Some(said(was, "neutral", "high", false)),
@@ -70,8 +59,6 @@ fn acceptability() -> Vec<Question> {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    // gold.html at the repository root is the page a person is answering, so a sample written
-    // there with no name given would replace their answers.
     let to = args.next().unwrap_or_else(|| "sample-gold.html".into());
     if args.next().as_deref() == Some("--acceptable") {
         let found = GoldDraw {
@@ -94,8 +81,6 @@ fn main() {
              Multiplayer is dead though and the servers are empty most nights.",
             None,
         ),
-        // The same words twice in one review: marking the first copy when the label names the
-        // second would highlight the wrong sentence and nothing would look wrong.
         question(
             "2",
             "it runs badly",
@@ -110,8 +95,6 @@ fn main() {
              \u{6218}\u{6597}\u{624b}\u{611f}\u{6781}\u{597d}\u{3002}",
             None,
         ),
-        // A re-judgement: the person's own first answer rides with the labellers', and the page
-        // has to put the sheet's rule for each named category in front of them.
         Question {
             was: Some(said("content", "praise", "high", false)),
             ..question(
@@ -130,16 +113,12 @@ fn main() {
             "The last reviewer said the tutorial explains nothing. same here",
             None,
         ),
-        // A sixth, so a claim nobody has answered is left at the end: a page with none renders the
-        // finished screen, and every check reading the counter then cannot drive it.
         question(
             "6",
             "The soundtrack carried the whole third act.",
             "Story dragged in the middle. The soundtrack carried the whole third act.",
             None,
         ),
-        // A seventh, for the half answer: one claim is given a subject and left, the next is
-        // finished, and the page has to come back to the first. That spends two.
         question(
             "7",
             "Crashes on every load screen since the patch.",

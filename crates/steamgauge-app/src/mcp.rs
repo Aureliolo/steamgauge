@@ -1,7 +1,3 @@
-//! The app is the MCP server, on a local socket only this user can reach. `steamgauge mcp` is
-//! what a client starts: it offers the tools whether the app is open or not, and hands each call
-//! to the open app. It never opens the app, so a call while it is closed says so.
-
 use std::{
     io,
     path::{Path, PathBuf},
@@ -34,8 +30,6 @@ pub(crate) fn local_data() -> Result<PathBuf> {
         .join(IDENTIFIER))
 }
 
-/// The folder is the user's own, so no program another user runs can read the socket name or
-/// take it first to stand in for the app.
 pub(crate) fn rendezvous(local: &Path) -> PathBuf {
     local.join("mcp-socket")
 }
@@ -93,7 +87,6 @@ impl Bridge {
         let Some(app) = self.app().await else {
             return Ok(closed(CLOSED));
         };
-        // Never sent twice: a call the app may have started is reported, not repeated.
         match app.call_tool_once(request).await {
             // The app's results carry no `resultType`, which a discover-protocol client requires.
             // rmcp removes it again for a client of the earlier handshake.
@@ -128,7 +121,6 @@ impl ServerHandler for Bridge {
         std::future::ready(Ok(crate::ui::mcp_tool_list()))
     }
 
-    // Prompts are text alone, so they are answered here whether the app is open or not.
     fn list_prompts(
         &self,
         _request: Option<PaginatedRequestParams>,
@@ -188,7 +180,6 @@ mod tests {
         );
     }
 
-    /// Counts the connections taken.
     fn open_for_every_connection(local: &Path) -> Arc<AtomicUsize> {
         use interprocess::local_socket::{ListenerOptions, traits::tokio::Listener as _};
 

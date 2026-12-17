@@ -1,9 +1,3 @@
-//! Who wrote a game's reviews.
-//!
-//! Steam records playtime at writing, Steam Deck use, early access and free copies. A reading
-//! counts every subject again for each kind of reviewer those facts make, so a page can compare two
-//! kinds and say where a difference is wider than the reviews behind it can explain.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -17,11 +11,9 @@ use crate::{
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Reviewer {
-    /// Minutes played when the review was written, where Steam said.
     pub played_minutes: Option<u32>,
     pub deck: bool,
     pub early_access: bool,
-    /// Ticked by its writer as received for free.
     pub free: bool,
 }
 
@@ -52,11 +44,7 @@ pub const SPLITS: [Split; 4] = [
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holds {
-    /// Played at least `from` minutes and fewer than `to`, where there is a `to`.
-    Played {
-        from: u32,
-        to: Option<u32>,
-    },
+    Played { from: u32, to: Option<u32> },
     Deck(bool),
     EarlyAccess(bool),
     Free(bool),
@@ -94,11 +82,9 @@ impl Segment {
 
 const HOUR: u32 = 60;
 
-/// Steam refunds a game played for under two hours, so a review written inside them is one its
-/// writer could still take back with the game.
+// Steam refunds a game played for under two hours.
 pub const REFUND_WINDOW: u32 = 2 * HOUR;
 
-/// A split's answers sit together and in order, the time bands from shortest to longest.
 pub const SEGMENTS: [Segment; 11] = [
     Segment {
         id: "under-2-hours",
@@ -217,28 +203,23 @@ impl Membership {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SegmentMonth {
-    /// `2024-02`, which sorts as it reads.
     pub label: String,
     pub reviews: u64,
     pub positive: u64,
 }
 
-/// The vectors are in taxonomy order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SegmentCount {
     pub id: String,
     pub reviews: u64,
     pub positive: u64,
-    /// Claims in these reviews, answered or declined, which is what a share of claims is over.
     pub claims: u64,
     pub raised: Vec<u64>,
-    /// Reviews praising it and not complaining about it, the reverse, and both.
     pub praised: Vec<u64>,
     pub criticised: Vec<u64>,
     pub mixed: Vec<u64>,
     pub recommending: Vec<u64>,
     pub claims_about: Vec<u64>,
-    /// Oldest first.
     pub months: Vec<SegmentMonth>,
 }
 
@@ -259,8 +240,6 @@ impl SegmentCount {
         }
     }
 
-    /// Another kind's counts added to these, which is how "everyone else" is made. The kinds of
-    /// one split never share a review, so nothing is counted twice. Months are not added.
     fn add(&mut self, other: &Self) {
         self.reviews += other.reviews;
         self.positive += other.positive;
@@ -283,12 +262,10 @@ impl SegmentCount {
         counts.get(slot).copied().unwrap_or(0)
     }
 
-    /// Reviews praising a subject, whether or not they also complain about it.
     fn praising(&self, slot: usize) -> u64 {
         Self::at(&self.praised, slot) + Self::at(&self.mixed, slot)
     }
 
-    /// Reviews complaining about a subject, whether or not they also praise it.
     fn complaining(&self, slot: usize) -> u64 {
         Self::at(&self.criticised, slot) + Self::at(&self.mixed, slot)
     }
@@ -368,13 +345,8 @@ impl Tally {
     }
 }
 
-/// Below this a handful of reviews moves a share by whole points.
 pub const ENOUGH: u64 = 100;
 
-/// What moved tests some fifty shares a game at three.
-///
-/// A game's kinds of reviewer test some four hundred, so at three one would clear by chance on
-/// most games. At four, fewer than one game in thirty shows one chance made.
 pub const CLEAR: f64 = 4.0;
 
 #[expect(
@@ -393,7 +365,6 @@ fn ratio((part, whole): (u64, u64)) -> f64 {
 pub struct Gap {
     pub share: f64,
     pub against: f64,
-    /// Standard errors of the pooled share apart, positive where `share` is the higher.
     pub z: f64,
     pub clear: bool,
 }
@@ -440,8 +411,6 @@ fn everyone_else(report: &ReadReport, these: &Segment) -> SegmentCount {
     others
 }
 
-/// What a sentence calls the reviewers a kind is held against: the other answer where the fact
-/// has two, and everybody else where it has more.
 fn others_phrase(these: &Segment) -> String {
     let mut others = kinds_of(these.split).filter(|other| other.id != these.id);
     match (others.next(), others.next()) {
@@ -464,7 +433,6 @@ fn subject_phrase(category: &Category) -> String {
     mid_sentence(category.label)
 }
 
-/// A label in lower case, except a word that is an acronym.
 fn mid_sentence(label: &str) -> String {
     label
         .split(' ')
@@ -488,7 +456,6 @@ pub struct Head {
     pub who: String,
     pub reviews: u64,
     pub claims: u64,
-    /// The share recommending the game, and where it could lie given how many reviews it is of.
     pub recommending: f64,
     pub low: f64,
     pub high: f64,
@@ -519,11 +486,8 @@ pub struct Figures {
     pub praised: u64,
     pub criticised: u64,
     pub mixed: u64,
-    /// The shares of all the side's reviews praising it and complaining about it, whether or
-    /// not the same review does both.
     pub praising: f64,
     pub complaining: f64,
-    /// Claims about it, which over [`Head::claims`] is the share a measured error corrects.
     pub claims: u64,
 }
 
@@ -567,13 +531,7 @@ pub struct Comparison {
     pub months: Vec<SegmentMonth>,
 }
 
-/// Where no `others` is named, everyone else of its split.
-///
 /// # Errors
-///
-/// Refused where a kind is unknown or the first has no count in the reading, where the two are one
-/// kind or answers to different facts and so share reviews, and where either side holds fewer than
-/// [`ENOUGH`] reviews.
 pub fn compare(
     report: &ReadReport,
     these: &str,
@@ -662,7 +620,6 @@ pub enum Said {
 pub struct Finding {
     pub segment: &'static str,
     pub label: &'static str,
-    /// None where the finding is about the share recommending the game.
     pub subject: Option<&'static str>,
     pub said: Said,
     pub gap: Gap,
@@ -684,16 +641,12 @@ fn sentence(these: &Segment, said: Said, category: Option<&Category>, gap: &Gap)
     )
 }
 
-/// The kinds of a split that are each held against the rest: all of them, except where there
-/// are two, when the second against the first is the first against the second again.
 fn tested(split: &str) -> impl Iterator<Item = &'static Segment> {
     let kinds: Vec<&'static Segment> = kinds_of(split).collect();
     let take = if kinds.len() == 2 { 1 } else { kinds.len() };
     kinds.into_iter().take(take)
 }
 
-/// Differs from everyone else of its split by more than chance and enough to act on. Clearest
-/// first. A subject that says nothing about the game is left out.
 #[must_use]
 pub fn findings(report: &ReadReport) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -759,8 +712,6 @@ pub struct Kind {
     pub label: &'static str,
     pub reviews: u64,
     pub enough: bool,
-    /// The share recommending the game against everyone else of its split, where both hold
-    /// enough reviews.
     pub recommended: Option<Gap>,
 }
 

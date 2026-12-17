@@ -1,11 +1,3 @@
-//! How much of what labellers called a bad split this build still splits that way.
-//!
-//! Re-cuts each flagged claim's review with this build's splitter. Broken out by draw subset,
-//! because the published rate covers random draws alone and a teaching draw is chosen for being
-//! hard.
-//!
-//!     cargo run --release -p steamgauge-core --example stale-splits -- training/data/claims.jsonl
-
 use std::collections::HashMap;
 
 use steamgauge_core::{figure_text::thousands, read::Depth};
@@ -20,9 +12,6 @@ struct Row {
     language: Option<String>,
 }
 
-/// Whether a claim holds nothing a splitter could have cut on: no line break and at most one comma
-/// of any script, so it is a sentence carrying two subjects in ordinary grammar, not a missing
-/// rule.
 fn no_punctuation_to_cut_on(text: &str) -> bool {
     !text.contains('\n')
         && text
@@ -32,8 +21,6 @@ fn no_punctuation_to_cut_on(text: &str) -> bool {
             <= 1
 }
 
-/// Whether a claim's two halves are joined by a word rather than a mark. Cutting on the word
-/// would shred every ordinary sentence using it, so this counts the shape and proposes no rule.
 fn joined_by_a_conjunction(text: &str) -> bool {
     let lower = text.to_lowercase();
     ["and", "but", "although"].iter().any(|word| {
@@ -138,8 +125,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     breakdown(by_subset, by_game);
-    // A splitter written for one language's punctuation can be much worse in another, and the
-    // pooled rate is mostly a statement about English.
     table("\nby language", by_language, 100);
     Ok(())
 }

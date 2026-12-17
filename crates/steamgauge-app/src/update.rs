@@ -1,7 +1,3 @@
-//! The core decides which file and whether it may be installed, and this runs it. The window's
-//! Update now and `steamgauge update` both come here, so the path a release is checked through is
-//! the path a person's update takes. Nothing is installed unless the build provenance verifies.
-
 use std::{
     fs::File,
     io::{Seek as _, SeekFrom},
@@ -11,7 +7,6 @@ use std::{
 
 use steamgauge_core::self_update::{self, Arrived, Install, Origins, RELEASE_BUILD, Version};
 
-/// The identifier `tauri.conf.json` gives the app, which names its folders on every system.
 pub(crate) const IDENTIFIER: &str = "com.aureliolo.steamgauge";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,12 +34,9 @@ impl Stop {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Then {
     Exit,
-    /// What is running is the old version until it starts again.
     Restart,
 }
 
-/// Its build provenance names `SteamGauge`'s release workflow at the version's tag, and the digest
-/// is the one taken as it arrived.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub(crate) struct Verified {
     pub version: String,
@@ -59,10 +51,7 @@ impl Verified {
         serde_json::from_slice(&bytes).ok()
     }
 
-    /// Written beside its place and moved over it, so a record is never half written.
-    ///
     /// # Errors
-    /// Fails where the folder cannot be made or written to.
     pub(crate) fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -73,7 +62,6 @@ impl Verified {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Folders {
-    /// Removed before each update and when the app next opens.
     pub download: PathBuf,
     pub tuf: PathBuf,
     pub verified: PathBuf,
@@ -90,10 +78,7 @@ impl Folders {
     }
 }
 
-/// Asked once: it does not change while the copy runs.
-///
 /// # Errors
-/// Says why this copy is not updated from inside itself.
 pub(crate) fn installed() -> Result<Install, String> {
     static FOUND: OnceLock<Result<Install, String>> = OnceLock::new();
     FOUND
@@ -141,8 +126,6 @@ fn on_this_system(_program: &Path) -> Result<Install, String> {
     Err("no release is built for this kind of computer".to_owned())
 }
 
-/// On Windows nothing else may open it while it is written, so no other program can change what is
-/// being hashed.
 fn for_download(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -154,8 +137,6 @@ fn for_download(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
-/// On Windows others may read it but nothing may write, rename or delete it until it is closed, so
-/// from its hash to the setup program's start the bytes are the bytes that were verified.
 fn held(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -168,10 +149,7 @@ fn held(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
-/// `reopen` is whether the new version opens its window once a setup program has installed it.
-///
 /// # Errors
-/// Stops, having installed nothing, where the file cannot be fetched or verified.
 pub(crate) async fn run(
     folders: &Folders,
     version: &Version,
@@ -223,7 +201,6 @@ pub(crate) async fn run(
     };
     self_update::verify_any(&bundles, &arrived, &running, &RELEASE_BUILD, &root)
         .map_err(Stop::new)?;
-    // A record that cannot be written costs only the line About shows, never the update.
     let _ = Verified {
         version: version.to_string(),
         file: name.clone(),
@@ -236,7 +213,6 @@ pub(crate) async fn run(
     put_in_place(&install, &path, file, version, reopen)
 }
 
-/// The file read back from the disk must be the one whose digest was taken as it was written.
 fn unchanged(on_disk: &str, downloaded: &str) -> Result<(), Stop> {
     if on_disk == downloaded {
         Ok(())
@@ -247,7 +223,6 @@ fn unchanged(on_disk: &str, downloaded: &str) -> Result<(), Stop> {
     }
 }
 
-/// A failed install leaves the verified file at `path` to be installed by hand.
 fn after_package_manager(status: std::process::ExitStatus, path: &Path) -> Result<Then, Stop> {
     let shown = |why: String| Stop {
         why,
@@ -262,8 +237,6 @@ fn after_package_manager(status: std::process::ExitStatus, path: &Path) -> Resul
     Ok(Then::Restart)
 }
 
-/// Hands the verified file to the installer its kind needs. Where it stays on disk for the person
-/// to install, the `Stop` names its path.
 fn put_in_place(
     install: &Install,
     path: &Path,
@@ -350,7 +323,6 @@ mod tests {
         assert_eq!(config["identifier"], IDENTIFIER);
     }
 
-    /// A class it does not look for would leave the window open over the install.
     #[test]
     fn the_setup_program_looks_for_the_window_by_the_class_it_is_given() {
         let config: serde_json::Value =

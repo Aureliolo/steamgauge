@@ -1,22 +1,12 @@
-//! The tiny library: two games of a few reviews each, a capture of them and a reader that
-//! counts them. Each stage is built afresh in the folder it is given, so no test shares a file
-//! with another.
-
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-/// A game the split trains on.
 pub(crate) const TRAINED: u32 = 5;
-/// A game the split holds out.
 pub(crate) const HELD_OUT: u32 = 27;
-/// The name both games carry in their crawl record.
 pub(crate) const NAME: &str = "Tiny Game";
-/// The second the capture was taken, and the snapshot folder's name.
 pub(crate) const CAPTURED: i64 = 1_700_000_000;
 
-/// Each review as (game, id, text, recommends), all in English. The repeated text is one claim
-/// twice, and `officially licensed cars` names no subject.
 pub(crate) const REVIEWS: [(u32, &str, &str, bool); 7] = [
     (TRAINED, "501", "hate crashes", false),
     (TRAINED, "502", "love pretty", true),
@@ -27,7 +17,6 @@ pub(crate) const REVIEWS: [(u32, &str, &str, bool); 7] = [
     (HELD_OUT, "2702", "art pretty love", true),
 ];
 
-/// A game's `REVIEWS` in the form Steam's API gives them, written one day before the capture.
 pub(crate) fn as_steam_serves(app_id: u32) -> Vec<Value> {
     let written = CAPTURED - 86_400;
     REVIEWS
@@ -46,7 +35,6 @@ pub(crate) fn as_steam_serves(app_id: u32) -> Vec<Value> {
         .collect()
 }
 
-/// `<folder>/library`, with one shard, a crawl record and the store's answer for each game.
 pub(crate) fn captured(folder: &Path) -> PathBuf {
     let library = folder.join("library");
     for app_id in [TRAINED, HELD_OUT] {
@@ -61,8 +49,6 @@ pub(crate) fn captured(folder: &Path) -> PathBuf {
         .unwrap();
         writer.write(&rows.iter().collect::<Vec<_>>()).unwrap();
         writer.close().unwrap();
-        // The nine fields a crawl record must hold, and its coverage. A sweep adds what it
-        // fetched to `rows_unique`.
         std::fs::write(
             snapshot.join("crawl.json"),
             json!({
@@ -80,7 +66,6 @@ pub(crate) fn captured(folder: &Path) -> PathBuf {
             .to_string(),
         )
         .unwrap();
-        // With the store's answer kept, a read asks nobody.
         steamgauge_core::facts::Facts {
             headset_only: false,
         }
@@ -90,12 +75,10 @@ pub(crate) fn captured(folder: &Path) -> PathBuf {
     library
 }
 
-/// A tiny reader for the sheet's subjects, under `<folder>/reader`.
 pub(crate) fn reader(folder: &Path) -> PathBuf {
     reader_with(folder, &json!({}))
 }
 
-/// `reader`, with `settings` laid over its record.
 pub(crate) fn reader_with(folder: &Path, settings: &Value) -> PathBuf {
     let reader = folder.join("reader");
     std::fs::create_dir_all(&reader).unwrap();
@@ -107,8 +90,6 @@ pub(crate) fn reader_with(folder: &Path, settings: &Value) -> PathBuf {
     reader
 }
 
-/// `captured`, then each game read in this process with the tiny reader and saved as
-/// `reading.json`.
 pub(crate) fn read_library(folder: &Path) -> PathBuf {
     let library = captured(folder);
     let reader = reader(folder);
@@ -128,10 +109,6 @@ pub(crate) fn read_library(folder: &Path) -> PathBuf {
     library
 }
 
-/// What the first labeller and the second said of each labelled review, as (game, id, subject,
-/// polarity, the second's subject). Game 5's `505` is left unlabelled on purpose, so a draw that
-/// leaves out what is labelled has one review to keep. The second labeller disagrees on `504`
-/// and `2702`, so each game has one claim that splits.
 const LABELS: [(u32, &str, &str, &str, &str); 6] = [
     (TRAINED, "501", "bugs", "complaint", "bugs"),
     (TRAINED, "502", "graphics", "praise", "graphics"),
@@ -141,7 +118,6 @@ const LABELS: [(u32, &str, &str, &str, &str); 6] = [
     (HELD_OUT, "2702", "graphics", "praise", "audio"),
 ];
 
-/// The text a review of `REVIEWS` holds.
 fn text_of(id: &str) -> &'static str {
     REVIEWS
         .iter()
@@ -150,7 +126,6 @@ fn text_of(id: &str) -> &'static str {
         .unwrap()
 }
 
-/// One label on the only claim of a review, naming the bytes that claim covers.
 fn label(
     app_id: u32,
     review: &steamgauge_core::claimset::DrawnReview,
@@ -179,10 +154,6 @@ fn label(
     }
 }
 
-/// `read_library` and, in `<folder>/reference`, each game's labelled set: the drawn sample, the
-/// kept review texts, the store's answer, the first labeller's `labels.json` and the second's
-/// under `second`.
-/// Returns the library and the reference folder.
 pub(crate) fn labelled(folder: &Path) -> (PathBuf, PathBuf) {
     let library = read_library(folder);
     let reference = folder.join("reference");
@@ -250,7 +221,6 @@ pub(crate) fn labelled(folder: &Path) -> (PathBuf, PathBuf) {
             serde_json::to_vec(&first).unwrap(),
         )
         .unwrap();
-        // A set without the store's answer is not complete enough to export.
         steamgauge_core::facts::Facts {
             headset_only: false,
         }

@@ -1,23 +1,14 @@
-//! Turning Steam's Unix timestamps into calendar labels.
-//!
-//! A dependency-free civil calendar rather than a date crate: what is needed is a UTC day
-//! and the month it falls in, which is arithmetic, and a corpus that is only ever labelled
-//! by month does not need time zones, parsing, or formatting.
-
-/// The UTC day a timestamp falls in, as year, month and day.
 #[must_use]
 pub fn civil(unix: i64) -> (i64, u8, u8) {
     civil_from_days(unix.div_euclid(86_400))
 }
 
-/// The month a timestamp falls in, as `2024-02`, which sorts as it reads.
 #[must_use]
 pub fn year_month(unix: i64) -> String {
     let (year, month, _) = civil(unix);
     format!("{year:04}-{month:02}")
 }
 
-/// A month label as a short human name, `Feb 2024`.
 #[must_use]
 pub fn month_name(label: &str) -> String {
     let Some((year, month)) = label.split_once('-') else {
@@ -31,7 +22,6 @@ pub fn month_name(label: &str) -> String {
         .map_or_else(|| label.to_owned(), |name| format!("{name} {year}"))
 }
 
-/// A timestamp as a readable day, `14 November 2023`.
 #[must_use]
 pub fn day(unix: i64) -> String {
     if unix <= 0 {
@@ -45,8 +35,6 @@ pub fn day(unix: i64) -> String {
     format!("{day} {name} {year}")
 }
 
-/// A timestamp as the day a spreadsheet reads as a date, `2023-11-14`, or none where Steam
-/// gave no time.
 #[must_use]
 pub fn iso_day(unix: i64) -> Option<String> {
     (unix > 0).then(|| {
@@ -74,10 +62,6 @@ const LONG: [&str; 12] = [
     "December",
 ];
 
-/// Howard Hinnant's days-from-civil, inverted. Exact for every date this tool can hold.
-///
-/// The single-letter names are the published algorithm's own. Renaming them to something
-/// descriptive would only obscure which algorithm this is and make it harder to check.
 fn civil_from_days(days: i64) -> (i64, u8, u8) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -103,9 +87,7 @@ mod tests {
     fn days_match_the_calendar() {
         assert_eq!(day(0), "unknown");
         assert_eq!(day(1_700_000_000), "14 November 2023");
-        // A leap day, which off-by-one arithmetic gets wrong.
         assert_eq!(day(1_709_164_800), "29 February 2024");
-        // The last second of a month must not already be the next one.
         assert_eq!(day(1_709_251_199), "29 February 2024");
         assert_eq!(day(1_709_251_200), "1 March 2024");
     }
@@ -119,9 +101,6 @@ mod tests {
         assert_eq!(iso_day(-5), None);
     }
 
-    /// The algorithm's corrections for the four-year, hundred-year and four-hundred-year cycles
-    /// each change the answer on a handful of days only, so a few dates pass with any of them
-    /// wrong: 2000 is a leap year, 2100 is not, and 2400 is again.
     #[test]
     fn every_day_from_1970_to_2400_is_the_day_after_the_one_before() {
         let leap = |year: i64| year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);

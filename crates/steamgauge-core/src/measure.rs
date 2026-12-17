@@ -1,9 +1,3 @@
-//! Compares stored readings with a claim reference set, per subject.
-//!
-//! Two things stay apart from the figure. Abstention: declined claims are counted, and agreement
-//! says over how many. Contest: claims a labeller marked ambiguous say as much about the taxonomy
-//! as the model, so they are reported apart, never averaged in.
-
 use std::{collections::HashMap, path::Path};
 
 use serde::Serialize;
@@ -17,8 +11,6 @@ pub struct SubjectAgreement {
     pub labelled: u64,
     pub read: u64,
     pub agreed: u64,
-    /// Labelled claims the model saw at all, answered or declined: the denominator a corrected
-    /// rate needs, since that rate is over every claim.
     pub seen: u64,
     pub mistaken_for: Option<(&'static str, u64)>,
 }
@@ -36,8 +28,6 @@ impl SubjectAgreement {
         (self.labelled > 0).then(|| self.agreed as f64 / self.labelled as f64)
     }
 
-    /// A subject the model never got right scores 0, as the trainer scores it: leaving it out
-    /// would lift the macro mean.
     #[must_use]
     pub fn f1(&self) -> Option<f64> {
         let recall = self.recall()?;
@@ -48,7 +38,6 @@ impl SubjectAgreement {
         Some(2.0 * precision * recall / (precision + recall))
     }
 
-    /// Declined claims count against it, as they do against the corpus rate it corrects.
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn sensitivity(&self) -> Option<f64> {
@@ -62,10 +51,6 @@ impl SubjectAgreement {
         (others > 0).then(|| (self.read - self.agreed) as f64 / others as f64)
     }
 
-    /// Subtracts the false-positive rate and divides by sensitivity less that rate.
-    ///
-    /// `None` when the model finds this subject hardly more often in claims about it than in others:
-    /// the observed rate then says nothing about the true one.
     #[must_use]
     pub fn corrected(&self, observed: f64) -> Option<f64> {
         let (sensitivity, false_positives) = (self.sensitivity()?, self.false_positive_rate()?);
@@ -77,22 +62,16 @@ impl SubjectAgreement {
     }
 }
 
-/// Dividing by a gap near zero turns a rounding error in the measured rates into any prevalence.
 const CORRECTABLE_GAP: f64 = 0.1;
 
-/// Below this the interval is wider than any finding, so calling the row weak would read noise
-/// as a warning.
 pub const ENOUGH_TO_JUDGE_A_ROW: u64 = 10;
 
-/// Below this sensitivity's interval is too wide for the corrected share to mean anything.
 pub const ENOUGH_TO_CORRECT_A_ROW: u64 = 40;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ClaimAgreement {
     pub app_id: u32,
     pub matched: u64,
-    /// No claim in the capture: the splitter no longer cuts it or the review changed. Counted,
-    /// never scored against what sits at the old place.
     pub unjoined: u64,
     pub answered: u64,
     pub agreed: u64,
@@ -104,7 +83,6 @@ pub struct ClaimAgreement {
     pub contested_answered: u64,
     pub contested_agreed: u64,
     pub subjects: Vec<SubjectAgreement>,
-    /// Subjects beyond each claim's first, over claims whose labels say what else they cover.
     pub beyond_the_first: Beyond,
 }
 
@@ -154,8 +132,6 @@ impl ClaimAgreement {
             .then(|| self.polarity_agreed as f64 / self.polarity_answered as f64)
     }
 
-    /// Macro rather than weighted: a corpus is mostly `verdict`, and weighting by support would let
-    /// one easy category carry the score.
     #[must_use]
     pub fn macro_f1(&self) -> Option<f64> {
         let scored: Vec<f64> = self
@@ -171,8 +147,6 @@ impl ClaimAgreement {
         self.subjects.iter().find(|subject| subject.id == id)
     }
 
-    /// `None` where too few are labelled for the figure to mean anything. Where the reader misses
-    /// most of a subject the rate is a floor.
     #[must_use]
     pub fn found(&self, id: &str) -> Option<f64> {
         self.subject(id)
@@ -194,8 +168,6 @@ impl ClaimAgreement {
     }
 }
 
-/// Wilson rather than the normal interval, which misbehaves at small counts and returns bounds
-/// outside zero to one.
 #[must_use]
 pub fn wilson(part: u64, whole: u64) -> Option<(f64, f64)> {
     const Z: f64 = 1.959_963_985;
@@ -219,8 +191,6 @@ fn rate(part: u64, whole: u64) -> Option<f64> {
     (whole > 0).then(|| part as f64 / whole as f64)
 }
 
-/// Adds counts rather than averaging rates, so a game of forty labelled claims does not weigh
-/// as much as one of six hundred.
 #[must_use]
 pub fn pooled(games: &[ClaimAgreement]) -> ClaimAgreement {
     let mut total = ClaimAgreement {
@@ -266,8 +236,6 @@ pub fn pooled(games: &[ClaimAgreement]) -> ClaimAgreement {
         total.clear_agreed += game.clear_agreed;
         total.contested_answered += game.contested_answered;
         total.contested_agreed += game.contested_agreed;
-        // By id, not position: a game scored against an older sheet has its subjects in another
-        // order, and slots would file claims under the wrong name without anything failing.
         for from in &game.subjects {
             if let Some(into) = total
                 .subjects
@@ -282,15 +250,11 @@ pub fn pooled(games: &[ClaimAgreement]) -> ClaimAgreement {
         }
     }
 
-    // `mistaken_for` stays empty: summed over games with different mixes of subjects it would
-    // name whichever subject was commonest.
     total
 }
 
 type Placed<'a> = HashMap<(&'a str, u16), crate::claims::Span>;
 
-/// A label names a span of its kept text, so it joins whichever claim of the current split
-/// covers exactly that span. Labels no claim covers are left out, for the caller to count.
 fn join_by_span<'a>(
     out_dir: &Path,
     app_id: u32,
@@ -300,7 +264,6 @@ fn join_by_span<'a>(
     Ok(join_each_by_span(out_dir, app_id, reference, &[labels])?.remove(0))
 }
 
-/// Walks the capture and kept text once for several labellings of one game.
 fn join_each_by_span<'a>(
     out_dir: &Path,
     app_id: u32,
@@ -355,9 +318,6 @@ fn readings_at(
     Ok(read)
 }
 
-/// None where the label comes from a sheet that asked for a single subject: its silence on the
-/// others is not an answer. The reader's first subject counts when it is one of the label's
-/// others, so a pair in opposite order agrees.
 fn beyond_the_first(
     label: &ClaimLabel,
     truth: usize,
@@ -385,17 +345,11 @@ fn beyond_the_first(
 }
 
 /// # Errors
-///
-/// Fails if the labels or the readings are missing or unreadable.
 pub fn agreement(out_dir: &Path, app_id: u32, reference: &Path) -> Result<ClaimAgreement> {
     agreement_in(out_dir, app_id, reference, None)
 }
 
-/// As [`agreement`], scoring only labels written in this Steam language.
-///
 /// # Errors
-///
-/// Fails if the labels or the readings are missing or unreadable.
 pub fn agreement_in(
     out_dir: &Path,
     app_id: u32,
@@ -451,9 +405,6 @@ pub fn agreement_in(
             found.unjoined += 1;
             continue;
         };
-        // No row covering those bytes is the same finding as a span that cannot be tidied: the
-        // claim the label was written about is not one this build cuts, so nothing read it.
-        // Counted rather than skipped, because a score over an unknown denominator is not one.
         let Some((subject, polarity, also)) = read.get(&(label.review_id.clone(), now)) else {
             found.unjoined += 1;
             continue;
@@ -496,8 +447,6 @@ pub fn agreement_in(
         found.polarity_agreed += u64::from(polarity == &label.polarity);
     }
 
-    // Every labelled claim with a known subject, which is what a subject's false-positive rate
-    // is measured over: the claims about anything else that the model could have filed here.
     let seen: u64 = labelled.iter().sum();
     found.subjects = SHEET
         .iter()
@@ -509,8 +458,6 @@ pub fn agreement_in(
             read: said[index],
             agreed: agreed_per[index],
             seen,
-            // The subject it was taken for most often. Two taken for equally often: the one
-            // listed first on the sheet, so the same data names the same one every time.
             mistaken_for: confused[index]
                 .iter()
                 .max_by_key(|(other, count)| (**count, std::cmp::Reverse(**other)))
@@ -521,13 +468,9 @@ pub fn agreement_in(
     Ok(found)
 }
 
-/// A figure pooled over games the model trained on is a recital, so nothing may report one
-/// without saying which games it is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Role {
-    /// Never seen: neither trained on nor consulted when the threshold was chosen.
     HeldOut,
-    /// Chose the threshold. Scoring on these flatters by however much the threshold overfits.
     Validation,
     Train,
 }
@@ -543,13 +486,9 @@ impl Role {
     }
 }
 
-/// Share of games held back entirely, and share consulted only for the threshold. Both are
-/// thresholds on a hash, so adding a game never moves another.
 const HELD_OUT_SHARE: f64 = 0.2;
 const VALIDATION_SHARE: f64 = 0.15;
 
-/// A game's role comes from its own id and the split seed alone, matching the trainer's split,
-/// so adding a game never reassigns another and the tool and trainer agree on the games seen.
 #[must_use]
 pub fn role(app_id: u32, seed: u64) -> Role {
     use sha2::{Digest as _, Sha256};
@@ -570,14 +509,8 @@ pub fn role(app_id: u32, seed: u64) -> Role {
     }
 }
 
-/// Changing it reassigns every game's role.
 pub const SPLIT_SEED: u64 = 1;
 
-/// A model cannot be more right than its labels: two labellers agree only so often, so what is left
-/// to win is the difference.
-///
-/// Every count is over one set of claims: read twice, joined to a reading, and answered rather than
-/// declined.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Ceiling {
     pub compared: u64,
@@ -592,7 +525,6 @@ pub struct Ceiling {
 }
 
 impl Ceiling {
-    /// As high as a model trained on one labeller can honestly be asked to score.
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn between_labellers(&self) -> Option<f64> {
@@ -606,7 +538,6 @@ impl Ceiling {
             .then(|| self.model_agreed_where_they_did as f64 / self.labellers_agreed as f64)
     }
 
-    /// Neither answer is wrong there, so this is a floor rather than a score.
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn where_they_split(&self) -> Option<f64> {
@@ -640,8 +571,6 @@ impl Ceiling {
 }
 
 /// # Errors
-///
-/// Fails if either labelling, the readings, or the capture is missing or unreadable.
 pub fn ceiling(out_dir: &Path, app_id: u32, reference: &Path) -> Result<Ceiling> {
     let read_labels = |path: std::path::PathBuf| -> Result<Vec<ClaimLabel>> {
         let bytes = std::fs::read(&path).map_err(|error| {
@@ -652,15 +581,11 @@ pub fn ceiling(out_dir: &Path, app_id: u32, reference: &Path) -> Result<Ceiling>
         Ok(serde_json::from_slice(&bytes)?)
     };
     let first = read_labels(reference.join("labels.json"))?;
-    // Newest sheet first: a game read twice by one exercise and again by another has two second
-    // opinions.
     let mut theirs: HashMap<(&str, crate::claims::Span), &ClaimLabel> = HashMap::new();
     let readings: Vec<Vec<ClaimLabel>> = crate::claimset::SECOND_LABELS
         .iter()
         .map(|reading| read_labels(reference.join(reading).join("labels.json")).unwrap_or_default())
         .collect();
-    // Keyed by the claim this build reads each label at, so two readings that stored one claim
-    // with different leading bytes still meet.
     let labellings: Vec<&[ClaimLabel]> = std::iter::once(first.as_slice())
         .chain(readings.iter().map(Vec::as_slice))
         .collect();
@@ -696,8 +621,6 @@ pub fn ceiling(out_dir: &Path, app_id: u32, reference: &Path) -> Result<Ceiling>
         let Some(other) = theirs.get(&(label.review_id.as_str(), now)) else {
             continue;
         };
-        // Only what the model answered: a declined claim is not a wrong answer, and counting
-        // it as one would make abstention look like error, which is the whole point of it.
         let Some((Some(said), _, _)) = read.get(&(label.review_id.clone(), now)) else {
             continue;
         };
@@ -737,7 +660,6 @@ mod tests {
         }
     }
 
-    /// If this fails, the tool and the trainer disagree about which games the model has seen.
     #[test]
     fn the_tool_places_a_game_where_the_trainer_places_it() {
         for app_id in [
@@ -763,9 +685,6 @@ mod tests {
 
     #[test]
     fn a_rate_is_corrected_by_the_errors_the_model_is_measured_to_make() {
-        // A hundred labelled about gameplay of five hundred seen. The model found seventy of
-        // them and filed forty claims about other things here too, so it reads gameplay at
-        // 22% of claims when the truth is 20%. Sensitivity 0.7, false positives 0.1.
         let scored = SubjectAgreement {
             id: "gameplay",
             label: "Gameplay",
@@ -784,8 +703,6 @@ mod tests {
 
     #[test]
     fn a_subject_the_model_cannot_find_gets_no_corrected_rate_rather_than_a_wild_one() {
-        // Finds it in 12% of claims about it and files 10% of everything else here: barely
-        // better than chance. Dividing by the 0.02 gap would turn 0.11 observed into 50%.
         let scored = SubjectAgreement {
             id: "gameplay",
             label: "Gameplay",
@@ -800,8 +717,6 @@ mod tests {
 
     #[test]
     fn a_corrected_rate_stays_a_rate() {
-        // Observed below the false-positive rate, which a small corpus can produce by chance.
-        // The arithmetic says negative. A rate cannot be.
         let scored = subject(100, 90, 80);
         assert_eq!(scored.corrected(0.0), Some(0.0));
         assert_eq!(scored.corrected(1.0), Some(1.0));
@@ -816,7 +731,6 @@ mod tests {
 
     #[test]
     fn precision_and_recall_are_the_two_ways_of_being_wrong() {
-        // Twenty labelled, the model said forty, thirty of which were something else.
         let eager = subject(20, 40, 10);
         assert!((eager.precision().unwrap() - 0.25).abs() < 1e-9);
         assert!((eager.recall().unwrap() - 0.5).abs() < 1e-9);
@@ -1022,8 +936,6 @@ mod tests {
         let thin = game(vec![labelled(ENOUGH_TO_JUDGE_A_ROW - 1)]);
         assert_eq!(thin.found("gameplay"), None);
 
-        // Seventy found of a hundred, and a tenth of the four hundred about anything else filed
-        // here: 22% observed is 20% corrected, as above.
         let corrected = |labelled| {
             game(vec![SubjectAgreement {
                 id: "gameplay",
@@ -1066,8 +978,6 @@ mod tests {
 
     #[test]
     fn macro_f1_is_the_plain_mean_over_the_subjects_somebody_labelled() {
-        // F1s of 1/3, 1 and 0, the last labelled and never found, and a subject with no labels,
-        // which has no F1 to count.
         let found = game(vec![
             subject(20, 40, 10),
             subject(10, 10, 10),
@@ -1297,8 +1207,6 @@ mod tests {
                 label("2", 1, (23, 35), "verdict", "praise", false),
                 label("3", 0, (0, 16), "performance", "complaint", false),
                 label("6", 1, (17, 37), "bugs", "praise", false),
-                // A span no claim of this cut covers, a review the capture lacks, and a subject
-                // the sheet does not have.
                 label("7", 0, (4, 9), "audio", "praise", false),
                 label("9", 0, (0, 5), "audio", "praise", false),
                 label("4", 0, (0, 6), "weather", "neutral", false),
@@ -1402,8 +1310,6 @@ mod tests {
         let out = crate::tempdir::Dir::new();
         crate::read::tests::read_corpus_of(out.path(), 1);
         let reference = out.path().join("reference");
-        // Review 1 was kept with "Dropped later. " in front, which the capture no longer holds,
-        // so every byte the labels count is 15 further on than in the capture.
         crate::claimset::keep_reviews(
             &reference,
             [crate::claimset::KeptReview {
@@ -1439,7 +1345,6 @@ mod tests {
         let out = crate::tempdir::Dir::new();
         crate::read::tests::read_corpus_of(out.path(), 1);
         let reference = out.path().join("reference");
-        // The corpus reads the first of these as audio and the second as bugs.
         write_labels(
             &reference,
             &[
@@ -1448,7 +1353,6 @@ mod tests {
             ],
         );
 
-        // Each call builds its maps afresh, and std seeds every new map differently.
         let named: std::collections::BTreeSet<Option<(&str, u64)>> = std::iter::repeat_with(|| {
             agreement(out.path(), 1, &reference)
                 .unwrap()
@@ -1481,7 +1385,6 @@ mod tests {
             both("3", 0, (0, 16), "performance", "bugs", (false, false)),
             both("6", 1, (17, 37), "bugs", "gameplay", (false, false)),
             both("6", 0, (0, 16), "story", "story", (false, true)),
-            // Declined by the model, so in nobody's figure.
             both("2", 1, (23, 35), "verdict", "verdict", (false, false)),
         ];
         let (first, second): (Vec<ClaimLabel>, Vec<ClaimLabel>) = pairs.into_iter().unzip();
@@ -1560,7 +1463,6 @@ mod tests {
             &reference,
             &[label("1", 1, (17, 37), "audio", "praise", false)],
         );
-        // The second reading stored the claim from the space in front of its words.
         write_labels(
             &reference.join(crate::claimset::SECOND_LABELS[0]),
             &[label("1", 1, (16, 37), "bugs", "praise", false)],

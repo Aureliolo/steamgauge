@@ -1,7 +1,3 @@
-//! The parts of the README and `docs/` written from the program's own tables, each between a
-//! marker naming it and an end marker. Both are HTML comments, so the files read whole on GitHub
-//! too.
-
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -17,10 +13,8 @@ const OPEN: &str = "<!-- steamgauge-site: ";
 const SHUT: &str = " -->";
 const END: &str = "<!-- steamgauge-site: end -->";
 
-/// Prose wraps at 100 columns, as `.markdownlint-cli2.jsonc` holds every Markdown file to.
 const WIDTH: usize = 100;
 
-/// `text` with every generated part written afresh. `holder` is the file it came from.
 pub(crate) fn fill(root: &Path, holder: &str, text: &str) -> Result<String> {
     let mut filled = String::with_capacity(text.len());
     let mut rest = text;
@@ -62,7 +56,6 @@ fn generate(root: &Path, holder: &str, name: &str) -> Result<String> {
     }
 }
 
-/// The README's list of the documentation's pages.
 fn pages(root: &Path, holder: &str) -> Result<String> {
     if holder != "README.md" {
         bail!(
@@ -90,13 +83,10 @@ fn pages(root: &Path, holder: &str) -> Result<String> {
     Ok(text)
 }
 
-/// An assistant the app cannot add itself to, and how it takes the server.
 struct Other {
     id: &'static str,
     name: &'static str,
-    /// What to type or paste, with the program as `reference::PROGRAM`.
     code: &'static str,
-    /// Where it goes.
     note: &'static str,
 }
 
@@ -145,7 +135,6 @@ const OTHERS: &[Other] = &[
     },
 ];
 
-/// One assistant, as the page offers it.
 struct Assistant {
     id: String,
     name: String,
@@ -153,7 +142,6 @@ struct Assistant {
     note: String,
 }
 
-/// Every assistant: first those the app adds itself to, each by `connect`, then the others.
 fn assistants() -> Vec<Assistant> {
     let mut all: Vec<Assistant> = reference::clients()
         .into_iter()
@@ -191,7 +179,6 @@ fn assistants() -> Vec<Assistant> {
     all
 }
 
-/// How many assistants the page names, each with its own setup.
 #[must_use]
 pub(crate) fn named_assistants() -> usize {
     assistants()
@@ -200,8 +187,6 @@ pub(crate) fn named_assistants() -> usize {
         .count()
 }
 
-/// Every assistant as a list, which is how the page reads on GitHub. The site shows the same as
-/// a picker, from `clients_picker`.
 fn clients() -> String {
     let mut text = String::new();
     for assistant in assistants() {
@@ -226,15 +211,12 @@ fn clients() -> String {
     text
 }
 
-/// Assistants one maker ships in more than one form, offered as one chip, the forms in this
-/// order, each under its own name.
 const FAMILIES: &[(&str, &str, &[&str])] = &[
     ("claude", "Claude", &["claude-code", "claude-desktop"]),
     ("devin", "Devin and Windsurf", &["devin", "windsurf"]),
     ("tabnine", "Tabnine", &["tabnine", "tabnine-ide"]),
 ];
 
-/// Every assistant as a row of chips, the command for the one chosen beneath them.
 #[must_use]
 pub(crate) fn clients_picker() -> String {
     let all = assistants();
@@ -277,7 +259,6 @@ pub(crate) fn clients_picker() -> String {
     picker::html("assistant", &choices)
 }
 
-/// The site's form of each generated part that has one, in place of its Markdown.
 type Picker = fn() -> String;
 
 #[must_use]
@@ -302,8 +283,6 @@ pub(crate) fn for_the_site(html: &str) -> String {
     html
 }
 
-/// The entry `connect` writes, once for each shape the assistants keep it in, with the
-/// assistants that keep it so.
 fn shapes() -> Vec<(Vec<&'static str>, String, &'static str)> {
     let mut shapes: Vec<(Vec<&'static str>, String, &'static str)> = Vec::new();
     for client in reference::clients() {
@@ -318,7 +297,6 @@ fn shapes() -> Vec<(Vec<&'static str>, String, &'static str)> {
     shapes
 }
 
-/// Each shape of entry as a chip named for who keeps it, the entry beneath.
 fn entries_picker() -> String {
     let choices: Vec<Choice> = shapes()
         .into_iter()
@@ -341,7 +319,6 @@ fn entries_picker() -> String {
     picker::html("entry", &choices)
 }
 
-/// The entry `connect` writes, once for each shape the assistants keep it in.
 fn entries() -> String {
     let mut text = String::new();
     for (names, entry, language) in shapes() {
@@ -359,8 +336,6 @@ fn listed_and(items: &[&str]) -> String {
     }
 }
 
-/// The tools in the groups the reference shows them in. A tool the server gains is refused
-/// until it is placed here, so the page never lists a tool under no heading.
 const TOOL_GROUPS: &[(&str, &[&str])] = &[
     (
         "The library",
@@ -448,7 +423,6 @@ const TOOL_GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Each prompt the MCP server offers, with what it is given.
 fn prompts() -> String {
     let mut text = String::new();
     for prompt in reference::PROMPTS {
@@ -475,7 +449,6 @@ fn prompts() -> String {
     text
 }
 
-/// Each tool the MCP server offers, by group, with what it is given.
 fn tools() -> Result<String> {
     let tools = reference::tools();
     for tool in &tools {
@@ -557,9 +530,6 @@ fn tool_card(text: &mut String, tool: &reference::Tool) {
     text.push('\n');
 }
 
-/// The values a parameter takes, each with what it means where the schema says, when it is one
-/// of a fixed few. schemars writes such a type once under `$defs` and refers to it, as itself or
-/// as one choice beside `null` for an optional one.
 fn values(root: &serde_json::Value, schema: &serde_json::Value) -> Vec<(String, Option<String>)> {
     let resolved = schema["$ref"]
         .as_str()
@@ -588,9 +558,6 @@ fn values(root: &serde_json::Value, schema: &serde_json::Value) -> Vec<(String, 
         .collect()
 }
 
-/// The commands in the groups the page shows them in: the first two with every option, the
-/// last, which only measures and trains the reader, a line each. A command the program gains is
-/// refused until it is placed here.
 const COMMAND_GROUPS: &[(&str, bool, &[&str])] = &[
     (
         "Downloading and reading",
@@ -605,7 +572,6 @@ const COMMAND_GROUPS: &[(&str, bool, &[&str])] = &[
     (reference::MEASURING_HEADING, false, reference::MEASURING),
 ];
 
-/// The command line, as `steamgauge --help` and each command's `--help` give it.
 fn commands() -> Result<String> {
     let mut command = reference::command();
     command.build();
@@ -700,14 +666,12 @@ fn section(text: &mut String, command: &Command, level: usize) {
     }
 }
 
-/// The commands a person can give, without clap's own `help`.
 fn subcommands(command: &Command) -> impl Iterator<Item = &Command> {
     command
         .get_subcommands()
         .filter(|command| !command.is_hide_set() && command.get_name() != "help")
 }
 
-/// clap drops the full stop that ends a one-sentence help text, and here a sentence follows it.
 fn full_stop(text: &str) -> String {
     let text = text.trim_end();
     if text.is_empty() || text.ends_with(['.', '!', '?', ':']) {
@@ -790,8 +754,6 @@ fn paragraphs(text: &mut String, said: &str) {
     }
 }
 
-/// Help text as Markdown: its backticks stay code, and an angle bracket outside them is shown
-/// rather than read as HTML.
 fn prose(text: &str) -> String {
     let mut shown = String::with_capacity(text.len());
     let mut code = false;
@@ -809,9 +771,6 @@ fn prose(text: &str) -> String {
     shown
 }
 
-/// `text` in lines of at most `WIDTH` columns, the first after `first` and the rest after
-/// `rest`, never breaking inside a code span nor before a word that would open a list, a
-/// heading or a quote at the start of a line.
 fn wrap(text: &str, first: &str, rest: &str) -> String {
     let mut words: Vec<String> = Vec::new();
     let mut open = String::new();
@@ -862,7 +821,6 @@ fn wrap(text: &str, first: &str, rest: &str) -> String {
         .join("\n")
 }
 
-/// A word that, first on a line, would start a list item, a heading or a quote.
 fn opens_block(word: &str) -> bool {
     matches!(word, "-" | "+" | "*" | "1." | "1)")
         || word.starts_with('>')
@@ -952,7 +910,6 @@ mod tests {
         );
         assert!(entries.contains("Codex:"), "{entries}");
         assert!(entries.contains("```yaml\nextensions:"), "{entries}");
-        // The names are prose, wrapped wherever the line runs out.
         let prose = entries.split_whitespace().collect::<Vec<_>>().join(" ");
         for client in reference::clients() {
             let Some(entry) = &client.entry else {

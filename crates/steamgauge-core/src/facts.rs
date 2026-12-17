@@ -1,9 +1,3 @@
-//! What the store says about a game that the reader and the labeller are both told.
-//!
-//! Only one fact, on purpose: a label must measure what the text says, not what the labeller was
-//! told. A headset-only game changes how "get this" and motion-sickness claims read.
-//! Kept as `game.json` beside a capture and its reference sets, so no read needs the network.
-
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -24,15 +18,11 @@ impl Facts {
     }
 
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(&self, dir: &Path) -> Result<()> {
         crate::whole_file::write(&dir.join(FILE), &serde_json::to_vec_pretty(self)?)?;
         Ok(())
     }
 
-    /// The facts kept in `dir` or up to three directories above it: a set's handout sits that
-    /// far below the game it was drawn from, and no further up is any game's.
     #[must_use]
     pub fn around(dir: &Path) -> Option<Self> {
         dir.ancestors().take(4).find_map(Self::load)
@@ -44,12 +34,8 @@ pub fn of_game(captures: &Path, reference_game: &Path, app_id: u32) -> Option<Fa
     Facts::load(&captures.join(format!("appid={app_id}"))).or_else(|| Facts::load(reference_game))
 }
 
-/// The store's category for a game played only in a VR headset. Matched by id, because the
-/// store answers in the language of whoever asks.
 pub const VR_ONLY: u64 = 54;
 
-/// Whether an `appdetails` answer lists the game as VR Only. `None` where it holds no data for the
-/// app: a delisted or region-locked game is not known to be played on a screen.
 #[must_use]
 pub fn headset_only_in(body: &serde_json::Value, app_id: u32) -> Option<bool> {
     let data = body.get(app_id.to_string())?.get("data")?;
@@ -70,7 +56,6 @@ mod tests {
 
     #[test]
     fn the_store_says_headset_only_by_the_category_and_not_its_name() {
-        // As the store answered for Beat Saber, asked from a machine set to Chinese.
         let beat_saber = serde_json::json!({
             "620980": {"success": true, "data": {"categories": [
                 {"id": 2, "description": "单人"},

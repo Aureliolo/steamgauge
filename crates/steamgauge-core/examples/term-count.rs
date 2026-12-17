@@ -1,10 +1,3 @@
-//! How many reviews use a term on each side of each subject, by the cut the page counts with.
-//!
-//! When a term drops off a page after a change to the cut, these counts say whether it was the cut
-//! or a bar. Each review counts once per side of a subject, as the page counts it.
-//!
-//!     cargo run --release -p steamgauge-core --example term-count -- <app id> <term>...
-
 use std::collections::{HashMap, HashSet};
 
 use steamgauge_core::figure_text::thousands;
@@ -40,7 +33,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    // (term, subject, side) -> reviews
     let mut counts: HashMap<(usize, String, String), u64> = HashMap::new();
     steamgauge_core::capture::for_each_row(&snapshot, |row, text| {
         let Some(claims) = filed.get(&row.recommendationid) else {

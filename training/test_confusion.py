@@ -1,7 +1,4 @@
-"""The table of a reader's mistakes writes its counts with a comma between thousands.
-
-python -m pytest test_confusion.py
-"""
+"""The table of a reader's mistakes writes its counts with a comma between thousands."""
 
 from __future__ import annotations
 
@@ -21,9 +18,6 @@ if TYPE_CHECKING:
 def test_the_table_writes_its_counts_with_commas(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Performance is subject 0 and gameplay subject 1. 1,300 performance claims: 100 read
-    # right and 1,200 as gameplay. 2,300 gameplay claims: 1,200 read right and 1,100 as
-    # performance.
     truth = np.array([0] * 1300 + [1] * 2300)
     predicted = np.array([0] * 100 + [1] * 1200 + [1] * 1200 + [0] * 1100)
     logits = np.zeros((len(truth), 2))

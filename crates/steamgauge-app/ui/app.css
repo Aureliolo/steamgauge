@@ -1,6 +1,3 @@
-/* The window. One scale for space, one for type and one palette, so every page lines up with
-   every other. The report it exports keeps the same colours for praise and complaint. */
-
 :root {
   --bg: #f7f4ef;
   --surface: #fffdfa;
@@ -10,20 +7,16 @@
   --line-strong: #d7cfc3;
   --ink: #1f1b17;
   --ink-2: #3f3a34;
-  /* The faintest ink is still text, so it reads at 4.5:1 on the page and its cards, as WCAG asks of small
-     text. The third ink stays a clear step darker than it. */
+  /* The faintest ink reads at 4.5:1 on the page and its cards, as WCAG asks of small text. */
   --ink-3: #5f584f;
   --ink-4: #736c64;
 
-  /* The mark's vermilion, darkened until white text on it reads at 5:1. */
   --accent: #c43e0b;
   --accent-hover: #a8350a;
   --accent-soft: #fcede5;
   --accent-line: #f3c6b0;
   --accent-ink: #ffffff;
 
-  /* Praise and complaint, and what the report calls under and over. Complaint is crimson rather
-     than red, so it never reads as the accent. */
   --good: #12756b;
   --good-soft: #e6f4f1;
   --bad: #be123c;
@@ -33,8 +26,6 @@
   --warn-soft: #fdf5e6;
   --mixed: #cbc3b8;
 
-  /* A card at rest lies flat on the page, framed by its line. A shadow says something is raised,
-     chosen or floating above the rest. */
   --shadow-1: none;
   --shadow-2: 0 1px 3px rgb(43 39 34 / 0.08), 0 1px 2px rgb(43 39 34 / 0.04);
   --shadow-3: 0 12px 32px -8px rgb(43 39 34 / 0.18), 0 4px 8px -4px rgb(43 39 34 / 0.06);
@@ -68,7 +59,6 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   color-scheme: light dark;
 
-  /* The storage page's parts, light. Their dark values sit beside the page's rules. */
   --part-reviews: #c43e0b;
   --part-reads: #3f3a34;
   --part-search: #0f766e;
@@ -246,7 +236,6 @@ code {
   border-right: 1px solid var(--line);
 }
 
-/* The name opens About, so it reads as the app's name first and a button second. */
 .brand {
   display: flex;
   gap: 10px;
@@ -274,8 +263,6 @@ code {
   color: var(--ink-3);
 }
 
-/* The mark is the app icon itself, a paper tile in both themes. On the light page the tile is
-   close to the ground, so a shadow keeps its edge. */
 .brand-mark,
 .hero-mark {
   filter: drop-shadow(0 1px 1.5px rgb(43 39 34 / 0.22));
@@ -451,14 +438,10 @@ code {
   scroll-behavior: smooth;
 }
 
-/* Every page takes the whole window beside the rail, with a margin that grows with it: a wide
-   screen shows more at once rather than the same column with empty sides. What has to stay a
-   readable measure (a paragraph, a form's line) holds its own width inside. */
 .stage > section {
   padding: var(--gutter) var(--gutter) var(--s9);
 }
 
-/* A page arrives rather than appears, quickly enough never to be waited on. */
 .stage > section:not([hidden]) {
   animation: arrive 200ms var(--ease);
 }
@@ -957,7 +940,6 @@ label.choice {
   letter-spacing: -0.03em;
 }
 
-/* A word is wider than a figure of the same weight. Set at a figure's size it fills the tile. */
 .tile-value.word {
   padding: 5px 0 4px;
   font-size: var(--t-2xl);
@@ -991,8 +973,6 @@ label.choice {
   background: var(--accent-soft);
 }
 
-/* Moved rather than repainted, so a bar with no total to fill costs the page nothing while it
-   waits. */
 .fill.working::after {
   position: absolute;
   inset: 0;
@@ -1042,8 +1022,6 @@ label.choice {
   padding-bottom: 0;
 }
 
-/* The title takes what the actions leave and wraps inside it, so a job reads whole in the
-   cockpit's narrow column as well as on a game's wide page. */
 .job-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1133,7 +1111,6 @@ label.choice {
   max-width: 640px;
 }
 
-/* Matches drop over what is below the box, straight under it, so nothing moves as they come. */
 .drops {
   position: relative;
 }
@@ -1422,9 +1399,6 @@ label.choice {
   max-width: 640px;
 }
 
-/* The work runs across the page's whole width above the rest, so a long queue makes the page no
-   taller than a row of jobs and one line of what waits, and the panels below keep their places
-   however the work comes and goes. */
 .work-panel {
   display: grid;
   gap: var(--s3);
@@ -1435,8 +1409,6 @@ label.choice {
   margin-bottom: 0;
 }
 
-/* Running jobs first, then the last few finished, in columns of one width, so a job that ends
-   stays where it was drawn. */
 .jobs.strip {
   grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: var(--s3);
@@ -1524,8 +1496,6 @@ label.choice {
   stroke-linecap: round;
 }
 
-/* Two lanes of one width, and cockpit.js puts each panel in the one that leaves them closest to
-   level. A narrow window has the one lane. */
 .panels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1629,7 +1599,6 @@ label.choice {
   margin-top: var(--s5);
 }
 
-/* Shared out among however many there are. They wrap on a narrow window. */
 :where(.models-panel) .models {
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
 }
@@ -1719,8 +1688,6 @@ label.choice {
   color: var(--ink-4);
 }
 
-/* One line a move, the figures in a column of their own down the right, so a dozen of them read
-   as a list to run an eye down rather than a wall of cards. */
 .moves {
   display: grid;
   list-style: none;
@@ -1956,7 +1923,6 @@ label.choice {
   border-radius: var(--r-lg);
 }
 
-/* Marked by its frame rather than faded: fading takes the text below a readable contrast. */
 .model.unused {
   background: var(--surface-2);
   border-style: dashed;
@@ -2328,8 +2294,6 @@ table.games td:last-child {
   margin-bottom: 0;
 }
 
-/* A wide window has the room beside the name for the game's figures, which would otherwise
-   take a band of their own under it. */
 @media (min-width: 1680px) {
   .game-hero {
     grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1.4fr);
@@ -2558,8 +2522,6 @@ table.games td:last-child {
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 
-/* The side's colour on the edge rather than behind the text, which keeps every line of it at
-   full contrast in both themes. */
 .said-side.praise .said-theme {
   border-left-color: var(--good);
 }
@@ -2675,7 +2637,6 @@ figure.timeline figcaption {
   justify-self: center;
 }
 
-/* Past a year a month's column is narrower than its name, which would hang off the chart. */
 figure.timeline figcaption.dense span:first-child {
   justify-self: start;
 }
@@ -2684,8 +2645,6 @@ figure.timeline figcaption.dense span:last-child {
   justify-self: end;
 }
 
-/* An update is a moment, so a dashed line in ink rather than another series in colour. The one
-   chosen takes the accent. */
 figure.timeline .update-line {
   pointer-events: none;
   stroke: var(--ink-4);
@@ -2699,8 +2658,6 @@ figure.timeline .update-line.chosen {
   stroke-dasharray: none;
 }
 
-/* The markers that choose an update, under the chart at the same places as its lines. Updates
-   too close to tell apart share one marker that says how many it holds. */
 .update-strip {
   position: relative;
   height: 22px;
@@ -2879,7 +2836,6 @@ figure.timeline .update-line.chosen {
   font-weight: 650;
 }
 
-/* A select is as wide as its longest choice, and the longest here is a sentence. */
 .who-pick select {
   max-width: 15rem;
   text-overflow: ellipsis;
@@ -2915,8 +2871,6 @@ figure.timeline .update-line.chosen {
   color: var(--ink);
 }
 
-/* Two kinds and their subjects fit the narrowest window rather than scrolling inside it: the
-   headings wrap and a cell gives up width before the table runs off its frame. */
 .who-table {
   table-layout: fixed;
 }
@@ -2953,8 +2907,6 @@ figure.timeline .update-line.chosen {
   color: var(--ink-3);
 }
 
-/* The bar sits inside the band of where its share would likely fall, so a short bar on a few
-   hundred reviews reads as the guess it is. */
 .who-track {
   position: relative;
   display: block;
@@ -3234,8 +3186,6 @@ figure.timeline .update-line.chosen {
   font-size: var(--t-sm);
 }
 
-/* Points side by side once two of them keep a readable line, so a page of them is a screen
-   rather than a long scroll of half-empty lines. */
 .quotes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr));
@@ -3409,7 +3359,6 @@ table.compared td small {
   background: var(--bad);
 }
 
-/* A share whose split is withheld: the length still counts, the colours would not. */
 .split.plain {
   background: var(--ink-3);
 }
@@ -3526,9 +3475,6 @@ table.across td small {
   align-items: baseline;
 }
 
-/* Panels that read in any order flow down as many columns as the window has room for, each
-   wide enough for a setting's sentence beside its control, so a wide screen is used across
-   rather than scrolled down. */
 .flow {
   column-width: 560px;
   column-gap: var(--s5);
@@ -3617,7 +3563,6 @@ legend + .setting {
   list-style: none;
 }
 
-/* The line to paste keeps its break, so it reads as the two sentences it is. */
 .copyable code.paste {
   white-space: pre-wrap;
 }
@@ -3794,9 +3739,6 @@ label.option:has(input:focus-visible) {
   font-size: var(--t-sm);
   color: var(--ink-3);
 }
-
-/* Storage. Each part has its own colour, the same in the drive bar, the legend and every game's
-   bar. A part is a kind of file, not good or bad news. */
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -4025,7 +3967,6 @@ label.option:has(input:focus-visible) {
   border-top: 1px solid var(--line);
 }
 
-/* The same columns on every row, so sizes and actions line up down the list. */
 .room {
   grid-template-columns: minmax(0, 1fr) 80px 200px;
 }
@@ -4109,8 +4050,6 @@ label.option:has(input:focus-visible) {
   gap: var(--s1);
 }
 
-/* Whether the seven columns fit is measured, not guessed from the window's width, because the
-   same columns are wider in one system's fonts than another's. */
 table.games.cards,
 table.games.cards thead,
 table.games.cards tbody {

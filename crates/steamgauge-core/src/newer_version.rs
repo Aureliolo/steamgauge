@@ -1,9 +1,3 @@
-//! Whether a newer `SteamGauge` has been released, and what was last heard about it.
-//!
-//! The newest release is read from where GitHub's `/releases/latest` redirects, and the redirect is
-//! never followed. One small request with no API, token or account, so no key exists that could
-//! push a build.
-
 use std::{path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -16,17 +10,13 @@ pub const LATEST: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest
 
 pub const ASK_EVERY: i64 = 6 * 60 * 60;
 
-/// Only bounds how long a dead connection holds a socket, as nothing waits on the question.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 const FILE: &str = "newer-version.json";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Asked {
-    /// When it was last asked, in Unix seconds. Zero for never.
     pub at: i64,
-    /// When an answer last came back, in Unix seconds. Behind `at` when the last question went
-    /// unanswered. None before any answer.
     pub answered: Option<i64>,
     pub latest: Option<String>,
 }
@@ -35,13 +25,10 @@ pub struct Asked {
 pub struct Release {
     pub version: String,
     pub running: String,
-    /// The release's own page, built here from the version rather than taken from the answer,
-    /// so nothing a server says decides what the window opens.
     pub url: String,
 }
 
 impl Asked {
-    /// Never asked where the file is missing or unreadable.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(FILE))
@@ -50,23 +37,16 @@ impl Asked {
             .unwrap_or_default()
     }
 
-    /// Written beside its place and moved over it, so a file is never half one answer.
-    ///
     /// # Errors
-    ///
-    /// Fails where the directory cannot be made or written to.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         keep(self, dir, FILE)
     }
 
-    /// Whether [`ASK_EVERY`] has passed since the last question. A clock set back past it counts
-    /// as due, or a clock that was once a year ahead would silence the notice for that year.
     #[must_use]
     pub const fn due(&self, now: i64) -> bool {
         now < self.at || now - self.at >= ASK_EVERY
     }
 
-    /// A failed question still counts as one and keeps the answer before it.
     pub async fn ask(self, page: &str, now: i64) -> Self {
         match latest(page).await {
             Ok(latest) => Self {
@@ -117,18 +97,11 @@ impl Opened {
         serde_json::from_slice(&bytes).ok()
     }
 
-    /// Written beside its place and moved over it, so a file is never half a record.
-    ///
     /// # Errors
-    ///
-    /// Fails where the directory cannot be made or written to.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         keep(self, dir, OPENED)
     }
 
-    /// A first opening has nothing to tell, and nor has one after a newer version. One after an
-    /// older version tells what changed since it until that is shown, or since the oldest version
-    /// not yet shown.
     #[must_use]
     pub fn opening(kept: Option<Self>, running: &str) -> Self {
         let quiet = Self {
@@ -158,8 +131,6 @@ pub fn version(text: &str) -> Option<semver::Version> {
     semver::Version::parse(text.strip_prefix('v').unwrap_or(text)).ok()
 }
 
-/// None where it points anywhere but a release tag of this repository, as it does before any
-/// release.
 fn version_in(location: &str) -> Option<semver::Version> {
     let path = location
         .strip_prefix("https://github.com")
@@ -169,11 +140,7 @@ fn version_in(location: &str) -> Option<semver::Version> {
     version(tag)
 }
 
-/// Asked of `page` without following its redirect.
-///
 /// # Errors
-///
-/// Fails on transport failures, including the timeout.
 pub async fn latest(page: &str) -> Result<Option<String>> {
     let response = crate::http::builder()
         .user_agent(concat!("steamgauge/", env!("CARGO_PKG_VERSION")))

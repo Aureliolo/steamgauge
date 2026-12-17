@@ -11,7 +11,6 @@ from typed_calls import manual_seed
 def model() -> torch.nn.Module:
     manual_seed(0)
     built = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.Linear(4, 2))
-    # The first layer stands for a LoRA run's frozen base: the part that does not fit twice.
     built[0].requires_grad_(requires_grad=False)
     return built
 
@@ -70,8 +69,6 @@ def test_only_the_trained_weights_are_copied() -> None:
 
 
 def test_restoring_writes_into_the_same_tensors() -> None:
-    # A run recorded as CUDA graphs reads its weights at fixed addresses, so the best epoch is
-    # copied back into them rather than put in their place.
     built = model()
     best = BestEpoch()
     best.offer(0.5, 1, built)

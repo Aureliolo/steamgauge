@@ -1,7 +1,3 @@
-//! Update now, as the window shows it: [`crate::update`] downloads, verifies and installs.
-//! This starts it, tells the window how far it has got, and closes or restarts the app into the new
-//! version.
-
 use std::{path::PathBuf, sync::Mutex, time::Instant};
 
 use serde::Serialize;
@@ -14,12 +10,9 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 use super::work::{EVERY, Meter, left};
 use crate::update::{self as updater, Folders, Step, Stop, Then};
 
-/// Where the update stands, as the window draws it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(super) enum Progress {
-    /// Nothing under way. `why` says why this copy is not updated from the window, where it is
-    /// not.
     Idle {
         why: Option<String>,
     },
@@ -31,14 +24,12 @@ pub(super) enum Progress {
     },
     Verifying,
     Installing,
-    /// Nothing was installed. `file` is whether the verified file is there to be shown.
     Failed {
         why: String,
         file: bool,
     },
 }
 
-/// The update under way, if any, and the verified file a failed install leaves to be shown.
 #[derive(Debug, Default)]
 pub(super) struct Updating {
     now: Mutex<Option<Progress>>,
@@ -62,7 +53,6 @@ impl Updating {
     }
 }
 
-/// Where the update stands now, or what keeps this copy from being updated from the window.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -74,7 +64,6 @@ pub(super) fn update_state(updating: tauri::State<'_, Updating>) -> Progress {
     })
 }
 
-/// Starts the update in the background, unless one is under way. Returns at once.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -118,7 +107,6 @@ pub(super) fn update_now(app: AppHandle, updating: tauri::State<'_, Updating>) {
     });
 }
 
-/// Shows the verified file in the system's file manager, for installing it by hand.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -141,8 +129,6 @@ fn folders(app: &AppHandle) -> Option<Folders> {
         .map(|local| Folders::under(&local))
 }
 
-/// Removes what an earlier update downloaded, which has been installed or given up on by the
-/// time the app opens again.
 pub(super) fn tidy(app: &AppHandle) {
     if let Some(folders) = folders(app) {
         let _ = std::fs::remove_dir_all(folders.download);
@@ -151,8 +137,6 @@ pub(super) fn tidy(app: &AppHandle) {
 
 async fn update(app: &AppHandle, updating: &Updating) -> Result<(), Stop> {
     let config = app.path().app_config_dir().map_err(Stop::new)?;
-    // The kept answer can be a day old, and a release may have come out since: what is installed
-    // is the newest there is when the person asks for it.
     let asked = Asked::load(&config).ask(LATEST, super::now_unix()).await;
     let _ = asked.save(&config);
     let release = asked

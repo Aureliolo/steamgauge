@@ -1,12 +1,3 @@
-//! Does a drawn handout still name the claims this build cuts?
-//!
-//! A label carries the byte span of its claim. A span this build no longer cuts is dropped from
-//! every measurement, so a handout of such spans is a labelling run that cannot be scored. Spans
-//! are checked against the capture, not the `batches/` copy, whose claims are rejoined text and
-//! make every markup-heavy review look moved.
-//!
-//!     cargo run --release -p steamgauge-core --example check-draws -- reference/claims data
-
 use std::collections::HashMap;
 
 use steamgauge_core::{figure_text::thousands, read::Depth};
@@ -15,8 +6,6 @@ use steamgauge_core::{figure_text::thousands, read::Depth};
 struct Drawn {
     id: String,
     claims: Vec<Span>,
-    /// Claims this draw asks about. A revisit hands over the whole review but asks about a few of
-    /// its claims, and counting the rest would flag a draw that is not at risk.
     #[serde(default)]
     asked: Option<Vec<u16>>,
 }
@@ -41,7 +30,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "reference/claims".to_owned());
     let library =
         std::path::PathBuf::from(std::env::args().nth(2).unwrap_or_else(|| "data".to_owned()));
-    // The random draw and the subsets drawn since are each a handout to label, so each is checked.
     let mut games: Vec<std::path::PathBuf> = Vec::new();
     for game in std::fs::read_dir(&root)?.filter_map(|entry| entry.ok().map(|found| found.path())) {
         if !game.is_dir() {
@@ -66,7 +54,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         let drawn: Vec<Drawn> = serde_json::from_slice(&std::fs::read(&sample)?)?;
-        // The capture, not the handout beside it: spans are ranges into the review as captured.
         let wanted: std::collections::HashSet<&str> =
             drawn.iter().map(|review| review.id.as_str()).collect();
         let texts = match captured(&library, &game, &wanted) {
@@ -82,9 +69,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 missing += review.claims.len();
                 continue;
             };
-            // A span is a byte range into the captured review, which is what a label carries. The
-            // claim's text is the tidied piece, so the two are checked apart: a span no longer cut
-            // cannot be scored, a text that reads differently is only the tidying.
             let spans = Depth::Deep.spans_of(text);
             for claim in &review.claims {
                 if review

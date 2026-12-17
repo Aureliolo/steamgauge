@@ -1,9 +1,3 @@
-//! Two labellers on the same claims, and how far apart they are.
-//!
-//! Raw agreement is not enough on its own, since most claims share one subject and habit alone
-//! would agree often: Cohen's kappa subtracts that. Fields are reported apart because they fail
-//! differently, and `ambiguous` is a judgement about the taxonomy.
-
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, HashMap},
@@ -18,8 +12,6 @@ pub struct FieldAgreement {
     pub field: &'static str,
     pub compared: u64,
     pub agreed: u64,
-    /// Agreement beyond chance. Below zero means less agreement than two labellers drawing at
-    /// random from their own distributions.
     pub kappa: Option<f64>,
     pub commonest_split: Option<(String, String, u64)>,
 }
@@ -39,8 +31,6 @@ impl FieldAgreement {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Reliability {
-    /// Claims both labellers judged. A claim only one reached is counted in `only_first` or
-    /// `only_second`, never scored.
     pub overlap: u64,
     pub only_first: u64,
     pub only_second: u64,
@@ -63,8 +53,6 @@ pub struct Paired {
 }
 
 impl Paired {
-    /// Pools by adding claims, not averaging games, so a game with few claims weighs less than one
-    /// with many.
     pub fn extend(&mut self, other: Self) {
         self.both.extend(other.both);
         self.only_first += other.only_first;
@@ -73,17 +61,11 @@ impl Paired {
 }
 
 /// # Errors
-///
-/// Fails if either file is missing or is not a list of labels.
 pub fn paired(first: &std::path::Path, second: &std::path::Path) -> Result<Paired> {
     paired_in(first, second, None)
 }
 
-/// As [`paired`], counting only labels written in this Steam language, on both sides.
-///
 /// # Errors
-///
-/// Fails if either file is missing or is not a list of labels.
 pub fn paired_in(
     first: &std::path::Path,
     second: &std::path::Path,
@@ -122,8 +104,6 @@ pub fn paired_in(
 }
 
 /// # Errors
-///
-/// Fails if either file is missing or is not a list of labels.
 pub fn compare(first: &std::path::Path, second: &std::path::Path) -> Result<Reliability> {
     Ok(over(&paired(first, second)?))
 }
@@ -154,18 +134,12 @@ pub fn over(paired: &Paired) -> Reliability {
     }
 }
 
-/// Whether `ambiguous` means what the sheet says: if so, a claim neither labeller flagged is one
-/// the rules settle, and its subject should almost always agree.
-///
-/// If not, the reports cannot read the field as they do.
 #[derive(Debug, Clone, Serialize)]
 pub struct Contested {
     pub first_share: Option<f64>,
     pub second_share: Option<f64>,
-    /// Claims neither labeller called contested, and how often they agreed on the subject.
     pub clear: u64,
     pub clear_agreed: u64,
-    /// Claims either labeller called contested, and the same.
     pub flagged: u64,
     pub flagged_agreed: u64,
 }
@@ -227,8 +201,6 @@ fn score(
         if a == b {
             agreed += 1;
         } else {
-            // Ordered, so "story read as gameplay" and the reverse are one disagreement
-            // rather than two halves of one.
             let (low, high) = if a <= b { (a, b) } else { (b, a) };
             *splits.entry((low, high)).or_default() += 1;
         }
@@ -244,8 +216,6 @@ fn score(
     }
 }
 
-/// The split seen most often. Two seen equally often: the one that sorts first, so the same
-/// labels name the same split every time.
 fn commonest(splits: HashMap<(String, String), u64>) -> Option<(String, String, u64)> {
     splits
         .into_iter()
@@ -257,8 +227,6 @@ fn commonest(splits: HashMap<(String, String), u64>) -> Option<(String, String, 
         .map(|((a, b), count)| (a, b, count))
 }
 
-/// 1 is perfect and 0 is no better than chance. `None` when undefined: nothing compared, or both
-/// labellers used one and the same value throughout.
 #[must_use]
 #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
 fn kappa(
@@ -279,8 +247,6 @@ fn kappa(
             (*count as f64 / total) * (other as f64 / total)
         })
         .sum();
-    // Chance agreement is exactly one only when both labellers used one value and the same
-    // one, and then this is nought over nought.
     let kappa = (observed - expected) / (1.0 - expected);
     kappa.is_finite().then_some(kappa)
 }
@@ -334,8 +300,6 @@ mod tests {
 
     #[test]
     fn agreeing_only_as_often_as_chance_scores_zero_rather_than_well() {
-        // Both call three in four claims `verdict`, independently. They agree half the time,
-        // no more than the 62.5% their habit alone would give.
         let mut rows = Vec::new();
         for (index, (a, b)) in [
             ("verdict", "verdict"),
@@ -378,8 +342,6 @@ mod tests {
 
     #[test]
     fn two_splits_seen_equally_often_name_the_one_that_sorts_first() {
-        // A fresh map per round draws a fresh hash seed, so a pick that follows hash order
-        // lands on the wrong split in some round.
         for _ in 0..200 {
             let splits: HashMap<(String, String), u64> = ["a", "b", "c", "d", "e", "f"]
                 .iter()
@@ -392,9 +354,6 @@ mod tests {
 
     #[test]
     fn the_contested_flag_is_checked_against_what_it_claims_to_mean() {
-        // Two claims neither labeller flagged, agreed on. Two that one of them flagged, one
-        // agreed and one not. If the flag means what the sheet says, the unflagged ones are
-        // the ones the rules settle, and 100% on them is what "settled" looks like.
         let rows = vec![
             (label("1", 0, "bugs", false), label("1", 0, "bugs", false)),
             (label("1", 1, "story", false), label("1", 1, "story", false)),

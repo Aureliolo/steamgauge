@@ -1,9 +1,3 @@
-//! What moved in a game since a person last looked at it.
-//!
-//! The reviews read in between are held against the twelve months before the capture that was
-//! seen, only where both readings share reader, lines, language and depth. The bar is four standard
-//! errors, since every look at every game tests about fifty shares.
-
 use std::{collections::BTreeMap, path::Path};
 
 use serde::{Deserialize, Serialize};
@@ -15,12 +9,10 @@ use crate::{
     taxonomy::SHEET,
 };
 
-/// Standard errors a change in the new reviews has to span.
 pub const CLEAR: f64 = 4.0;
 
 pub const FILE: &str = "last-seen.json";
 
-/// Nobody acts on a change in this subject.
 const SAYS_NOTHING: &str = "offtopic";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,9 +24,7 @@ pub struct Counted {
     pub captured: i64,
     pub reviews: u64,
     pub positive: u64,
-    /// Reviews praising each subject, by its id, whether or not they also complain about it.
     pub praising: BTreeMap<String, u64>,
-    /// Reviews complaining about each subject, by its id, whether or not they also praise it.
     pub complaining: BTreeMap<String, u64>,
 }
 
@@ -62,8 +52,6 @@ impl Counted {
         }
     }
 
-    /// Whether the reviews both counted were answered alike, so one count can be taken from the
-    /// other.
     fn alike(&self, other: &Self) -> bool {
         self.read_with == other.read_with
             && self.read_by_rule == other.read_by_rule
@@ -75,7 +63,6 @@ impl Counted {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seen {
     pub at: i64,
-    /// Reviews the library held of it, in every language.
     pub held: u64,
     pub reading: Option<Counted>,
 }
@@ -97,12 +84,8 @@ pub enum Standing {
     Nothing,
     Unread,
     FirstRead,
-    /// Read again with another reader, lines, language or depth, so the earlier count cannot be
-    /// used.
     Reread,
-    /// Fewer new reviews were read than a share of them needs.
     Few,
-    /// The twelve months before the capture that was seen hold too few reviews to compare with.
     Unanchored,
     Compared,
 }
@@ -110,18 +93,12 @@ pub enum Standing {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Since {
     pub looked: i64,
-    /// Reviews the library holds now that it did not then, in every language.
     pub new: u64,
-    /// Reviews counted now that were not then, in the language the game is read in, where the two
-    /// readings asked the same question.
     pub read_new: u64,
     pub standing: Standing,
-    /// First and last month of the year the new reviews are held against, as `2024-02`.
     pub from: Option<String>,
     pub to: Option<String>,
-    /// The share recommending the game, where it moved by more than chance.
     pub recommended: Option<Shift>,
-    /// The subjects that moved by more than chance, clearest first.
     pub moves: Vec<Move>,
 }
 
@@ -132,7 +109,6 @@ impl Since {
     }
 }
 
-/// Wider than this module's bar and big enough to act on.
 #[must_use]
 pub fn clear(shift: &Shift) -> bool {
     shift.z.abs() >= CLEAR && (shift.recent - shift.before).abs() >= moves::WORTH_SAYING
@@ -181,7 +157,6 @@ fn ratio(part: u64, whole: u64) -> f64 {
     part as f64 / whole as f64
 }
 
-/// An edited review can take one away, and a count that fell has gained nothing.
 fn gained(now: &BTreeMap<String, u64>, then: &BTreeMap<String, u64>, id: &str) -> u64 {
     now.get(id)
         .copied()
@@ -194,8 +169,6 @@ fn compare(found: &mut Since, then: &Counted, now: &Counted, report: &ReadReport
     if new < moves::ENOUGH_RECENT {
         return Standing::Few;
     }
-    // The month the seen capture ends in is left out of both sides: its earlier reviews were
-    // already counted, and its later ones are among the new.
     let Some(seen_in) = moves::index_of(&crate::time::year_month(then.captured)) else {
         return Standing::Unanchored;
     };
@@ -285,13 +258,10 @@ pub struct Look {
 pub struct LastSeen {
     pub cockpit: Option<Look>,
     pub pages: BTreeMap<u32, Seen>,
-    /// What a notification has already named for a game since the person last looked at it.
     pub told: BTreeMap<u32, Vec<String>>,
 }
 
 impl LastSeen {
-    /// The looks kept in `dir`, or none where there is no file or it cannot be read: a lost
-    /// record costs one visit's comparison, and the next look starts it again.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(FILE))
@@ -300,19 +270,12 @@ impl LastSeen {
             .unwrap_or_default()
     }
 
-    /// Written whole beside its place, flushed, and moved over it, so a crash leaves either the
-    /// record before or after.
-    ///
     /// # Errors
-    ///
-    /// Fails if the file cannot be written or moved into place.
     pub fn save(&self, dir: &Path) -> Result<()> {
         crate::whole_file::write(&dir.join(FILE), &serde_json::to_vec_pretty(self)?)?;
         Ok(())
     }
 
-    /// The cockpit seen, with every game as it stands. Whatever a notification named has now
-    /// been shown.
     pub fn cockpit_seen(&mut self, look: Look) {
         self.cockpit = Some(look);
         self.told.clear();
@@ -323,8 +286,6 @@ impl LastSeen {
         self.told.remove(&app_id);
     }
 
-    /// What a game's page last showed, or where the page was never opened, what the cockpit
-    /// last showed of it.
     #[must_use]
     pub fn page(&self, app_id: u32) -> Option<&Seen> {
         self.pages
@@ -346,7 +307,6 @@ impl LastSeen {
         }
     }
 
-    /// Returns whether it had not already.
     pub fn tell(&mut self, app_id: u32, about: &str) -> bool {
         let told = self.told.entry(app_id).or_default();
         if told.iter().any(|said| said == about) {
@@ -521,8 +481,6 @@ mod tests {
 
     #[test]
     fn complaints_that_quadrupled_in_the_new_reviews_moved_and_a_steady_share_did_not() {
-        // 400 new reviews, 300 recommending (75% against the year's 80%: under four standard
-        // errors), and 100 complaining about bugs (25% against 5%).
         let found = since(
             &seen_at_march(),
             1_900,
@@ -564,8 +522,6 @@ mod tests {
     #[test]
     fn only_the_twelve_months_before_the_seen_capture_are_the_year_before() {
         let mut now = reading(MID_MAY_2024, 1_650, 1_300, 160);
-        // A month before the year, the month the seen capture ends in and the months after are
-        // none of them the year before, however loud.
         now.months.push(month("2023-02", 5_000, 0, 5_000));
         now.months.push(month("2024-03", 5_000, 0, 5_000));
         now.months.push(month("2024-04", 5_000, 0, 5_000));
@@ -657,7 +613,6 @@ mod tests {
             (shift.recent - 1.0).abs() < 1e-12,
             "a gain past the new reviews is all of them"
         );
-        // Bugs fell from 60 to none, which gained nothing: none of 400 new reviews against 5%.
         assert_eq!(found.moves.len(), 1);
         assert!(found.moves[0].shift.recent.abs() < 1e-12);
         let none = BTreeMap::new();
@@ -707,7 +662,6 @@ mod tests {
         let mut looks = LastSeen::default();
         looks.page_seen(7, seen_at_march());
         looks.save(dir.path()).unwrap();
-        // What a crash part way through the next write leaves beside the record.
         std::fs::write(
             crate::whole_file::beside(&dir.path().join(FILE)),
             b"{\"pages\": {\"7\"",

@@ -1,13 +1,7 @@
-/* What moved since the person last looked: the cockpit's first card, and a line on each game's
-   page. Every share is of the reviews read since the look, set against the twelve months before
-   it. Which changes are wider than chance is decided by the core, never here. */
-
 import { button, day, el, invoke, make, monthName, set, share, when, whole } from './common.js';
 
-/* Games listed before the rest are counted instead. */
 const GAMES_SHOWN = 6;
 
-/* What a game's new reviews came to, in a few words, where nothing in them is listed as moving. */
 function standing(since) {
   switch (since.standing) {
     case 'unread':
@@ -21,7 +15,6 @@ function standing(since) {
     case 'unanchored':
       return 'too few reviews in the year before to compare with';
     case 'compared':
-      /* Where something moved, the line under it says how many were read. */
       return moved(since)
         ? null
         : `${whole.format(since.read_new)} read, and nothing in them moved beyond chance`;
@@ -30,7 +23,6 @@ function standing(since) {
   }
 }
 
-/* A subject's name in the middle of a sentence: lower case, except a word that is an acronym. */
 function subjectName(label) {
   if (label === 'Overall verdict') {
     return 'the game as a whole';
@@ -56,7 +48,6 @@ function figures(shift) {
   );
 }
 
-/* One subject, or the share recommending, that moved in a game's new reviews. */
 function moveItems(since, appId, openSubject) {
   const items = since.moves.map((one) => {
     const rising = one.shift.recent > one.shift.before;
@@ -93,8 +84,6 @@ function against(since) {
   );
 }
 
-/* The cockpit's first card: when the person last looked, and every game with something to say
-   since, the ones that moved first. */
 export function drawSinceCard(lately, { openGame, openSubject }) {
   const list = el('since-games');
   const shown = lately.games.slice(0, GAMES_SHOWN);
@@ -145,8 +134,6 @@ export function drawSinceCard(lately, { openGame, openSubject }) {
   el('since-how').hidden = !lately.games.some(moved);
 }
 
-/* A game's own line: what changed since its page was last seen. Nothing is shown before a first
-   look, when there is nothing to have changed since. */
 export async function drawSinceLine(appId, openSubject, still) {
   const line = el('game-since');
   let since = null;

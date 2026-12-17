@@ -1,18 +1,12 @@
-//! Who wrote a read game's reviews: the kinds of reviewer, where one differs from everyone else,
-//! and one kind beside another with every subject's figures for both.
-
 use serde::Serialize;
 use steamgauge_core::who;
 use tauri::AppHandle;
 
 use super::{MonthOut, corrected_share, library_dir, measurement, read_report, text};
 
-/// Who wrote a game's reviews, as its page opens.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Overview {
-    /// By the fact that makes them.
     kinds: Vec<who::Kinds>,
-    /// Clearest first.
     findings: Vec<who::Finding>,
 }
 
@@ -23,8 +17,6 @@ pub(super) fn overview(report: &steamgauge_core::read::ReadReport) -> Overview {
     }
 }
 
-/// One subject for both sides, with the share of points each would have with the reader's
-/// measured errors taken out, where this game has labels to measure them by.
 #[derive(Debug, Clone, Serialize)]
 struct SubjectBeside {
     #[serde(flatten)]
@@ -33,7 +25,6 @@ struct SubjectBeside {
     others_corrected: Option<f64>,
 }
 
-/// One kind of reviewer beside another, ready for the window.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct Beside {
     split: &'static str,
@@ -41,12 +32,9 @@ pub(super) struct Beside {
     others: who::Head,
     recommended: who::Gap,
     subjects: Vec<SubjectBeside>,
-    /// The first side's months, as the timeline draws them.
     months: Vec<MonthOut>,
 }
 
-/// A month of one kind of reviewer, with a share only where the month holds enough reviews to
-/// carry one, by the same rule as the whole game's months.
 fn month_out(month: &who::SegmentMonth) -> MonthOut {
     let enough = month.reviews >= steamgauge_core::read::Month::ENOUGH_FOR_A_RATE;
     MonthOut {
@@ -59,7 +47,6 @@ fn month_out(month: &who::SegmentMonth) -> MonthOut {
     }
 }
 
-/// One kind of reviewer beside `others`, or beside everyone else where none is named.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -105,8 +92,6 @@ pub(super) fn who_wrote(
     })
 }
 
-/// The ids of every review written by one kind of reviewer, for narrowing the claims behind a
-/// figure to the reviews it was counted from.
 pub(super) fn written_by(
     snapshot: &std::path::Path,
     kind: &str,

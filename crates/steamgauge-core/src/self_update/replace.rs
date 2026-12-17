@@ -1,9 +1,3 @@
-//! Replaces the running copy with a verified release by moving files.
-//!
-//! An app bundle on macOS, the portable folder on Linux. Everything is unpacked first on the same file system, so replacing is
-//! a rename that never leaves a half-written file. The archive is read from the handle that was
-//! hashed. Extended attributes are not applied, so nothing carries a quarantine flag.
-
 use std::{
     fs,
     io::{self, Read},
@@ -18,8 +12,6 @@ pub struct Staging {
 }
 
 impl Staging {
-    /// Named by process id and a counter, so two stagings in one process never share a name. A
-    /// folder a killed run left under that name is skipped.
     fn new(beside: &Path) -> io::Result<Self> {
         static STARTED: AtomicU64 = AtomicU64::new(0);
         Self::first_free(
@@ -79,8 +71,6 @@ fn names(dir: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-/// The system's temporary folder where it is on that file system, else the folder holding
-/// `target`, so a rename into `target` works.
 fn same_volume(target: &Path) -> io::Result<PathBuf> {
     let device = fs::symlink_metadata(target)?.dev();
     [
@@ -105,13 +95,11 @@ pub struct StagedApp {
 }
 
 impl StagedApp {
-    /// The new bundle, until [`swap`] puts it in place. After an exchange the previous one is here.
     #[must_use]
     pub fn app(&self) -> &Path {
         &self.app
     }
 
-    /// Where the previous bundle is moved when the two cannot be exchanged in one step.
     #[must_use]
     pub fn backup(&self) -> PathBuf {
         self.staging.path().join("previous.app")
@@ -119,8 +107,6 @@ impl StagedApp {
 }
 
 /// # Errors
-///
-/// Fails on an archive holding anything but one app bundle with its program, and on unpacking.
 pub fn stage_app(archive: impl Read, bundle: &Path) -> io::Result<StagedApp> {
     let staging = unpack(archive, &same_volume(bundle)?)?;
     let found = names(staging.path())?;
@@ -146,18 +132,11 @@ pub fn stage_app(archive: impl Read, bundle: &Path) -> io::Result<StagedApp> {
     Ok(StagedApp { staging, app })
 }
 
-/// Exchanged in one step where the file system can, so `bundle` is never missing. The previous app
-/// is left in the staging folder, which is removed with it.
-///
 /// # Errors
-///
-/// A permission error means this account cannot write beside `bundle`, and
-/// [`super::install::privileged_swap`] does it then. Anything else leaves `bundle` as it was.
 pub fn swap(staged: &StagedApp, bundle: &Path) -> io::Result<()> {
     swap_by(exchange, staged, bundle)
 }
 
-/// Lets a test make the exchange fail the ways a file system can.
 fn swap_by(
     exchange: impl FnOnce(&Path, &Path) -> io::Result<()>,
     staged: &StagedApp,
@@ -183,7 +162,6 @@ fn exchange(one: &Path, other: &Path) -> io::Result<()> {
     .map_err(io::Error::from)
 }
 
-/// `target` ends as the new one or as it was.
 fn replace(staged: &Path, target: &Path, backup: &Path) -> io::Result<()> {
     fs::rename(target, backup)?;
     if let Err(error) = fs::rename(staged, target) {
@@ -193,20 +171,13 @@ fn replace(staged: &Path, target: &Path, backup: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Marks the bundle changed, which is how Launch Services and the Finder notice its new
-/// version. Nothing depends on it succeeding.
 fn touch(bundle: &Path) {
     if let Ok(folder) = fs::File::open(bundle) {
         let _ = folder.set_modified(std::time::SystemTime::now());
     }
 }
 
-/// Each file is renamed over its old self, the program last, so a copy stopped half way still
-/// starts. A file the new copy no longer has stays.
-///
 /// # Errors
-///
-/// Fails on an archive with anything but `top` holding plain files, and on unpacking or renaming.
 pub fn replace_files(archive: impl Read, top: &str, dir: &Path) -> io::Result<()> {
     let staging = unpack(archive, dir)?;
     let found = names(staging.path())?;
@@ -515,7 +486,6 @@ mod tests {
     #[test]
     fn the_program_is_the_last_file_replaced() {
         let dir = Dir::new();
-        // A folder full of something where the program goes, which no file can be renamed over.
         fs::create_dir_all(dir.path().join("steamgauge").join("in-the-way")).unwrap();
         let refused = replace_files(
             archive(&[

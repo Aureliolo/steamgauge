@@ -1,9 +1,3 @@
-//! A training pool's censored reviews put back to the words their writers wrote.
-//!
-//! Steam's store text holds a censor mark for each character of a swear word. The web API's
-//! text in the library holds the word. A review is rewritten only where the library text, cut as a
-//! pool is cut, holds the pool's words with each mark standing for any one character.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead as _, Write};
 use std::path::Path;
@@ -14,7 +8,6 @@ use crate::Result;
 
 const CENSORED: char = '\u{2665}';
 
-/// The pool's fields in the order `steamgauge export-pool` and its headset join wrote them.
 #[derive(Debug, Serialize, Deserialize)]
 struct Row {
     app_id: u32,
@@ -48,8 +41,6 @@ fn same_words(marked: &str, plain: &str) -> bool {
     }) && plain.next().is_none()
 }
 
-/// The claims the library text is cut into, or `None` where they do not hold the marked review's
-/// words.
 #[must_use]
 pub fn plain_claims(marked_review: &str, library_text: &str) -> Option<Vec<String>> {
     let claims: Vec<String> = crate::claims::split(library_text)
@@ -83,14 +74,7 @@ fn rows_of(first: &Row, claims: &[String]) -> Vec<Row> {
         .collect()
 }
 
-/// Writes the pool at `input` to `out`, each censored review from the library under `library`.
-///
-/// A review it cannot match is dropped where its rows hold a mark, and keeps its rows otherwise.
-///
 /// # Errors
-///
-/// Fails if the pool cannot be read or written, or a game's capture cannot be read. A game with
-/// no capture leaves its reviews as they are.
 pub fn uncensor_pool(input: &Path, library: &Path, out: &mut impl Write) -> Result<Uncensored> {
     let mut groups: Vec<Vec<(String, Row)>> = Vec::new();
     for line in std::io::BufReader::new(std::fs::File::open(input)?).lines() {
@@ -140,7 +124,6 @@ pub fn uncensor_pool(input: &Path, library: &Path, out: &mut impl Write) -> Resu
                 Some(text) => match plain_claims(&first.review, text) {
                     None => report.not_matching += 1,
                     Some(claims) => {
-                        // Marks the writer typed are in the library text too and change nothing.
                         report.uncensored += usize::from(claims.join(" ") != first.review);
                         replaced = Some(rows_of(first, &claims));
                     }
@@ -155,7 +138,6 @@ pub fn uncensor_pool(input: &Path, library: &Path, out: &mut impl Write) -> Resu
                 writeln!(out, "{}", serde_json::to_string(&row)?)?;
             }
         } else if group.iter().any(|(_, row)| row.text.contains(CENSORED)) {
-            // Left under marks that no library text confirms as the writer's own.
             report.dropped += 1;
         } else {
             report.reviews += 1;

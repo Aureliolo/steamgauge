@@ -1,7 +1,4 @@
-"""A reader has to trace to a graph that answers what the model answers.
-
-python -m pytest test_export.py
-"""
+"""A reader has to trace to a graph that answers what the model answers."""
 
 from __future__ import annotations
 
@@ -12,8 +9,6 @@ import numpy as np
 import pytest
 import torch
 
-# The module is skipped as a whole where ONNX Runtime is absent, so everything that needs it
-# is imported after this line.
 onnxruntime = pytest.importorskip("onnxruntime")
 import onnx  # ruff: ignore[module-import-not-at-top-of-file] must follow the importorskip above
 from onnx import TensorProto, helper, numpy_helper  # ruff: ignore[module-import-not-at-top-of-file] same reason
@@ -79,13 +74,10 @@ def encoder(tmp_path: Path) -> str:
     return saved(lambda: XLMRobertaModel(config), tmp_path / "encoder")
 
 
-# Every trunk a reader ships on, each pooled the way it is trained.
 @pytest.mark.parametrize(("trunk", "pooling"), [("backbone", "last"), ("encoder", "mean")])
 def test_a_reader_traces_and_answers_what_the_model_answers(
     trunk: str, pooling: str, request: pytest.FixtureRequest, tmp_path: Path
 ) -> None:
-    # Right-padded to different lengths, which last-token pooling reads by, and batches of a
-    # size and length other than the trace's, which is what the dynamic axes are for.
     model = ClaimReader(request.getfixturevalue(trunk), 3, pooling=pooling).eval()
     traced = torch.randint(0, 64, (2, 6))
     graph = tmp_path / "model.onnx"
@@ -136,8 +128,6 @@ def test_the_trace_leaves_the_model_as_it_found_it(
 def test_the_exporter_is_handed_a_path_it_can_write_weights_beside(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # Only a graph over 2 GB fails on a Path, and no model that size builds in a test, so what
-    # is checked is what the exporter is given: anything but a string it treats as a stream.
     handed: list[object] = []
 
     def record_path(_model: object, _args: object, f: object, **_kwargs: object) -> None:
@@ -158,9 +148,6 @@ def test_the_reference_answers_are_the_whole_model_in_full_precision(
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> None:
-    # Stored in bfloat16 is how the 4B's weights sit on disk. The reference answers must be what
-    # converting the whole trained model to full precision gave, never the pretrained
-    # placeholders the constructor builds, and the stored weights must come back untouched.
     backbone = request.getfixturevalue(trunk)
     trained = ClaimReader(backbone, 3, pooling=pooling)
     with torch.no_grad():
@@ -188,9 +175,6 @@ def test_the_reference_answers_are_the_whole_model_in_full_precision(
 def test_weights_gathered_into_one_file_answer_as_the_trace_did(
     backbone: str, tmp_path: Path
 ) -> None:
-    # The tracer leaves a weight per file only past 2 GB, so a small graph is split the same
-    # way by hand. The traced directory is gone before the session opens, so the answer can only
-    # come from the one weights file.
     model = ClaimReader(backbone, 3, pooling="last").eval()
     ids = torch.randint(0, 64, (2, 6))
     whole = tmp_path / "whole.onnx"
@@ -233,7 +217,6 @@ def test_weights_gathered_into_one_file_answer_as_the_trace_did(
 def test_a_graph_says_how_many_claims_it_can_be_handed_at_once(
     trunk: str, pooling: str, request: pytest.FixtureRequest, tmp_path: Path
 ) -> None:
-    # The fixtures' widest weights are their MLP's, 32 by 64. The 4B's are 2560 by 9728.
     model = ClaimReader(request.getfixturevalue(trunk), 3, pooling=pooling).eval()
     ids = torch.randint(0, 64, (2, 6))
     trace_graph(model, ids, torch.ones_like(ids), tmp_path / "model.onnx", 17)
@@ -260,8 +243,6 @@ def test_a_weight_reaching_its_product_through_a_transpose_still_counts(tmp_path
 
 
 def test_claims_on_their_line_may_change_side_one_at_a_time_and_not_in_bulk() -> None:
-    # Forty claims whose best subject sits exactly on its line. In the other graph a rounding
-    # takes it just under. One doing so is excused, all of them together are not.
     wanted = np.tile(np.array([[1.0, 0.0, 0.0]]), (40, 1))
     on_the_line = float(np.exp(1.0) / (np.exp(1.0) + 2.0))
     lines = [on_the_line, 0.5, 0.5]
@@ -272,6 +253,5 @@ def test_claims_on_their_line_may_change_side_one_at_a_time_and_not_in_bulk() ->
     every[:, 0] -= 1e-3
     with pytest.raises(SystemExit, match="unsteady"):
         crossed_the_line(wanted, every, lines, 0.25)
-    # One from well off its line is refused on its own.
     with pytest.raises(SystemExit, match="further than"):
         crossed_the_line(np.array([[4.0, 0.0]]), np.array([[0.1, 0.0]]), [0.6, 0.6], 0.01)

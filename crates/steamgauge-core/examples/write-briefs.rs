@@ -1,8 +1,3 @@
-//! Writes the three committed briefs as `steamgauge brief reference` does. The app crate pulls in
-//! Tauri, which cannot be built beside a training run, so this builds from the core alone.
-//!
-//!     tools/cargo-beside-training.sh run -p steamgauge-core --example write-briefs -- reference
-
 use steamgauge_core::taxonomy::{Unit, induction_brief, labelling_brief};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

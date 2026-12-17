@@ -1,6 +1,3 @@
-//! The commands that put claims in front of a labeller: `sample-claims`, `declined`,
-//! `rare-claims`, `second-opinion`, `revisit`, `gold` and `export-pool`.
-
 use std::path::Path;
 
 use serde_json::Value;
@@ -17,14 +14,11 @@ fn has_line(out: &str, line: &str) -> bool {
     out.lines().any(|found| found == line)
 }
 
-/// Whether a line holds exactly these fields, whatever the padding between them.
 fn has_fields(out: &str, fields: &[&str]) -> bool {
     out.lines()
         .any(|line| line.split_whitespace().eq(fields.iter().copied()))
 }
 
-/// The review ids of a written `sample.json`, each with the subset it was filed under, in id
-/// order because a second opinion writes its reviews in the order of a hash.
 fn drawn(sample: &Path) -> Vec<(String, String)> {
     let rows: Vec<Value> = serde_json::from_slice(&std::fs::read(sample).unwrap()).unwrap();
     let mut found: Vec<(String, String)> = rows
@@ -153,7 +147,6 @@ fn declined_draws_what_the_reader_would_not_answer() {
         all_as(&["504", "505"], "declined")
     );
 
-    // Game 5 beside the held-out game: a refusal that came after the draw would write 5's set.
     let refused = dir.path().join("refused");
     let done = ran(
         dir.path(),
@@ -170,7 +163,6 @@ fn declined_draws_what_the_reader_would_not_answer() {
     assert_held_back(&done, &refused);
 }
 
-/// A run naming the held-out game beside game 5 is refused before it writes anything.
 fn assert_held_back(done: &crate::Ran, written: &Path) {
     assert_ne!(done.code, 0, "{}", done.out);
     assert!(
@@ -181,7 +173,6 @@ fn assert_held_back(done: &crate::Ran, written: &Path) {
     assert!(!written.exists(), "{}", written.display());
 }
 
-/// The neighbour draw loads an encoder, so its refusals come first and need none.
 #[test]
 fn rare_claims_by_neighbour_refuses_a_held_out_game_before_it_loads_an_encoder() {
     let dir = Dir::new();
@@ -276,8 +267,6 @@ fn rare_claims_draws_by_the_words_of_the_subject_named() {
         done.err
     );
 
-    // No tiny review uses a word of mods, so asking for mods alone draws nothing, though
-    // `officially licensed cars` would match licensing.
     let other = dir.path().join("other");
     let done = ran(
         dir.path(),
@@ -578,8 +567,6 @@ fn gold_asks_about_the_held_out_game_alone() {
     };
     let asks = |html: &str, id: &str| html.contains(&format!("\"review_id\":\"{id}\""));
 
-    // The held-out game's agreed claim is drawn blind and its split is asked. The trained
-    // game's split and its agreed claims are left out.
     let held_out = asked("held-out.html", "held-out");
     assert!(held_out.contains("daily crashes hate"));
     assert!(!held_out.contains("love pretty"));
@@ -588,8 +575,6 @@ fn gold_asks_about_the_held_out_game_alone() {
         assert!(!asks(&held_out, id), "{id}");
     }
 
-    // With every game's splits in, the trained game's split is asked and its agreed claims
-    // still never go to the blind sample.
     let everywhere = asked("everywhere.html", "everywhere");
     assert!(asks(&everywhere, "504"));
     for id in ["501", "502", "503"] {

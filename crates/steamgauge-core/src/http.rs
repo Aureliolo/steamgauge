@@ -1,14 +1,6 @@
-//! The one way this crate makes an HTTP client.
-//!
-//! rustls's default provider, aws-lc, compiles its C with warnings off, which fails the checks
-//! `BinSkim` requires of the Windows program. ring's C is compiled with them, so ring is
-//! installed as the process's provider before any client is made.
-
 use std::sync::Once;
 use std::time::Duration;
 
-/// A host that answers everyone else now and then refuses, drops or ignores a connection, and
-/// the download would otherwise be lost to it.
 const AGAIN_AFTER: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
 
 pub(crate) fn builder() -> reqwest::ClientBuilder {
@@ -23,16 +15,12 @@ pub(crate) fn builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
 }
 
-/// Any answer, whatever its status, is returned as it came. Only for a request that is safe to
-/// repeat, as every GET is.
 pub(crate) async fn send(
     request: impl Fn() -> reqwest::RequestBuilder,
 ) -> reqwest::Result<reqwest::Response> {
     let mut pauses = AGAIN_AFTER.iter();
     loop {
         match request().send().await {
-            // The request kind covers every failure before an answer's head, TLS included. A
-            // request that could not be made, or a refused redirect, is another kind and final.
             Err(failed) if failed.is_request() => match pauses.next() {
                 Some(pause) => tokio::time::sleep(*pause).await,
                 None => return Err(failed),
@@ -42,8 +30,6 @@ pub(crate) async fn send(
     }
 }
 
-/// reqwest's own message stops at "error sending request for url (...)", leaving out the cause
-/// a person can act on, so each cause under it is appended.
 pub(crate) fn explained(failed: &reqwest::Error) -> String {
     let mut text = failed.to_string();
     let mut cause = std::error::Error::source(failed);
@@ -131,7 +117,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_failure_is_explained_down_to_its_cause() {
-        // Nothing can listen on port 0. A port handed out and taken back goes to the next test.
         let http = super::builder().build().unwrap();
         let failed = http
             .get("http://127.0.0.1:0/file")

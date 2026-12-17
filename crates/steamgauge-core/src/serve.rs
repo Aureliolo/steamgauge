@@ -1,16 +1,9 @@
-//! A local page that writes each answer to a file as it is made.
-//!
-//! The only copy is never in `localStorage`, which a cleared cache or a second machine loses. It
-//! binds to the loopback address, answers three routes and knows nothing about the page it serves.
-
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 use crate::Result;
 
-/// Bodies above this are refused rather than read. A thousand answers is well under a megabyte
-/// and nothing else is expected to arrive.
 const MOST_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -26,8 +19,6 @@ impl Adjudication {
     }
 
     /// # Errors
-    ///
-    /// Fails if the port cannot be bound.
     pub fn serve(&self, port: u16, say: &dyn Fn(&str)) -> Result<()> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         let bound = listener.local_addr()?.port();
@@ -41,8 +32,6 @@ impl Adjudication {
             let Ok(mut stream) = stream else {
                 continue;
             };
-            // One bad request is one bad request, never the end of the sitting: the page is
-            // the only client and a browser will retry.
             if let Err(problem) = self.answer(&mut stream) {
                 say(&format!("a request failed: {problem}"));
             }
@@ -83,9 +72,6 @@ impl Adjudication {
         }
     }
 
-    /// Writes beside the target and renames, so a crash mid-write leaves no half-written file.
-    /// Merges rather than replaces: a redrawn page has fresh browser storage and would post an
-    /// empty list over a finished adjudication. An answer is keyed by claim and a re-answer wins.
     fn keep(&self, body: &[u8]) -> Result<()> {
         let incoming: Vec<serde_json::Value> = serde_json::from_slice(body)?;
         let body = &serde_json::to_vec_pretty(&self.merged(incoming))?;
@@ -150,8 +136,6 @@ fn read_request(stream: &TcpStream) -> Result<Option<(String, String, Vec<u8>)>>
 
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    // The query string is not used by any route and would only ever be a way to reach one by
-    // accident.
     let path = path.split('?').next().unwrap_or("/").to_owned();
     Ok(Some((method, path, body)))
 }
@@ -198,8 +182,6 @@ mod tests {
             .expect("valid answers are written");
         assert_eq!(super::answers_held(&target), 1);
 
-        // Nothing that is not JSON reaches the file, so a half-sent body cannot replace an
-        // adjudication with a fragment of one.
         assert!(page.keep(b"{not json").is_err());
         assert_eq!(super::answers_held(&target), 1);
         assert!(!crate::whole_file::beside(&target).exists());
@@ -221,8 +203,6 @@ mod tests {
 
     #[test]
     fn a_fresh_session_cannot_post_away_a_finished_adjudication() {
-        // The page posts only what this browser holds, and a redrawn page starts empty. Replacing
-        // the file would lose answers nothing can recompute.
         let dir = crate::tempdir::Dir::new();
         let target = dir.path().join("gold-answers.json");
         let page = Adjudication::new("<p>hello</p>".to_owned(), target.clone());
@@ -234,8 +214,6 @@ mod tests {
         .expect("valid answers are written");
         assert_eq!(super::answers_held(&target), 2);
 
-        // A new draw of the same set: empty storage, one fresh answer, and the two earlier ones
-        // must survive it.
         page.keep(br#"[{"app_id":1,"review_id":"r3","index":0,"subject":"story"}]"#)
             .expect("a later session merges");
         assert_eq!(super::answers_held(&target), 3);
@@ -364,8 +342,6 @@ mod tests {
         page.keep(br#"[{"app_id":1,"review_id":"r1","index":0}]"#)
             .unwrap();
 
-        // An empty list padded out with the whitespace JSON allows: to several megabytes, far
-        // more than a sitting's answers come to, and then to exactly the cap.
         for length in [8 << 20, super::MOST_BYTES] {
             let mut whole = vec![b' '; length];
             whole[0] = b'[';

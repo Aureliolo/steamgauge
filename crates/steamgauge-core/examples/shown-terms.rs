@@ -1,9 +1,3 @@
-//! Every term every counted game shows, and the three things a reader would object to.
-//!
-//! Reads what is on disk and counts nothing, so a change to the cut needs `recount` first.
-//!
-//!     cargo run --release -p steamgauge-core --example shown-terms [-- --all]
-
 use std::collections::BTreeMap;
 
 use steamgauge_core::figure_text::thousands;
@@ -91,8 +85,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Whether a term is written in a script that spaces words, so its length says something: two
-/// Chinese characters are a word and two English letters are not.
 fn spaced(term: &str) -> bool {
     !term
         .chars()

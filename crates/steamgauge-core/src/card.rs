@@ -1,25 +1,14 @@
-//! How much memory the machine's graphics card has, which decides the largest reader it can run.
-//!
-//! Asked of the platform rather than of the inference runtime, because the runtime only knows
-//! a card once a model is open on it, and the question is which model to open.
-
-/// What the platform says about the card with the most memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Card {
     pub bytes: u64,
-    /// The processor and the card share one pool, as on Apple silicon. The card can use most of
-    /// it, but not all, and nothing else on the machine is counted against it here.
     pub shared: bool,
 }
 
-/// The card with the most memory, where the platform says; `None` where it does not, which a
-/// caller has to read as "choose as if there is no card".
 #[must_use]
 pub fn largest() -> Option<Card> {
     platform::largest()
 }
 
-/// What the platform calls that card, to show a person which one is meant.
 #[must_use]
 pub fn name() -> Option<String> {
     platform::name().filter(|name| !name.trim().is_empty())
@@ -30,11 +19,9 @@ mod platform {
     use winreg::RegKey;
     use winreg::enums::{HKEY_LOCAL_MACHINE, RegType};
 
-    /// Every display adapter's driver key, under the display device class.
     const DISPLAY_CLASS: &str =
         r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-    /// Every adapter's memory and the name its driver gives it.
     fn adapters() -> Vec<(u64, Option<String>)> {
         let Ok(class) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(DISPLAY_CLASS) else {
             return Vec::new();
@@ -103,7 +90,6 @@ mod platform {
 #[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     pub(super) fn largest() -> Option<super::Card> {
-        // NVIDIA through its own tool, AMD through the kernel's count of the card's memory.
         let nvidia = std::process::Command::new("nvidia-smi")
             .args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
             .output()
@@ -135,8 +121,6 @@ mod platform {
     }
 }
 
-/// A registry value as a size in bytes: a 32-bit one where the value is typed as such, and
-/// otherwise the eight bytes of a 64-bit one, which some drivers store untyped as binary.
 #[cfg_attr(
     all(not(windows), not(test)),
     expect(
@@ -153,7 +137,6 @@ fn bytes_of(dword: bool, raw: &[u8]) -> Option<u64> {
     Some(u64::from_le_bytes(raw.get(..8)?.try_into().ok()?))
 }
 
-/// The largest of `nvidia-smi`'s per-card totals, which it prints in mebibytes, one per line.
 #[cfg_attr(
     all(any(windows, target_os = "macos"), not(test)),
     expect(

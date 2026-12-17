@@ -1,10 +1,3 @@
-// The release version, written once under [workspace.package] in the root Cargo.toml, inherited by every crate and
-// copied into Cargo.lock for each. The places are checked against each other first: a crate pinning its own version or
-// a lock file left behind by a bump would ship a binary whose `--version` names a different release from its tag.
-//
-//   node tools/release/version.mjs check                       prints the version once all agree
-//   node tools/release/version.mjs bump <patch|minor|major|X.Y.Z>
-//   node tools/release/version.mjs of-manifest < Cargo.toml    prints the workspace version
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -61,8 +54,6 @@ function comparePreReleases(a, b) {
   return a.pre.length - b.pre.length;
 }
 
-// Negative when `left` is the older version, as semver orders them: a pre-release sorts below
-// the release it leads to, and numeric identifiers compare as numbers.
 function compareVersions(left, right) {
   const a = parseVersion(left);
   const b = parseVersion(right);
@@ -93,17 +84,13 @@ function exactRelease(how) {
   if (exact === null) {
     throw new Error(`Not a version: ${how}`);
   }
-  // Every release is published as the latest one and is immutable once it is, so a
-  // pre-release would stand as the newest release for good.
+  // Every release is published as the latest and is immutable, so a pre-release would stand as the newest for good.
   if (exact.pre.length > 0) {
     throw new Error(`${how} is a pre-release; a release is three numbers, such as 1.0.0.`);
   }
   return how;
 }
 
-// The version after `current`. A pre-release has no obvious next patch, so it takes an exact
-// version. So does anything that would not move the version forward, because a release that
-// goes backwards or stands still is a tag that can never be made.
 function nextVersion(current, how) {
   const parsed = parseVersion(current);
   if (parsed === null) {
@@ -199,8 +186,6 @@ function blockField(block, field) {
   return new RegExp(`^${field} = "([^"]*)"`, 'mu').exec(block)?.[1];
 }
 
-// The version Cargo.lock records for each named crate of the workspace. Only entries without a
-// source are the workspace's own: a crate of the same name from a registry is somebody else's.
 function lockVersions(lock, names) {
   const found = new Map();
   for (const block of lockBlocks(lock).slice(1)) {

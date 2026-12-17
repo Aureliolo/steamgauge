@@ -1,29 +1,16 @@
-//! What changed lately in what reviewers say: the last three months against the twelve before.
-//!
-//! A change is reported only where both windows hold enough reviews and the gap is wider than those
-//! reviews can explain, so a quiet game does not lead with noise.
-
 use serde::Serialize;
 
 use crate::{read::ReadReport, taxonomy::SHEET};
 
-/// Months in the recent window, including the month the capture was made in.
 pub const RECENT_MONTHS: i64 = 3;
 
-/// Months in the window the recent one is held against, which ends the month before it starts.
 pub const BEFORE_MONTHS: i64 = 12;
 
-/// Reviews each window needs before a share is compared: below it a handful moves a share by
-/// whole points.
 pub const ENOUGH_RECENT: u64 = 100;
 pub const ENOUGH_BEFORE: u64 = 300;
 
-/// How many standard errors a gap has to span: a library tests thousands of shares, and at
-/// two of them many would clear by chance alone.
 pub const CLEAR: f64 = 3.0;
 
-/// The smallest change worth a line, as a share (0.02 is two points): a huge corpus makes
-/// tiny gaps significant.
 pub const WORTH_SAYING: f64 = 0.02;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -32,7 +19,6 @@ pub struct Shift {
     pub recent: f64,
     pub before_reviews: u64,
     pub recent_reviews: u64,
-    /// Positive where the recent share is the higher.
     pub z: f64,
 }
 
@@ -41,8 +27,6 @@ impl Shift {
         Self::between(before, recent, (ENOUGH_BEFORE, ENOUGH_RECENT))
     }
 
-    /// Two shares as (reviews saying it, reviews) in each window, compared only where each
-    /// window holds the reviews `enough` asks of it, earlier window first.
     #[expect(
         clippy::cast_precision_loss,
         reason = "review counts are far below 2^53"
@@ -71,8 +55,6 @@ impl Shift {
     }
 }
 
-/// Positive where the second share is the higher. Zero where either side holds no review or
-/// every review is on the same side.
 #[expect(
     clippy::cast_precision_loss,
     reason = "review counts are far below 2^53"
@@ -113,13 +95,10 @@ pub struct Move {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Recent {
-    /// First and last month of the recent window, as `2024-02`.
     pub from: String,
     pub to: String,
     pub since: String,
-    /// The share recommending the game, where both windows hold enough reviews.
     pub recommended: Option<Shift>,
-    /// Only the clear ones, most standard errors first.
     pub moves: Vec<Move>,
 }
 
@@ -138,8 +117,6 @@ pub(crate) fn label_of(index: i64) -> String {
     )
 }
 
-/// The recent window ends with the month the capture was made in, so a capture a year old
-/// says what was moving a year ago rather than reporting an empty quarter as a collapse.
 #[must_use]
 pub fn recent(report: &ReadReport) -> Option<Recent> {
     if report.months.is_empty() {
@@ -294,8 +271,6 @@ mod tests {
 
     #[test]
     fn the_gap_is_measured_in_standard_errors_of_the_pooled_share() {
-        // 60 of 400 before and 30 of 100 lately: pooled 90 of 500, so the spread is
-        // sqrt(0.18 * 0.82 * (1/400 + 1/100)) and the gap of 0.15 is 3.49 of it.
         let shift = Shift::of((60, 400), (30, 100)).unwrap();
         assert!((shift.before - 0.15).abs() < 1e-12);
         assert!((shift.recent - 0.30).abs() < 1e-12);

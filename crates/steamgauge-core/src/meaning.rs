@@ -1,8 +1,3 @@
-//! Finds claims near a query in meaning, ranked by the reranker in [`crate::search_models`].
-//!
-//! It never counts: ranking by meaning has no line where "says this" ends. Claim vectors are
-//! prepared only on request, in parts small enough that stopping loses little.
-
 use std::{
     cmp::Ordering,
     collections::{BinaryHeap, HashMap, HashSet},
@@ -38,21 +33,14 @@ use crate::{
 
 pub const DIR: &str = "meaning";
 const SIDECAR: &str = "meaning.json";
-/// Held in the parts' folder for a whole preparation, so a second one of the capture is
-/// refused before it writes. It stays on disk.
 const PREPARATION_LOCK: &str = "preparation.lock";
 
-/// A part is written at least this often, so stopping on a processor loses about a minute.
 const PART_EVERY: Duration = Duration::from_secs(60);
 const PART_MOST: usize = 20_000;
 
-/// Texts are sorted by length within a window before they are batched, so a batch is padded to
-/// a length its members share rather than to its longest.
 const WINDOW: usize = 1_024;
 const BATCH: usize = crate::search_models::CLAIMS_A_RUN;
 
-/// Bytes on disk for each distinct claim, at most: a byte for each of the vector's dimensions,
-/// the scale that restores it, the reader's confidence, the claim's key and where it was said.
 pub const BYTES_PER_CLAIM: u64 = DIMENSIONS as u64 + 4 + 4 + 32 + 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -60,7 +48,6 @@ pub const BYTES_PER_CLAIM: u64 = DIMENSIONS as u64 + 4 + 4 + 32 + 32;
 pub enum Status {
     None,
     Partial,
-    /// Preparing again adds only what is new.
     Stale,
     Ready,
 }
@@ -69,7 +56,6 @@ pub enum Status {
 struct Sidecar {
     encoder: String,
     complete: bool,
-    /// When the readings file it walked was last written, in seconds since the epoch.
     readings: Option<u64>,
 }
 
@@ -85,7 +71,6 @@ fn sidecar(snapshot: &Path) -> Option<Sidecar> {
     serde_json::from_slice(&std::fs::read(snapshot.join(DIR).join(SIDECAR)).ok()?).ok()
 }
 
-/// The parts this encoder made. Parts recorded under another are not this reading's vectors.
 fn parts(snapshot: &Path) -> Vec<PathBuf> {
     if sidecar(snapshot).is_some_and(|side| side.encoder == ENCODER.pins()) {
         every_part(snapshot)
@@ -139,8 +124,6 @@ fn schema() -> Arc<Schema> {
     ]))
 }
 
-/// Scaled by the vector's own largest component: a unit vector's components in a thousand
-/// dimensions are a few hundredths, and at a fixed scale most would round alike.
 fn quantise(vector: &[f32]) -> (f32, Vec<i8>) {
     let largest = vector
         .iter()
@@ -160,8 +143,6 @@ fn quantise(vector: &[f32]) -> (f32, Vec<i8>) {
     (scale, bytes)
 }
 
-/// What a claim's key is: its bytes hashed. The same words anywhere in the game are one key and
-/// one vector, and a review edited since can be told apart by its bytes no longer hashing to it.
 #[must_use]
 pub fn key_of(claim: &str) -> [u8; 32] {
     sha256_bytes(claim)
@@ -265,7 +246,6 @@ impl Part {
         self.rows >= PART_MOST || (self.rows > 0 && self.since.elapsed() >= PART_EVERY)
     }
 
-    /// Writes the part aside and renames it into place, so a part on disk is always whole.
     fn write(&mut self, dir: &Path) -> Result<()> {
         if self.rows == 0 {
             return Ok(());
@@ -305,21 +285,12 @@ fn parts_in(dir: &Path) -> usize {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Prepared {
-    /// Distinct claims embedded this time, not those a previous preparation did.
     pub embedded: u64,
-    /// Claims walked, repeats included, which is what progress is counted in.
     pub walked: u64,
     pub finished: bool,
 }
 
-/// `stop` is checked between batches: the part in hand is written and the call returns
-/// unfinished. `share` is the share of the card's time it may take.
-///
 /// # Errors
-///
-/// Fails if the reading, capture or parts cannot be read or written, or `embed` fails.
-/// [`crate::Error::Refused`] at once while the game's files are being removed or another
-/// preparation of the capture runs, in this program or another.
 pub fn prepare(
     snapshot: &Path,
     mut embed: impl FnMut(&[String]) -> Result<Vec<Vec<f32>>>,
@@ -336,11 +307,7 @@ pub fn prepare(
                 .to_owned(),
         ));
     };
-    // A reading replaced since the parts were written is carried on from: a vector keyed by a
-    // claim's bytes is still its vector.
     let mut side = sidecar(snapshot).unwrap_or_default();
-    // Vectors from another encoder live in another space, and a search asked in this one would
-    // find nothing near them that is near in meaning.
     let made_by = ENCODER.pins();
     if side.encoder != made_by {
         for part in every_part(snapshot) {
@@ -442,7 +409,6 @@ pub struct Near {
     pub subject: String,
     pub polarity: String,
     pub confidence: f32,
-    /// The claim's bytes hashed, so a caller can check the review still says it there.
     pub key: [u8; 32],
 }
 
@@ -528,12 +494,7 @@ fn each_row(part: &Path, mut visit: impl FnMut(Row<'_>)) -> Result<()> {
     Ok(())
 }
 
-/// Every distinct claim's vector at `snapshot`: its key, the scale its bytes are divided by,
-/// and the bytes.
-///
 /// # Errors
-///
-/// Fails if a part cannot be read.
 pub fn each_vector(snapshot: &Path, mut visit: impl FnMut(&[u8; 32], f32, &[i8])) -> Result<()> {
     for part in parts(snapshot) {
         each_row(&part, |row| visit(&row.key, row.scale, row.vector))?;
@@ -541,7 +502,6 @@ pub fn each_vector(snapshot: &Path, mut visit: impl FnMut(&[u8; 32], f32, &[i8])
     Ok(())
 }
 
-/// Ordered by similarity alone, so a heap of them keeps the nearest.
 struct Ranked(Near);
 
 impl PartialEq for Ranked {
@@ -556,19 +516,12 @@ impl PartialOrd for Ranked {
     }
 }
 impl Ord for Ranked {
-    // Reversed, so the heap's top is the least similar kept and is the one a nearer claim
-    // pushes out.
     fn cmp(&self, other: &Self) -> Ordering {
         other.0.similarity.total_cmp(&self.0.similarity)
     }
 }
 
-/// Nearest first, leaving out claims in `skip`. No closeness is too far: the reranker decides
-/// what is shown.
-///
 /// # Errors
-///
-/// Fails if a part cannot be read.
 pub fn nearest(
     snapshot: &Path,
     query: &[f32],
@@ -627,7 +580,6 @@ pub fn held(snapshot: &Path) -> (u64, u64) {
         })
 }
 
-/// Kept per kind of device, so an estimate becomes this machine's own.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Times {
     taken: Vec<Taken>,
@@ -635,25 +587,19 @@ pub struct Times {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Taken {
-    /// `card` or `processor`.
     on: String,
-    /// Which encoder took it: another's pace says nothing about this one's.
     #[serde(default)]
     encoder: String,
     seconds: f64,
-    /// Claims walked, repeats included: what is known of a game before it is prepared.
     walked: u64,
 }
 
 pub const TIMES_FILE: &str = "meaning-times.json";
 
-/// Seconds a claim takes on a reference machine, for estimates before this one has measured its
-/// own.
 pub const PROCESSOR_SECONDS_PER_CLAIM: f64 = 0.118;
 pub const CARD_SECONDS_PER_CLAIM: f64 = 0.0087;
 
 impl Times {
-    /// The times kept in `dir`, or none where there is no file or it cannot be read.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(TIMES_FILE))
@@ -663,8 +609,6 @@ impl Times {
     }
 
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(&self, dir: &Path) -> Result<()> {
         crate::whole_file::write(&dir.join(TIMES_FILE), &serde_json::to_vec_pretty(self)?)?;
         Ok(())
@@ -692,8 +636,6 @@ impl Times {
         }
     }
 
-    /// About how long preparing `claims` claims takes here: this machine's own pace where it
-    /// has one on that kind of device, this project's otherwise.
     #[must_use]
     #[expect(
         clippy::cast_precision_loss,
@@ -722,8 +664,6 @@ impl Times {
     }
 }
 
-/// On until turned off: preparing is what finds a game's themes, so an unprepared game shows no
-/// point within its subjects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub every_game: bool,
@@ -738,7 +678,6 @@ impl Default for Choice {
 pub const CHOICE_FILE: &str = "meaning-choice.json";
 
 impl Choice {
-    /// The default, on, where there is no file or it cannot be read.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join(CHOICE_FILE))
@@ -748,8 +687,6 @@ impl Choice {
     }
 
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(self, dir: &Path) -> Result<()> {
         crate::whole_file::write(&dir.join(CHOICE_FILE), &serde_json::to_vec_pretty(&self)?)?;
         Ok(())
@@ -762,7 +699,6 @@ mod tests {
 
     #[test]
     fn a_vector_survives_being_kept_at_a_byte_a_dimension() {
-        // Folded before it is multiplied, so a thousand dimensions stay inside an i16.
         let raw: Vec<f32> = (0..1024_i16)
             .map(|at| f32::from(at % 101 * 37 % 101 - 50) / 7.0)
             .collect();
@@ -783,7 +719,6 @@ mod tests {
         );
     }
 
-    /// A fake encoder: "deck" points one way, "price" another, anything else a third.
     #[expect(
         clippy::unnecessary_wraps,
         reason = "it stands in for an encoder, which can fail"

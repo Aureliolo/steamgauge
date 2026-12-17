@@ -1,11 +1,3 @@
-//! Puts each game's kept review text back to the text its labels were drawn on.
-//!
-//! Rebuilds the text from the samples and the kept copy, moves the labels of a rebuilt review onto
-//! their claims, and prints the sums. A review that cannot be rebuilt whole keeps its line. A
-//! second run changes nothing.
-//!
-//!     cargo run --locked -p steamgauge-core --example restore-drawn-text -- reference/claims
-
 use std::path::Path;
 
 use steamgauge_core::drawn_text::{Restored, restore};

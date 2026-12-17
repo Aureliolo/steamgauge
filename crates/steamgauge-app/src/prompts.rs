@@ -1,8 +1,3 @@
-//! The prompts the MCP server offers: requests a person picks from the assistant's own list, such
-//! as the commands it shows under `/`, each written out in the tools' words, so an assistant new
-//! to `SteamGauge` goes about the request the way the window would. They are text alone, the same
-//! from `steamgauge mcp` and from the open app, and need nothing of either.
-
 use rmcp::{
     ErrorData,
     model::{
@@ -10,7 +5,6 @@ use rmcp::{
     },
 };
 
-/// One argument a prompt is given.
 #[derive(Debug)]
 pub struct Argument {
     pub name: &'static str,
@@ -18,17 +12,14 @@ pub struct Argument {
     pub required: bool,
 }
 
-/// Each argument's value by name, where it was given.
 type Given<'a> = dyn Fn(&str) -> Option<String> + 'a;
 
-/// One prompt: what the assistant lists, and the request it sends once the arguments are in.
 #[derive(Debug)]
 pub struct Spec {
     pub name: &'static str,
     pub title: &'static str,
     pub description: &'static str,
     pub arguments: &'static [Argument],
-    /// The request. A required argument is always given.
     text: fn(&Given<'_>) -> String,
 }
 
@@ -38,7 +29,6 @@ const GAME: Argument = Argument {
     required: true,
 };
 
-/// How a game named any way becomes one that has been read, the same for every prompt.
 const READY: &str = "Find the Steam app id of each game: from a store link or a number given, or \
 with find_games by its name, asking me which where more than one matches. Check library for each. \
 One that is not there needs a download task in queue. One that has not been read, or whose reading \
@@ -122,7 +112,6 @@ pub const PROMPTS: &[Spec] = &[
     },
 ];
 
-/// Every prompt, as a client lists them.
 #[must_use]
 pub(crate) fn list() -> ListPromptsResult {
     ListPromptsResult::with_all_items(
@@ -149,12 +138,6 @@ pub(crate) fn list() -> ListPromptsResult {
     )
 }
 
-/// The request a prompt sends with these arguments.
-///
-/// # Errors
-///
-/// Fails on a prompt the server does not have, on an argument it does not take, and on a
-/// required argument missing, empty or not text.
 pub(crate) fn get(
     name: &str,
     arguments: Option<&JsonObject>,

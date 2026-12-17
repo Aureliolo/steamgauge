@@ -1,9 +1,3 @@
-//! Reading a whole corpus, one claim at a time.
-//!
-//! Every distinct claim is asked once, since "Great game." is one claim written a thousand times.
-//! Counts come in three shapes: mention rate (reviews raising a subject, the headline), polarity
-//! (for each review and subject) and claim share (verbosity-weighted, never a headline).
-
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -33,9 +27,6 @@ use crate::{
     taxonomy::SHEET,
 };
 
-/// A reader in two halves: `prepare` tokenises on a thread of its own beside the card, and
-/// `run_prepared` runs on the card. In tests a table-driven model stands in for the trained
-/// reader, so the walk, batching and counting run without a model.
 pub(crate) trait Model {
     type Encoder: Send + Sync;
     type Prepared: Send;
@@ -72,8 +63,6 @@ impl Model for ClaimReader {
     }
 }
 
-/// Claims per forward pass. 256 and 512 ran equally fast and 256 needs 1.4 GB less of the card.
-/// The window is sorted by length, so a larger batch saves no padding.
 pub const DEFAULT_READ_BATCH: usize = 256;
 
 #[derive(Debug, Clone)]
@@ -81,31 +70,18 @@ pub struct ReadOptions {
     pub out_dir: PathBuf,
     pub top_helpful: usize,
     pub batch_size: usize,
-    /// The capture is always the whole census. This only decides what is counted from it.
     pub language: Option<String>,
     pub depth: Depth,
-    /// Share of the card's time a read may take. After each batch it rests (1 - share) / share
-    /// times as long as the batch kept the card busy. Results are unchanged.
     pub card_share: f64,
-    /// Reads every claim again instead of keeping answers from the reading on disk for unchanged
-    /// reviews.
     pub afresh: bool,
-    /// Set to end the read now. The reading on disk is left as it was, since the new one is written
-    /// beside it and replaces it only on finishing.
     pub stop: Arc<AtomicBool>,
 }
 
-/// Neither setting drops a review. They change how finely a review is taken apart, and so what a
-/// count is a count of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Depth {
-    /// A review becomes the separate points it makes, each read on its own. This is what makes a
-    /// mention rate honest.
     #[default]
     Deep,
-    /// The whole review is one point. A third of the work, but it understates long reviews because
-    /// the model answers about the review as a whole.
     Shallow,
 }
 
@@ -118,8 +94,6 @@ impl Depth {
         }
     }
 
-    /// Every place the reading pass takes a review apart goes through here, so the pass and the
-    /// readings it writes agree on which words a reading describes.
     #[must_use]
     pub fn claims_of(self, text: &str) -> Vec<std::borrow::Cow<'_, str>> {
         match self {
@@ -135,7 +109,6 @@ impl Depth {
         }
     }
 
-    /// In the same order and number as [`Self::claims_of`] gives them.
     #[must_use]
     pub fn spans_of(self, text: &str) -> Vec<std::ops::Range<usize>> {
         match self {
@@ -168,14 +141,10 @@ impl Default for ReadOptions {
     }
 }
 
-/// One walk does both jobs, so both numbers move together and a watcher never sees the corpus
-/// start again.
 #[derive(Debug, Clone, Copy)]
 pub struct ReadProgress {
     pub claims_read: u64,
     pub reviews_counted: u64,
-    /// Reviews of the capture walked so far, in any language. The capture's size is known up front,
-    /// so this is the only figure a share of progress can be taken of.
     pub reviews_walked: u64,
 }
 
@@ -195,11 +164,8 @@ struct Tally {
 pub struct SubjectCount {
     pub id: String,
     pub label: String,
-    /// The headline denominator.
     pub mention_reviews: u64,
-    /// Each review counts for at most one subject, the one it is chiefly about.
     pub primary_reviews: u64,
-    /// Verbosity-weighted. Never a headline.
     pub claims: u64,
     pub praised: u64,
     pub criticised: u64,
@@ -220,24 +186,17 @@ impl SubjectCount {
     }
 }
 
-/// A subject raised steadily for two years and one raised in a single week read the same in a
-/// total.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Month {
-    /// Sorts as it reads, like `2024-02`.
     pub label: String,
     pub reviews: u64,
     pub positive: u64,
     pub subjects: Vec<u64>,
-    /// Includes reviews that also complain.
     pub praising: Vec<u64>,
-    /// Includes reviews that also praise.
     pub complaining: Vec<u64>,
 }
 
 impl Month {
-    /// A month with fewer reviews is not drawn as a rate: one review would move the figure by tens
-    /// of points and set the scale for every other month.
     pub const ENOUGH_FOR_A_RATE: u64 = 30;
 
     #[must_use]
@@ -270,84 +229,46 @@ impl Month {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReadReport {
     pub app_id: u32,
-    /// Every review in the capture unless a language was named.
     pub reviews: u64,
     pub corpus_reviews: u64,
     pub language: Option<String>,
-    /// A draw that lists a review's claims beside its readings must take the review apart the same
-    /// way, so this is recorded.
     pub depth: Depth,
-    /// A batch is padded to its longest member, so its composition decides where half precision
-    /// rounds. Each doubling moves a few answers in ten thousand, so a reading says which size
-    /// answered it.
     pub batch_size: usize,
     pub claims: u64,
-    /// Claims the model was actually asked about. A claim written a thousand times is one question,
-    /// so this shows how much of the corpus was repetition.
     pub forward_passes: u64,
-    /// Reported rather than filed under whatever scored highest.
     pub unclassified_claims: u64,
     pub silent_reviews: u64,
-    /// Reviews the splitter found no claim in (markup, emoji, one punctuation mark). They are
-    /// counted but write no rows, so without this counts and rows cannot be reconciled.
     pub claimless_reviews: u64,
     pub positive: u64,
     pub top_helpful: u64,
     pub model: String,
-    /// Two readers with the same backbone and threshold but different label sets give different
-    /// numbers, so the labels are recorded.
     pub trained_on: String,
-    /// The backbone and labels are shared by every candidate of one generation. Without this a read
-    /// with a new model skips every game the old one read and the corpus holds two models' answers.
     pub read_with: String,
     pub reader: String,
-    /// The run id names the weights. The lines are drawn separately and can be redrawn without
-    /// retraining, so this says why two readings by one run id differ.
     pub read_by_rule: String,
-    /// What this model usually declines on games it never saw, to read this corpus against. None if
-    /// never measured so.
     pub usual_declined: Option<f32>,
-    /// Copied in so a report can say what its rates are worth without the model present. None if
-    /// the reader was never held to such games.
     pub held_out: Option<crate::reader::HeldOut>,
-    /// The same model cannot be asked both ways, so this says which question was asked.
     pub context: bool,
-    /// One part of the rule `read_by_rule` names.
     pub threshold: f32,
     pub device: String,
-    /// Its crawl, or the last sweep that updated it. A capture swept since is one these counts no
-    /// longer describe.
     pub captured_unix: i64,
-    /// Seconds since the epoch, 0 where a reading was written without one. A recount keeps it,
-    /// since a recount asks the reader nothing.
     #[serde(default)]
     pub read_unix: i64,
     pub subjects: Vec<SubjectCount>,
-    /// In taxonomy order.
     pub said: Vec<crate::said::SaidAbout>,
     pub languages: Vec<(String, u64)>,
-    /// Languages the reader has no line for, with review counts. Those reviews are read and
-    /// declined in full, so without this a corpus declined far above the usual rate shows no
-    /// reason.
     pub unread_languages: Vec<(String, u64)>,
-    /// Languages the reader must be surer about than English before it answers, with review counts.
-    /// A high decline rate wants a category if the taxonomy lacks one and labels if the language is
-    /// poorly covered, so the page needs this to offer the right one.
     pub strict_languages: Vec<(String, u64)>,
     pub months: Vec<Month>,
-    /// In the order of [`crate::who::SEGMENTS`].
     pub who: Vec<crate::who::SegmentCount>,
     #[serde(skip)]
     pub elapsed: Duration,
-    /// Known only to the read that did it.
     #[serde(skip)]
     pub kept: u64,
 }
 
 impl ReadReport {
     /// # Errors
-    ///
-    /// Fails if the snapshot holds no reading or it cannot be parsed.
     pub fn load(snapshot: &Path) -> Result<Self> {
         let path = snapshot.join("reading.json");
         Ok(serde_json::from_slice(&std::fs::read(&path).map_err(
@@ -358,8 +279,6 @@ impl ReadReport {
     }
 
     /// # Errors
-    ///
-    /// Fails if the snapshot cannot be written to.
     pub fn save(&self, path: &Path) -> Result<()> {
         crate::whole_file::write(path, &serde_json::to_vec_pretty(self)?)?;
         Ok(())
@@ -374,7 +293,6 @@ impl ReadReport {
         (self.claims > 0).then(|| self.unclassified_claims as f64 / self.claims as f64)
     }
 
-    /// `None` when the model carries no usual figure to compare against.
     #[must_use]
     pub fn declined_against_usual(&self) -> Option<f64> {
         let usual = f64::from(self.usual_declined?);
@@ -382,8 +300,6 @@ impl ReadReport {
         (usual > 0.0).then(|| here / usual)
     }
 
-    /// A ratio alone is not enough: 1.2 times a 45% rate is nine points more, but 1.2 times a 16%
-    /// rate is three. So the gap has to be wide in points as well as in proportion.
     #[must_use]
     pub fn declined_unusually(&self) -> bool {
         let (Some(ratio), Some(usual), Some(here)) = (
@@ -397,36 +313,23 @@ impl ReadReport {
     }
 }
 
-/// At or above this ratio to the usual decline rate, and this many points above it
-/// ([`UNUSUALLY_DECLINED_BY`]), a corpus is about something the taxonomy lacks rather than merely
-/// hard to read.
 pub const UNUSUALLY_DECLINED: f64 = 1.2;
 pub const UNUSUALLY_DECLINED_BY: f64 = 0.05;
 
 fn reading_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
         Field::new("recommendationid", DataType::Utf8, false),
-        // Where the claim sits in the review, which a label names too. An ordinal would change
-        // meaning with the next splitter change.
         Field::new("start", DataType::UInt32, false),
         Field::new("end", DataType::UInt32, false),
-        // Null where the model declined, which is a recorded answer rather than a gap.
         Field::new("subject", DataType::Utf8, true),
         Field::new("confidence", DataType::Float32, false),
         Field::new("polarity", DataType::Utf8, false),
-        // Every other subject the claim covers, as "audio:praise,controls:complaint". Null for
-        // none.
         Field::new("also", DataType::Utf8, true),
-        // Fingerprint of the review text as read, so a later read keeps this answer only while the
-        // review still says the same.
         Field::new("text_key", DataType::UInt64, false),
     ]))
 }
 
 /// # Errors
-///
-/// Fails if the capture is missing, or if reading, running the model or writing fails.
-/// [`crate::Error::Refused`] at once while the game's files are being removed.
 pub fn read_corpus(
     model: &mut ClaimReader,
     app_id: u32,
@@ -436,13 +339,7 @@ pub fn read_corpus(
     read_with(model, app_id, options, on_progress)
 }
 
-/// A read checks `crawl.json` first: the last step of a download writes it, and a read that fails
-/// on it later has spent the whole card on a corpus whose reading cannot be saved.
-///
 /// # Errors
-///
-/// [`Error::Refused`] when the download never finished and left no `crawl.json`, and any error
-/// of finding the download or reading its record.
 pub fn finished_download(out_dir: &Path, app_id: u32) -> Result<crate::report::CrawlFacts> {
     crate::report::crawl_facts(out_dir, app_id).map_err(|error| {
         if let Error::NoClassifications { path } = &error {
@@ -470,8 +367,6 @@ fn read_with(
     let captured = finished_download(&options.out_dir, app_id)?;
 
     let context = model.model_provenance().context;
-    // A reader told whether a game is played in a headset has to be told for every game, or a
-    // headset game's claims are asked as a screen game's.
     let headset_only = if model.model_provenance().headset_marker {
         crate::facts::Facts::load(&options.out_dir.join(format!("appid={app_id}")))
             .ok_or_else(|| {
@@ -485,8 +380,6 @@ fn read_with(
     } else {
         false
     };
-    // Written beside the reading it replaces and moved over it only once complete, so a read
-    // that is stopped, fails or dies with the machine leaves the last one standing.
     let partial = crate::whole_file::beside(&snapshot.join("readings.parquet"));
     let kept = if options.afresh {
         None
@@ -535,17 +428,7 @@ fn read_with(
     })
 }
 
-/// Counts a corpus again from the readings already written, without the model, so a change to the
-/// counting (which words stand out, how a month is cut) costs no re-read.
-///
-/// The provenance must be the reader that answered, since its language lines are part of the
-/// counting.
-///
 /// # Errors
-///
-/// Fails if the capture, readings or reading are missing, were answered under other lines than the
-/// reader named, or if this build splits a review differently from the build that read it. Stops
-/// once `stop` is set. [`crate::Error::Refused`] at once while the game's files are being removed.
 pub fn recount_corpus(
     out_dir: &Path,
     app_id: u32,
@@ -609,8 +492,6 @@ pub fn recount_corpus(
         (RECOUNT_TELLS_EVERY, &mut on_progress),
     )
     .and_then(|counted| {
-        // A claim the replay found no answer for is one this build cuts differently from
-        // the build that read it, and the counts would quietly be about another corpus.
         if (counted.claims, counted.unclassified) != (earlier.claims, earlier.unclassified_claims) {
             return Err(Error::Refused(format!(
                 "this build takes {app_id} apart into {} claims, {} of them unanswered, \
@@ -634,8 +515,6 @@ pub fn recount_corpus(
         model: earlier.model,
         trained_on: earlier.trained_on,
         read_with: earlier.read_with,
-        // The run id is the identity, so a reading made under an earlier name is called what it is
-        // called today.
         reader: provenance.name.clone(),
         read_by_rule: earlier.read_by_rule,
         usual_declined: earlier.usual_declined,
@@ -649,12 +528,8 @@ pub fn recount_corpus(
 
 type Stored = HashMap<String, Vec<((u32, u32), Reading)>>;
 
-/// By review id: the fingerprint of the text answered, and each answer by span.
 type Kept = HashMap<String, (u64, Vec<((u32, u32), Reading)>)>;
 
-/// A review's kept answers, None unless the text is what they answered and the splitter cuts it at
-/// exactly their spans. A claim is read beside its neighbours, so a joined or parted pair makes an
-/// answer at a surviving span stale.
 fn kept_for<'a>(
     kept: &'a Kept,
     id: &str,
@@ -667,8 +542,6 @@ fn kept_for<'a>(
     (*answered == text_key && same_cut).then_some(readings)
 }
 
-/// This reader's stored answers at this depth and mode, each review with its text fingerprint. None
-/// where the reading is another reader's, and then every claim is read.
 fn kept_answers(
     snapshot: &Path,
     provenance: &Provenance,
@@ -705,13 +578,7 @@ fn kept_answers(
     Some(kept)
 }
 
-/// Adds the `text_key` column to a readings file written without it, from the capture as it stood
-/// when it was read. True where the file needed it. The file keeps the time it was written.
-///
 /// # Errors
-///
-/// Fails if the reading, its readings or the capture cannot be read, or the readings name a review
-/// the capture did not hold when it was read. The readings are then left as they were.
 pub(crate) fn key_readings(snapshot: &Path) -> Result<bool> {
     use arrow::array::{Array as _, StringArray};
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
@@ -794,8 +661,6 @@ fn text_key(text: &str) -> u64 {
 
 const RECOUNT_TELLS_EVERY: u64 = 25_000;
 
-/// The counting is returned before it is finished, so the walk's totals can be checked against the
-/// reading's.
 fn recount_rows(
     snapshot: &Path,
     replay: &Path,
@@ -881,9 +746,6 @@ fn recount_rows(
     Ok(counting)
 }
 
-/// A claim read alone is one question wherever it appears. A claim read with its review is filed by
-/// the review's text and index, not its id, since the same text gives the same window and
-/// "Great game." is a whole review thousands of times.
 fn key(context: bool, review: &[u8; 32], index: usize, claim: &str, language: &str) -> [u8; 32] {
     use sha2::{Digest as _, Sha256};
 
@@ -894,8 +756,6 @@ fn key(context: bool, review: &[u8; 32], index: usize, claim: &str, language: &s
     } else {
         hasher.update(claim.as_bytes());
     }
-    // The language is part of the question: "10/10" clears different bars in Russian and English,
-    // so a cache keyed on the text alone would hand one answer to the other.
     hasher.update(language.as_bytes());
     hasher.finalize().into()
 }
@@ -904,8 +764,6 @@ fn review_key(review: &str) -> [u8; 32] {
     crate::embed::sha256_bytes(review)
 }
 
-/// Not the captured text: the splitter drops markup, bullets and ticked boxes, and a model trained
-/// on what the labeller read must be asked in the same form.
 fn rejoined(claims: &[std::borrow::Cow<'_, str>]) -> String {
     claims.join(" ")
 }
@@ -931,15 +789,11 @@ impl Queued {
     }
 }
 
-/// Held by its rejoined claims, the form the labeller read and the model is asked in, so slicing
-/// gives the claims back without splitting the review again.
 struct Pending {
     row: crate::capture::Row,
     text: Arc<str>,
     text_key: u64,
     spans: Vec<(usize, usize)>,
-    /// Byte ranges into the review as captured, which a reading records and a label names. `spans`
-    /// indexes the rejoined text, so the numbers differ for the same claim.
     at: Vec<(u32, u32)>,
     fingerprint: [u8; 32],
 }
@@ -953,12 +807,8 @@ impl Pending {
     }
 }
 
-/// Beyond this many reviews waiting they are counted whatever the window holds. A million copies of
-/// "Great game." queue one claim and drain nothing, so the corpus would sit in memory.
 const PENDING_CAP: usize = 16_384;
 
-/// Where each claim sits in the review as captured. A reading is joined to a label by this alone,
-/// so it comes from the same splitter run as the claims.
 fn spans_in(depth: Depth, text: &str) -> Vec<(u32, u32)> {
     depth
         .spans_of(text)
@@ -986,7 +836,6 @@ fn read_and_count(
     let (mut asked, mut reused) = (0_u64, 0_u64);
     let mut pending: Vec<Pending> = Vec::new();
     let mut counting = Counting::new(readings, options.top_helpful)?;
-    // One allocation for every review a model that reads claims alone will ever queue.
     let nothing: Arc<str> = Arc::from("");
 
     crate::capture::for_each_row(snapshot, |row, text| {
@@ -994,8 +843,6 @@ fn read_and_count(
             return Err(Error::Stopped);
         }
         counting.note_corpus(&row);
-        // Reading a claim nothing will count is a forward pass for nothing, and with the named
-        // language a third of the corpus it is most of the work.
         if options
             .language
             .as_ref()
@@ -1005,8 +852,6 @@ fn read_and_count(
         }
         let claims = options.depth.claims_of(text);
         let joined: Arc<str> = Arc::from(rejoined(&claims));
-        // Only a context reading files by the text, and hashing a review nothing will look up
-        // is work on every review of the corpus.
         let fingerprint = if context {
             review_key(&joined)
         } else {
@@ -1041,8 +886,6 @@ fn read_and_count(
                 reused += 1;
                 continue;
             }
-            // Reserved immediately, so a claim repeated later in the same window is not
-            // queued twice. The reading is filled in when the window drains.
             answers.insert(key, Reading::default());
             asked += 1;
             window.push(Queued {
@@ -1055,9 +898,6 @@ fn read_and_count(
             });
             if window.len() >= LENGTH_WINDOW {
                 drain(model, options, &mut window, &mut answers)?;
-                // Every review already waiting had all of its claims queued before that
-                // drain, so every answer it needs is final. This one does not: its remaining
-                // claims are queued after this, and it waits for the next drain.
                 settle(&mut pending, &mut counting, context, &answers, on_progress)?;
             }
         }
@@ -1102,12 +942,8 @@ fn settle(
     Ok(())
 }
 
-/// Every batch pads to its longest member, so sorting a window by length before cutting batches
-/// puts like sizes together, which on mostly short claims is most of the arithmetic.
 const LENGTH_WINDOW: usize = 16_384;
 
-/// The batch after next is tokenised while the card works on the one in hand, since tokenising is
-/// most of a reading's processor time. Batches, order and answers are the same either way.
 fn drain<M: Model>(
     model: &mut M,
     options: &ReadOptions,
@@ -1127,8 +963,6 @@ fn drain<M: Model>(
         scope.spawn(move || {
             for chunk in queued.chunks(size) {
                 let asked: Vec<Asked<'_>> = chunk.iter().map(Queued::asked).collect();
-                // A closed channel is the reader having given up on this window, which is not
-                // this thread's error to report.
                 if send.send(M::prepare(&encoder, &asked)).is_err() {
                     return;
                 }
@@ -1139,7 +973,6 @@ fn drain<M: Model>(
             let prepared = receive.recv().map_err(|error| {
                 Error::Tokenizer(format!("the batch being tokenised was lost: {error}"))
             })??;
-            // A run returns once the card has answered, so its time is the card's time.
             let started = Instant::now();
             let readings = model.run_prepared(prepared)?;
             std::thread::sleep(rest_for(started.elapsed(), options.card_share));
@@ -1154,7 +987,6 @@ fn drain<M: Model>(
     Ok(())
 }
 
-/// The card cannot be asked to favour anyone else, so a read that shares it does so by resting.
 pub(crate) fn rest_for(busy: Duration, share: f64) -> Duration {
     if share >= 1.0 || share <= 0.0 {
         return Duration::ZERO;
@@ -1198,8 +1030,6 @@ fn judge(
             unclassified += 1;
             continue;
         };
-        // A subject named beside another cleared its own line, so it counts whether or not the
-        // one the claim is chiefly about cleared its own.
         for (subject, polarity) in reading.also.iter() {
             note(subject, polarity);
         }
@@ -1208,8 +1038,6 @@ fn judge(
             continue;
         };
         note(subject, reading.polarity);
-        // The review's main subject is whichever claim the model was surest about. A review
-        // is most about the thing it says most clearly, not the thing it says first.
         if reading.confidence > best {
             best = reading.confidence;
             primary = Some(subject);
@@ -1277,7 +1105,6 @@ impl Counting {
         })
     }
 
-    /// Counted whether or not the review is in the language being read.
     fn note_corpus(&mut self, row: &crate::capture::Row) {
         self.corpus_reviews += 1;
         *self.languages.entry(row.language.clone()).or_default() += 1;
@@ -1396,7 +1223,6 @@ impl Counting {
         }
         self.said.next_review(&row.language);
 
-        // Helpfulness ranks descending, and the bounded keeper takes the smallest key.
         self.top.offer(
             std::cmp::Reverse(row.helpfulness.to_bits()),
             verdict.subjects,
@@ -1434,9 +1260,6 @@ impl Counting {
             .filter(|(name, _)| provenance.line_for_language(name).is_infinite())
             .cloned()
             .collect();
-        // A language is strict when its line is above English's, so English is the anchor. A reader
-        // with no English line has nothing to anchor to and reports nothing rather than a bar drawn
-        // from whichever language sorted first.
         let english = provenance.line_for_language("english");
         let strict: Vec<(String, u64)> = if english.is_finite() {
             ranked
@@ -1510,8 +1333,6 @@ impl Counting {
 }
 
 /// # Errors
-///
-/// Fails if the file is missing or was written by another build.
 pub fn for_each_reading(
     path: &Path,
     mut visit: impl FnMut(&str, (u32, u32), Option<&str>, f32, &str),
@@ -1521,8 +1342,6 @@ pub fn for_each_reading(
     })
 }
 
-/// The polarity a stored reading takes on a subject where it names it, first or beside another, and
-/// None where it does not name it at all.
 #[must_use]
 pub fn polarity_on(
     subject: &str,
@@ -1539,11 +1358,7 @@ pub fn polarity_on(
         .map(|(_, said)| said.as_str())
 }
 
-/// [`for_each_reading`], and every other subject the claim covers as a stored reading wrote it.
-///
 /// # Errors
-///
-/// Fails if the file is missing or was written by another build.
 pub fn for_each_full_reading(
     path: &Path,
     mut visit: impl FnMut(&str, (u32, u32), Option<&str>, f32, &str, crate::reader::Also),
@@ -1553,7 +1368,6 @@ pub fn for_each_full_reading(
     })
 }
 
-/// Every row of a readings file with the fingerprint of the review text it answered.
 fn walk_readings(
     path: &Path,
     mut visit: impl FnMut(&str, u64, (u32, u32), Option<&str>, f32, &str, crate::reader::Also),
@@ -1720,15 +1534,10 @@ impl ReadingRows {
 pub(crate) mod tests {
     use super::*;
 
-    /// Answers from what a claim says: "bug-free" praises the bugs, "bug" complains, "music"
-    /// praises the audio, "story" praises the story with a complaint about the controls. "great"
-    /// praises the audio only in a review that mentions music, which only a reader in context can
-    /// see. Else declined.
     pub(crate) struct Table {
         provenance: Provenance,
         pub(crate) runs: usize,
         pub(crate) asked: usize,
-        /// In the order asked.
         pub(crate) lengths: Vec<usize>,
     }
 
@@ -1827,8 +1636,6 @@ pub(crate) mod tests {
     pub(crate) const CRAWLED: i64 = 1_700_000_000;
     pub(crate) const SWEPT: i64 = 1_712_000_000;
 
-    /// Seven reviews of app 1: "Bugs everywhere." three times, a review that is only punctuation,
-    /// one in Chinese, and one that both damns and praises the bugs.
     pub(crate) fn corpus(out: &Path) -> PathBuf {
         corpus_of(out, 1)
     }
@@ -1844,7 +1651,6 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn corpus_of(out: &Path, app_id: u32) -> PathBuf {
-        // (id, review, language, recommends, day of 2024 written, helpfulness)
         let reviews = [
             (
                 "1",
@@ -1889,16 +1695,13 @@ pub(crate) mod tests {
             .iter()
             .map(|(id, text, language, recommends, day, helpful)| {
                 let (month, date) = (&day[5..7], &day[8..10]);
-                // Midday on the day, counted from the first of March 2024.
                 let days = if month == "03" { 0 } else { 31 } + date.parse::<i64>().unwrap() - 1;
                 serde_json::json!({
                     "recommendationid": id, "review": text, "language": language,
                     "voted_up": recommends, "weighted_vote_score": helpful.to_string(),
-                    // The two most helpful drew as many votes as each other.
                     "votes_up": match *id { "1" | "2" => 50, "4" => 20, "6" => 30, "7" => 40,
                                             _ => 10 },
                     "timestamp_created": 1_709_294_400 + days * 86_400,
-                    // The first reviewer played an hour and a half, on a Deck. The rest fifty.
                     "author": {"steamid": format!("7656{id}"),
                                "playtime_at_review": if *id == "1" { 90 } else { 3_000 }},
                     "primarily_steam_deck": *id == "1",
@@ -1924,7 +1727,6 @@ pub(crate) mod tests {
         snapshot
     }
 
-    /// Reads by the table at the default options, saving the reading beside them.
     pub(crate) fn read_these(out: &Path, app_id: u32, reviews: &[serde_json::Value]) -> PathBuf {
         let snapshot = capture_these(out, app_id, reviews);
         read_with(&mut Table::new(false), app_id, &options(out), |_| {})
@@ -1934,7 +1736,6 @@ pub(crate) mod tests {
         snapshot
     }
 
-    /// Written as the capture, in place of any captured before.
     pub(crate) fn capture_these(out: &Path, app_id: u32, reviews: &[serde_json::Value]) -> PathBuf {
         let snapshot = out
             .join(format!("appid={app_id}"))
@@ -1974,7 +1775,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// (mentions, primary, claims, praised, criticised, mixed, top of the pile, recommending).
     fn tallies(report: &ReadReport) -> Vec<(&str, [u64; 8])> {
         report
             .subjects
@@ -2064,8 +1864,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// Past 16,384 reviews waiting on one claim, and past 16,384 distinct claims in one window,
-    /// a read drains what it holds mid-way and still counts every review once.
     #[test]
     fn a_read_longer_than_its_windows_counts_every_review_once() {
         const EACH: u32 = 20_000;
@@ -2086,8 +1884,6 @@ pub(crate) mod tests {
         assert_eq!((report.reviews, report.claims), (total, total));
         assert_eq!(report.forward_passes, u64::from(EACH) + 1);
         assert_eq!(model.asked, usize::try_from(EACH).unwrap() + 1);
-        // "Fine." alone at the cap on reviews waiting, then 64 full batches of 256 at the window,
-        // then the 3,616 claims left in 15.
         assert_eq!(model.runs, 1 + 64 + 15);
         assert_eq!(
             counted,
@@ -2135,7 +1931,6 @@ pub(crate) mod tests {
         );
         assert!(report.elapsed > Duration::ZERO);
 
-        // A row per claim, the declined ones too, and every subject a claim names.
         let mut rows = Vec::new();
         for_each_full_reading(
             &snapshot.join("readings.parquet"),
@@ -2258,9 +2053,7 @@ pub(crate) mod tests {
         let mut model = Table::new(true);
         let report = read_with(&mut model, 1, &options(out.path()), |_| {}).unwrap();
         assert!(report.context);
-        // Every claim of every review is its own question now, "Bugs everywhere." included.
         assert_eq!(report.forward_passes, 10);
-        // "It is great." beside the music is about the audio. Beside the story it is not.
         assert_eq!((report.claims, report.unclassified_claims), (10, 2));
         let audio = report.subjects.iter().find(|s| s.id == "audio").unwrap();
         assert_eq!((audio.mention_reviews, audio.claims), (2, 3));
@@ -2399,7 +2192,6 @@ pub(crate) mod tests {
             assert_eq!(again.languages, read.languages);
             assert_eq!(again.months.len(), read.months.len());
 
-            // The reading's own record of how it was read, kept as it was.
             assert_eq!(
                 (
                     again.forward_passes,
@@ -2429,7 +2221,6 @@ pub(crate) mod tests {
 
     type Row = (String, (u32, u32), Option<String>);
 
-    /// Returns how many claims the table was asked and every row of the readings.
     fn read_and_save(out: &Path, context: bool, options: &ReadOptions) -> (usize, Vec<Row>) {
         let snapshot = crate::embed::latest_snapshot(out, 1).unwrap();
         let mut model = Table::new(context);
@@ -2466,8 +2257,6 @@ pub(crate) mod tests {
             assert_eq!(asked, 0, "nothing changed, so nothing is asked");
             assert_eq!(again, read);
 
-            // One review edited, one new: only their claims are asked. The edit keeps the
-            // claim's span, so only the text says it changed.
             capture_these(
                 out.path(),
                 1,
@@ -2520,8 +2309,6 @@ pub(crate) mod tests {
             &[steam_review("1", first), steam_review("2", second)],
         );
         read_and_save(out.path(), false, &options(out.path()));
-        // As an earlier splitter left it: the first claim where it is today, the second cut
-        // short. Only the second span moved, and the first was still read beside it.
         write_readings(
             &snapshot.join("readings.parquet"),
             &[
@@ -2600,7 +2387,6 @@ pub(crate) mod tests {
         serde_json::from_value(fields).expect("a reading in the current format")
     }
 
-    /// The `also` column holds the other subjects the claim covers.
     pub(crate) type StoredRow<'a> = (
         &'a str,
         &'a str,
@@ -2610,7 +2396,6 @@ pub(crate) mod tests {
         Option<&'a str>,
     );
 
-    /// Each answer is written at a confidence of 0.9.
     pub(crate) fn write_readings(path: &Path, rows: &[StoredRow<'_>]) {
         let mut ids = StringBuilder::new();
         let mut starts = UInt32Builder::new();
@@ -2648,7 +2433,6 @@ pub(crate) mod tests {
         writer.close().unwrap();
     }
 
-    /// As earlier builds wrote them, without the `text_key` column.
     pub(crate) fn unkey_readings(snapshot: &Path) {
         let file = std::fs::File::open(snapshot.join("readings.parquet")).unwrap();
         let batches: Vec<RecordBatch> =
@@ -2718,8 +2502,6 @@ pub(crate) mod tests {
         read_and_save(out.path(), false, &options(out.path()));
         unkey_readings(&snapshot);
 
-        // A sweep after the read brings an edit to the second review that keeps its claim's
-        // span, so only the text it was read from can tell the two apart.
         let swept = CRAWLED + 100;
         let mut writer = crate::capture::CaptureWriter::create(
             &snapshot.join(crate::capture::sweep_file(swept)),
@@ -3105,9 +2887,6 @@ pub(crate) mod tests {
 
     #[test]
     fn every_claim_sits_where_the_reader_says_it_sits_in_the_rejoined_review() {
-        // The window is cut around a byte offset into the rejoined review, and the offset is
-        // arithmetic rather than a search. If it drifts, the model is handed the wrong
-        // sentences and every output still looks exactly as plausible as before.
         let reviews = [
             "Looks incredible. Runs like a slideshow. The story is the best in the series.",
             "[h1]Verdict[/h1]\n- great art\n- terrible netcode\n- worth it on sale",
@@ -3137,9 +2916,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// The walk holds a review by its rejoined text and the spans it queued, so that counting
-    /// it later does not split it a second time. Those spans have to give the claims back
-    /// exactly, or a review is counted as saying something it never said.
     #[test]
     fn a_held_review_gives_back_the_claims_it_was_queued_as() {
         let reviews = [
@@ -3228,7 +3004,6 @@ pub(crate) mod tests {
             fingerprint: [0; 32],
         };
         counting.count(&review, false, &answers).unwrap();
-        // A recommending review the reader answered nothing about: counted, and silent.
         let unanswered = Depth::Deep.claims_of("Nothing anybody asked about.");
         let quiet = Pending {
             at: Vec::new(),
@@ -3414,9 +3189,6 @@ pub(crate) mod tests {
         found.unclassified_claims = 700;
         assert!(found.declined_against_usual().unwrap() < UNUSUALLY_DECLINED);
 
-        // A reader that declines little is above its usual rate by proportion long before the
-        // difference is worth telling anybody about: three points is one hard game, not a
-        // corpus about something the taxonomy cannot name.
         found.usual_declined = Some(0.158);
         found.unclassified_claims = 190;
         assert!(found.declined_against_usual().unwrap() >= UNUSUALLY_DECLINED);
@@ -3424,8 +3196,6 @@ pub(crate) mod tests {
         found.unclassified_claims = 260;
         assert!(found.declined_unusually(), "ten points is");
 
-        // A reader exported before the figure existed cannot make the comparison, and says
-        // nothing rather than comparing against zero.
         found.usual_declined = None;
         assert_eq!(found.declined_against_usual(), None);
         assert!(!found.declined_unusually());
@@ -3440,9 +3210,6 @@ pub(crate) mod tests {
         assert_eq!(stored.depth, Depth::Shallow);
     }
 
-    /// A readings file that names its claims some other way cannot be joined to anything, and
-    /// the refusal has to say which file and what to do, not that a review payload is short of
-    /// a field, which sends a reader to the crawler.
     #[test]
     fn readings_keyed_by_another_build_are_refused_by_name() {
         let dir =
@@ -3506,7 +3273,6 @@ pub(crate) mod tests {
     fn a_read_of_a_capture_without_its_crawl_record_fails_before_any_batch_or_not_at_all() {
         let out = crate::tempdir::Dir::new();
         let snapshot = corpus(out.path());
-        // An interrupted crawl leaves its shards and writes the record last.
         std::fs::remove_file(snapshot.join("crawl.json")).unwrap();
         let mut model = Table::new(false);
         let read = read_with(&mut model, 1, &options(out.path()), |_| {});
@@ -3539,7 +3305,6 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reading_and_its_report_agree_on_the_most_helpful_reviews_whatever_language_is_read() {
-        // No reference set or induced subjects exist for this game, so only the capture counts.
         const APP: u32 = 3_999_999_997;
         let reviews = [
             ("a", "The story is gripping.", "schinese", "0.9"),
@@ -3553,8 +3318,6 @@ pub(crate) mod tests {
                 "author": {"steamid": format!("7656{id}"), "playtime_at_review": 3_000},
             })
         });
-        // Each review raises subjects no other does, so the subjects a reading counts at the top
-        // of the pile name the reviews it put there.
         let review_raising = |subject: &str| match subject {
             "story" | "controls" => "a",
             "bugs" => "b",

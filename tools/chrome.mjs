@@ -1,7 +1,4 @@
-// Drives headless Chrome over the DevTools protocol for every browser check here. Chrome is found
-// through CHROME_PATH or the usual places. The debugging port is Chrome's to choose (port zero, read back):
-// a fixed one collides with a Chrome that outlived its script and still holds it, which shows as a
-// browser that started and never answered.
+// Chrome picks the debugging port: a fixed one collides with a Chrome that outlived its script.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -13,7 +10,6 @@ const CANDIDATES = [
   process.env.CHROME_PATH,
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  // Where Chrome installs itself for one user, without administrator rights.
   process.env.LOCALAPPDATA &&
     join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
   '/usr/bin/google-chrome',
@@ -42,10 +38,8 @@ const sleep = (ms) =>
 const START_LIMIT_MS = 90_000;
 
 const HIDDEN = 'steamgaugeCheckWentHidden';
-// Set on a page about to be reloaded, so the page that replaces it is told from it.
 const LEFT = 'steamgaugeCheckLeftForReload';
 
-// Waits for Chrome to report its port. Throws with Chrome's own output if it dies first.
 async function open(url, { prefix = 'steamgauge-check-' } = {}) {
   const profile = await mkdtemp(join(tmpdir(), prefix));
   const chrome = spawn(
@@ -57,19 +51,15 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-gpu',
-      // A runner's /dev/shm is small enough that Chrome's renderer falls over on it, and the
-      // fall is silent.
+      // A runner's /dev/shm is too small for Chrome's renderer, which then falls over silently.
       '--disable-dev-shm-usage',
-      // Pages are files or served from 127.0.0.1 and fetch nothing else, so no name needs resolving. This also keeps
-      // out an extension a machine's policy force-installs into every profile, which opens a sign-in page in front
-      // of the page under test.
+      // Name resolution off also keeps out an extension a machine's policy force-installs, whose
+      // sign-in page would sit in front of the page under test.
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
       url,
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
-  // Kept so that a failure to start says why, instead of the silence that a discarded
-  // stderr leaves behind.
   let said = '';
   chrome.stderr.on('data', (chunk) => {
     said = `${said}${chunk}`.slice(-4000);
@@ -79,9 +69,7 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
     stopped = signal ? `killed by ${signal}` : `exited with ${code}`;
   });
 
-  // A CI runner can need over twenty seconds to start with nothing wrong, so the wait is set well past a slow
-  // start. A slow start is said out loud, since a limit that is simply raised would hide a start that keeps
-  // getting slower.
+  // A CI runner can need over twenty seconds to start Chrome with nothing wrong.
   const active = join(profile, 'DevToolsActivePort');
   const started = Date.now();
   while (Date.now() - started < START_LIMIT_MS) {
@@ -108,9 +96,8 @@ async function open(url, { prefix = 'steamgauge-check-' } = {}) {
 
 async function close(chrome, profile) {
   chrome.kill();
-  // Chrome holds its profile open for a moment after the signal, and on Windows unlinking a
-  // file it still has is an error rather than a wait. A Chrome that ignores the signal is
-  // taken down for good, because the next check would find its port and its profile.
+  // Chrome holds its profile open for a moment after the signal, and Windows refuses to unlink
+  // a file still open.
   const gone = new Promise((resolve) => {
     chrome.once('exit', resolve);
   });
@@ -161,13 +148,8 @@ async function connect(url) {
   });
   let id = 0;
   const waiting = new Map();
-  // Every URL the page asks for, which is the only way to hold it to fetching nothing: the
-  // markup can be free of every http:// this tool would have written and still pull a font
-  // in from a stylesheet nobody read closely.
   const asked = [];
-  // A hidden page has its timers fired once a minute and the window records no look nobody
-  // could see, so a check run on one crawls and then fails on something else. Nothing in a
-  // check hides the page. Something that does has been put in front of it, and is named.
+  // A hidden page fires its timers once a minute, so a check on one crawls and then fails elsewhere.
   let hidden = false;
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
@@ -177,8 +159,6 @@ async function connect(url) {
     if (message.method === 'Runtime.bindingCalled' && message.params.name === HIDDEN) {
       hidden = true;
     }
-    // Only a reply to a command this side sent: an id it numbered, answered once. Anything
-    // else on the socket, events included, settles nothing.
     if (!Number.isInteger(message.id)) {
       return;
     }
@@ -225,9 +205,8 @@ async function connect(url) {
   await send('Runtime.enable', {});
   await send('Page.addScriptToEvaluateOnNewDocument', { source: watch });
   await send('Runtime.evaluate', { expression: watch });
-  // Page.reload answers once the reload has begun, while a command can still reach the page
-  // being left. A step run there writes into a page on its way out, and the new page never
-  // sees it. A mark left on the old page tells the two apart.
+  // Page.reload answers while a command can still reach the page being left, so a mark on the
+  // old page tells the two apart.
   const reload = async () => {
     await evaluate(`window.${LEFT} = true`);
     await send('Page.reload', { ignoreCache: true });

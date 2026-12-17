@@ -1,10 +1,3 @@
-// Drives the adjudication page as `steamgauge gold --serve` serves it. Every answer must be on disk
-// before the next question is drawn, and a POST that silently does nothing looks like one that worked.
-// `check.mjs` covers the page opened as a file. The server here stands in for the Rust one, which is
-// unit tested separately, so only the page's half of the contract is checked.
-//
-//   cargo run -p steamgauge-core --example sample-gold -- sample-gold.html
-//   node tools/gold-check/served.mjs sample-gold.html
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -31,8 +24,6 @@ const server = createServer((request, reply) => {
     return;
   }
   if (request.method === 'POST' && path === '/answers') {
-    // The first post is held back on purpose. A subject and a polarity are two posts, and a page that sends the
-    // second before the first is answered lets the older one land last and overwrite the newer.
     const late = posts === 0 ? 300 : 0;
     posts += 1;
     let body = '';
@@ -58,7 +49,6 @@ const server = createServer((request, reply) => {
 await once(server.listen(0, '127.0.0.1'), 'listening');
 const served = `http://127.0.0.1:${server.address().port}/`;
 
-// Returns the subject picked, so the answer the server receives can be checked against it.
 const ANSWER = `(function () {
   var press = function (key) {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));
@@ -119,8 +109,6 @@ try {
     wrong.push(`the header says ${JSON.stringify(pressed.kept)} rather than saved`);
   }
 
-  // The promise that matters: a browser that remembers nothing still picks up the work,
-  // because the file is the copy and this is only a cache.
   await evaluate(FORGET);
   await reload();
   if (!(await ready())) {

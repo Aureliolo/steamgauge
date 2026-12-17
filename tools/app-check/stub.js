@@ -1,6 +1,3 @@
-// Stands in for the core behind the window: every command the window can invoke answers from
-// the fixtures below, shaped as the Rust side serialises them, and every call is recorded so the
-// check can ask what the window asked for. Loaded before the window's own script.
 const STUB_DELTA_SEARCH = /delta/iu;
 
 (() => {
@@ -35,7 +32,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     subject_label: subjectId === 'story' ? 'Story' : 'Performance',
     theme: index,
   });
-  // Seven praised, so the first six leave one behind the way to see them all.
   const themes = {
     complaint: [
       theme({
@@ -108,7 +104,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     top_mention_reviews: 3,
   });
 
-  // A gap between two kinds of reviewer, marked as the core marks one.
   const gap = (share, against, z) => ({
     against,
     clear: Math.abs(z) >= 4 && Math.abs(share - against) >= 0.02,
@@ -116,8 +111,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     z,
   });
 
-  // The kinds of reviewer a read game was counted for, as the core lists them, and how a
-  // sentence names each.
   const splitKind = (id, label, reviews, recommended) => ({
     enough: reviews >= 100,
     id,
@@ -246,7 +239,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
         'Reviewers with 2 to 10 hours played praise tutorial and learning in 6% of their reviews, against 3% of everyone else.',
     }),
   ];
-  // One subject's figures among one side's reviews, with a band where its share would likely fall.
   const figures = ({ raised, reviews, praised, criticised, mixed }) => ({
     claims: raised * 2,
     complaining: (criticised + mixed) / reviews,
@@ -353,7 +345,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     },
   ];
 
-  // What changed in a game since a look, as `since::Since` serialises it.
   const since = (fields) => ({
     from: null,
     looked: now - 2 * Day,
@@ -388,7 +379,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
       standing: 'compared',
       to: '2025-08',
     });
-  // The cockpit's first card in each of its states: things moved, nothing did, and a first look.
   const lately = {
     calm: () => ({ games: [], looked: now - 2 * Day }),
     first: () => ({ games: [], looked: null }),
@@ -402,10 +392,8 @@ const STUB_DELTA_SEARCH = /delta/iu;
     }),
   };
   let latelyShown = 'moved';
-  // Each game's own line: Alpha moved, Beta has nothing new, and Gamma's page was never seen.
   const sinceLastLook = { 1: alphaSince, 2: () => since({}), 3: () => null };
 
-  // Opened with ?first, the core of somebody who has just installed the app: nothing downloaded.
   const fresh = new URLSearchParams(location.search).has('first');
   if (fresh) {
     games.length = 0;
@@ -426,18 +414,13 @@ const STUB_DELTA_SEARCH = /delta/iu;
     reader: null,
     update_when: 'hundredth',
   };
-  // The token the HTTP server answers with, drawn again by New token.
   let httpToken = '0f'.repeat(32);
-  // The answer the core kept from the last question.
   let newer = {
     running: '0.1.0',
     url: 'https://github.com/Aureliolo/steamgauge/releases/tag/v0.2.0',
     version: '0.2.0',
   };
-  // Where Update now stands: nothing under way, on a copy the window can update.
   let update = { state: 'idle', why: null };
-  // When GitHub was last asked and last answered, and the release it names when asked next.
-  // A null stands for GitHub out of reach.
   let askedAt = 1_792_000_000;
   let answeredAt = askedAt;
   let github = '0.2.0';
@@ -446,9 +429,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
     url: `https://github.com/Aureliolo/steamgauge/releases/tag/v${version}`,
     version,
   });
-  // The version this copy was updated from, until the window says what changed was seen.
   let updated = null;
-  // What GitHub's releases API lists between two versions, newest first.
   const releases = [
     {
       changes: [
@@ -489,8 +470,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     updated,
   });
   let searchEveryGame = true;
-  // The MCP clients on this computer: one without the app, one starting another copy, and one
-  // whose settings file does not parse.
   const program = 'C:\\Users\\someone\\AppData\\Local\\SteamGauge\\steamgauge.exe';
   let clients = [
     {
@@ -533,7 +512,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     const { name, file, then } = client;
     clients = clients.map((one) => (one.id === id ? { file, id, name, state, then } : one));
   };
-  // What each game takes on disk, by part, and the models in the cache.
   let rooms = games.map((game, at) => ({
     app_id: game.app_id,
     name: game.name,
@@ -607,15 +585,11 @@ const STUB_DELTA_SEARCH = /delta/iu;
       spared: [],
     };
   };
-  // Games the next removal across every game leaves alone, as a game with an unfinished download is.
   let sparing = [];
   let board = [];
   let nextJob = 100;
-  // What saving a game's data is refused with, or null where it is not.
   let refusal = null;
-  // Whether every model is on this computer and current, as on a machine that has run a while.
   let modelsSettled = false;
-  // Alpha's paragraph, or null where none is written for its themes.
   let written =
     'Players praise the sharp writing most, in 1,200 reviews. The clearest complaint is ' +
     'stuttering in towns, which 700 reviews raise.';
@@ -639,7 +613,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
         { name: 'german', reviews: 8, share: 0.0004 },
       ],
       learned: false,
-      // Beta is labelled, with so many claims answered that its interval is too narrow to print.
       measured:
         appId === 2
           ? {
@@ -654,7 +627,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
       model: 'intfloat/multilingual-e5-large-instruct',
       months: calendar,
       name: game.name,
-      // Beta is not prepared for search by meaning, so its themes are still to find.
       paragraph: appId === 1 ? written : null,
       positive_baseline: game.read.recommended,
       reviews: game.read.reviews,
@@ -684,12 +656,10 @@ const STUB_DELTA_SEARCH = /delta/iu;
       threshold: 0.37,
       top_of_the_pile: 50,
       unclassified_claims: 9000,
-      // No kind of Beta's reviewers differs from everyone else by more than chance.
       who: { findings: appId === 1 ? findings() : [], kinds: kinds() },
     };
   };
 
-  // One kind of reviewer beside everyone else or beside another kind, as `who_wrote` answers.
   const whoWrote = ({ these, others }) => {
     const all = kinds().flatMap((split) => split.kinds.map((one) => ({ ...one, split: split.id })));
     const first = all.find((one) => one.id === these);
@@ -701,10 +671,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       .filter((one) => one.split === first.split && one.id !== first.id)
       .reduce((sum, one) => sum + one.reviews, 0);
     const against = second ? second.reviews : rest;
-    // Counts written for everyone else, scaled to whoever the first kind is set beside.
     const scaled = (count) => Math.round((count * against) / 12_300);
-    // The 100-hours reviewers' figures with an interval narrower than a point, which the window
-    // writes by the core's rule. Every other kind keeps the plain figures.
     const narrowed = (kind, plain, over) =>
       kind.id === '100-hours-or-more' ? { ...plain, ...over } : plain;
     return {
@@ -819,12 +786,10 @@ const STUB_DELTA_SEARCH = /delta/iu;
     };
   };
 
-  // Fourteen months, September 2024 to October 2025, as a reading draws them.
   const calendar = Array.from({ length: 14 }, (_, at) => {
     const month = new Date(Date.UTC(2024, 8 + at, 15));
     return {
       label: `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, '0')}`,
-      // The core writes every month in three letters.
       name: month
         .toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC', year: 'numeric' })
         .replace('Sept', 'Sep'),
@@ -833,9 +798,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     };
   });
 
-  // Alpha's updates as the core sends them, each with its month and how far through it: one
-  // before the calendar starts, one alone, three posted within days of each other, one with too
-  // few reviews either side, and one the download holds only nine days after.
   const posting = (gid, title, [year, month, day]) => ({
     gid,
     link: `https://store.steampowered.com/news/externalpost/steam_community_announcements/${gid}`,
@@ -871,7 +833,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     side('performance', 'Performance', compared(0.22, 0.23, false), compared(0.14, 0.13, false)),
     side('story', 'Story', compared(0.3, 0.31, false), compared(0.05, 0.05, false)),
   ];
-  // What changed across each of Alpha's updates, by its id.
   const across = {
     1840000000000001: {
       nearby: 0,
@@ -910,7 +871,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
       subjects: steady,
     },
   };
-  // One kind of reviewer wrote a sixth of the reviews either side.
   const beforeAfter = (appId, gid, kind) => {
     const entry = alphaUpdates.find((one) => one.gid === gid);
     const found = across[gid];
@@ -991,7 +951,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
                 criticised: 200,
                 mixed: 50,
               }),
-              // Too few to say how they split, unless the person asks.
               counts({
                 id: 'audio',
                 label: 'Audio',
@@ -1037,14 +996,12 @@ const STUB_DELTA_SEARCH = /delta/iu;
     return job.id;
   };
 
-  // What a figure is on a fresh install with no games and what it is once the library holds some.
   const whenLibrary = (empty, held) => (games.length === 0 ? empty : held);
 
   const httpAnswer = () => {
     if (!settings.answer_over_http) {
       return { address: null, problem: null, token: null };
     }
-    // Port 47801 stands in for one another program holds.
     if (settings.http_port === 47_801) {
       return {
         address: null,
@@ -1061,7 +1018,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
 
   const answers = {
     about: () => about(),
-    // A picture drawn here, so a game's art is shown without the window reaching anywhere.
     art: async ({ appId }) => {
       const canvas = document.createElement('canvas');
       canvas.width = 460;
@@ -1134,7 +1090,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
       steerFrom(client, 'installed');
       return answers.settings();
     },
-    // The core asks where in the system's dialog. A refusal stands in for a name already taken.
     export_data: ({ appId }) => {
       if (refusal) {
         throw new Error(refusal);
@@ -1176,7 +1131,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
         })),
       };
     },
-    // Alpha's developer posts updates. Beta was never asked about. Anything else posted none.
     game_updates: ({ appId }) => ({
       asked: appId === 2 ? null : now - Day,
       enough: 100,
@@ -1184,7 +1138,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
       window_days: 28,
     }),
     games: () => games,
-    // Figures worked out as `steamgauge_core::group::across` does, from the comparison's counts.
     group_reading: ({ name }) => {
       const group = groups.find((one) => one.name === name);
       if (!group) {
@@ -1225,7 +1178,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
         const raised = sum((one) => one.mention_reviews);
         const reviews = found.reduce((total, game) => total + game.reviews, 0);
         const pooled = raised / reviews;
-        // Performance is raised by so many reviews that its interval is narrower than a tenth.
         const pooledSpread =
           id === 'performance' ? 0.000_02 : 1.96 * Math.sqrt((pooled * (1 - pooled)) / reviews);
         const [most] = shares.filter((game) => game.rate > 0).sort((a, b) => b.rate - a.rate);
@@ -1539,7 +1491,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
 
   globalThis.__TAURI__ = {
     core: {
-      // The executor runs at once and turns a throw into a rejection, as an async command does.
       invoke: (command, args = {}) =>
         new Promise((resolve) => {
           calls.push({ args, command });
@@ -1560,28 +1511,23 @@ const STUB_DELTA_SEARCH = /delta/iu;
     },
   };
 
-  // What the check reaches for: the calls made, and a way to move the board as the core would.
   globalThis.__stub = {
     board: (jobs) => {
       board = jobs;
       send('work', board);
     },
     calls,
-    // What GitHub names when Check for updates asks next: a version, or null for out of reach.
     github: (version) => {
       github = version;
     },
-    // A fresh answer, kept and then announced, in that order, as the core does.
     hear: (heard) => {
       newer = heard;
       send('newer-version', heard);
     },
-    // The cockpit's first card in another state, announced as a finished job would be.
     lately: (state) => {
       latelyShown = state;
       send('library', null);
     },
-    // Every question to GitHub so far failed.
     neverAnswered: () => {
       answeredAt = null;
     },
@@ -1593,21 +1539,17 @@ const STUB_DELTA_SEARCH = /delta/iu;
       modelsSettled = true;
       send('library', 1);
     },
-    // The next removal across every game leaves this game alone, once.
     spare: (appId) => {
       sparing.push(appId);
     },
-    // Alpha's themes found again since its paragraph was written, announced as the job would.
     unwritten: () => {
       written = null;
       send('library', 1);
     },
-    // The update moving on, as the core announces each step.
     update: (progress) => {
       update = progress;
       send('update', progress);
     },
-    // This copy opening as a version newer than the one it last opened as.
     updatedFrom: (from) => {
       updated = { from, seen: false };
     },

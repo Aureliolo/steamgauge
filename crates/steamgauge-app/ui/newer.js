@@ -1,9 +1,3 @@
-/* The notice that a newer SteamGauge is out, and the update it offers. The core asks GitHub on
-   opening and every six hours after, and keeps the answer. The window shows what it kept, and
-   looks again when a fresh answer arrives. Update now asks once more, so the version the notice
-   names can rise as it starts, then downloads the release's file for this system and installs it
-   only once its build provenance verifies. The core says how far it has got. */
-
 import { el, invoke, left, listen, openOutside, set, setWithCode, size } from './common.js';
 
 let release = null;
@@ -16,13 +10,11 @@ function fraction(done, total) {
   return total === null || total <= 0 ? null : Math.min(1, done / total);
 }
 
-/* The bar and the line under it, the way the work board draws a running job. */
 function drawProgress(done, total, step) {
   const fill = el('newer-fill');
   const track = el('newer-track');
   const share = fraction(done, total);
   fill.classList.toggle('working', share === null);
-  /* No total to divide by: a bar that invents a denominator is a bar that lies. */
   fill.style.width = share === null ? '100%' : `${(100 * share).toFixed(1)}%`;
   if (share === null) {
     track.removeAttribute('aria-valuenow');
@@ -42,7 +34,6 @@ function downloaded(progress) {
   return [amount, speed, time].filter(Boolean).join(' · ');
 }
 
-/* Idle with a reason is a copy the window does not update: a Scoop install, a portable folder. */
 function whyLine(state) {
   const said = update.why ? `${update.why.charAt(0).toUpperCase()}${update.why.slice(1)}.` : '';
   if (state === 'failed') {
@@ -96,8 +87,6 @@ function draw() {
   );
 }
 
-/* Asks the core for what it kept, which is also how turning the setting off takes the notice
-   away. */
 export async function showNewer() {
   try {
     release = (await invoke('newer_version')) ?? null;
@@ -112,7 +101,6 @@ export async function showNewer() {
   draw();
 }
 
-/* Update now, from the notice or the About page: both draw from the same events. */
 export async function startUpdate() {
   update = { done: 0, left: null, rate: null, state: 'downloading', total: null };
   draw();
@@ -137,8 +125,6 @@ export function setUpNewer() {
       // The file may already be gone, and there is nothing more to show then.
     }
   });
-  /* Asked again rather than drawn from the event, in case the setting was turned off while the
-     question was out. */
   listen('newer-version', showNewer);
   listen('update', (event) => {
     update = event.payload;

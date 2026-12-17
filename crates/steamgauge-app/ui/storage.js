@@ -1,11 +1,5 @@
-/* What SteamGauge keeps on this computer: each drive it uses, the library by part, every game and
-   every model by size, and the way to give room back. Every part says what removing it costs,
-   and anything that costs hours to redo asks once more, on the page, before it goes. */
-
 import { button, el, invoke, make, page, roleLine, set, setPath, size } from './common.js';
 
-/* The parts in the order a person weighs them: what they came for first, what rebuilds itself
-   last. `everywhere` is the action offered across every game at once, where one is safe. */
 const PARTS = [
   { cost: 'Fetched again from Steam in minutes.', key: 'reviews', name: 'Downloaded reviews' },
   { cost: 'Hours of reading on this computer to redo.', key: 'reads', name: 'Reads' },
@@ -30,7 +24,6 @@ const PARTS = [
   { cost: 'Download progress, groups and choices.', key: 'other', name: 'Library records' },
 ];
 
-/* What removing each thing from one game means, said before it happens. `heavy` asks again. */
 const REMOVALS = [
   { label: 'Search preparations', parts: ['search'], what: 'search' },
   { label: 'Earlier downloads', parts: ['earlier'], what: 'earlier' },
@@ -58,7 +51,6 @@ function legendSwatch(key) {
   return make('span', `swatch part-${key}`);
 }
 
-/* A bar of parts, each as wide as its share of `whole`. */
 function bar(segments, whole) {
   const track = make('div', 'room-bar');
   for (const [key, bytes] of segments) {
@@ -73,7 +65,6 @@ function bar(segments, whole) {
   return track;
 }
 
-/* A button that, where the loss is heavy, turns into a question before it acts. */
 function removeButton(label, heavy, frees, act) {
   const holder = make('span', 'remove');
   const ask = () => {
@@ -190,7 +181,6 @@ function setUpStorage({ openGame }) {
       ...found.drives.map((drive) => driveBlock(drive, library, models)),
     );
 
-    /* A part holding nothing is left out: there is nothing in it to weigh or to remove. */
     const held = [
       ...PARTS.map((part) => ({ ...part, bytes: found.parts[part.key] })),
       {

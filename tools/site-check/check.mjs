@@ -1,10 +1,5 @@
-// Holds the built documentation site to what a reader needs from it. The folder is served over HTTP from 127.0.0.1 as
-// GitHub Pages serves it, since the pages' content security policy names their own origin and a file:// page has none.
-// Each page must fetch nothing from another host, apply its stylesheet, never scroll sideways on a phone and pass axe-core's
-// WCAG 2.2 A and AA in light, dark and phone width (`npm ci` in tools/ first). The sample report is the report check's.
-//
-//   cargo run -p steamgauge-site -- build --out site --shots <shots> --report sample-report.html
-//   node tools/site-check/check.mjs site
+// Served over HTTP from 127.0.0.1, since the pages' content security policy names their own origin
+// and a file:// page has none.
 
 import { once } from 'node:events';
 import { readdir, readFile } from 'node:fs/promises';

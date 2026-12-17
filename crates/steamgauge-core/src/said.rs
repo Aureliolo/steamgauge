@@ -1,9 +1,3 @@
-//! The terms that turn up in a subject's complaints far more than in its praise, and the reverse.
-//!
-//! Each is counted once in each review and compared within each language, then pooled, so a language
-//! leaning one way cannot make its words distinctive.
-//! A negation that is not next to what it negates is missed, so every term opens onto its claims.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -12,34 +6,21 @@ use crate::reader::Polarity;
 
 pub const TERMS_SHOWN: usize = 8;
 
-/// A term used by fewer reviewers than this is a coincidence rather than a finding.
 pub const FEWEST_REVIEWS: u64 = 5;
 
-/// A side with fewer reviews than this shows nothing: every word the few used clears the bar
-/// against the many on the other side.
 pub const FEWEST_ON_A_SIDE: u64 = 20;
 
-/// Standard deviations of log-odds a term needs before it is shown.
 const CLEARLY: f64 = 2.0;
 
-/// How much likelier a term has to be on this side than on the other, as log-odds. Twice.
-/// Significance alone is not enough: over a thousand reviews "and" is significantly commoner in
-/// praise, because praise runs longer.
 const AT_LEAST_TWICE: f64 = std::f64::consts::LN_2;
 
-/// The share of a term's every counted use that one side of one subject must hold. A word
-/// spread across every subject is a word of the language rather than of the subject, however
-/// unevenly the two sides of one subject happen to use it.
 const OWNED: f64 = 0.25;
 
-/// Distinct terms kept per side of a subject in one language while counting. Twice this is the
-/// most a map ever holds, which bounds memory whatever the vocabulary does.
 const KEPT: usize = 4_096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Term {
     pub text: String,
-    /// An undercount where rare terms had to be forgotten to stay in memory, never an overcount.
     pub reviews: u64,
 }
 
@@ -55,7 +36,6 @@ pub struct SaidAbout {
 pub(crate) struct Said {
     languages: BTreeMap<String, Vec<[Counter; 2]>>,
     subjects: usize,
-    /// What the review in hand has said so far, each term once per side of a subject.
     heard: HashSet<(usize, usize, String)>,
     scratch: Terms,
 }
@@ -70,7 +50,6 @@ impl Said {
         }
     }
 
-    /// Neutral claims take no side and say nothing here.
     pub(crate) fn note(&mut self, subject: usize, polarity: Polarity, claim: &str) {
         let side = match polarity {
             Polarity::Praise => 0,
@@ -100,8 +79,6 @@ impl Said {
                     .collect()
             });
         let mut sides_taken: HashSet<(usize, usize)> = HashSet::new();
-        // Counter::add forgets the rarest terms once it is full, so the order terms arrive in
-        // decides which survive. Sorted, a run gives the same answer every time.
         let mut heard: Vec<_> = self.heard.drain().collect();
         heard.sort_unstable();
         for (subject, side, term) in heard {
@@ -113,11 +90,7 @@ impl Said {
         }
     }
 
-    /// In the order the subjects were given, as `(id, label)`. A subject's own name is never one of
-    /// its words, since the row label already says it.
     pub(crate) fn finish(self, subjects: &[(&str, &str)]) -> Vec<SaidAbout> {
-        // The languages pooled, for the candidates, the totals and the words of the language.
-        // The languages apart, for the comparison.
         let mut pooled: Vec<[Counter; 2]> = std::iter::repeat_with(<[Counter; 2]>::default)
             .take(self.subjects)
             .collect();
@@ -178,8 +151,6 @@ pub fn each_term(claim: &str, found: impl FnMut(&str)) {
     Terms::default().each_in(claim, found);
 }
 
-/// Whether a claim uses a term, by the same cut that counted it, so the claims a term opens
-/// onto are exactly the ones it was counted from.
 #[must_use]
 pub fn mentions(claim: &str, term: &str) -> bool {
     let mut found = false;
@@ -195,8 +166,6 @@ pub fn mentions(claim: &str, term: &str) -> bool {
 struct Counter {
     reviews: u64,
     terms: HashMap<String, u64>,
-    /// The largest count ever dropped. A term absent from `terms` was used by at most this
-    /// many reviews, which is what the other side is charged with when it lacks a term.
     forgotten: u64,
 }
 
@@ -224,9 +193,6 @@ impl Counter {
         }
     }
 
-    /// Keeps the commonest half. A term that comes back after being dropped starts again
-    /// from one, so what survives is an undercount rather than an estimate, and a term used
-    /// by many reviewers is almost never in the half that goes.
     fn forget(&mut self) {
         let mut kept: Vec<(String, u64)> = self.terms.drain().collect();
         kept.sort_unstable_by(|(left_term, left), (right_term, right)| {
@@ -240,7 +206,6 @@ impl Counter {
     }
 }
 
-/// Most clearly distinctive first.
 #[expect(
     clippy::cast_precision_loss,
     reason = "review counts are far below 2^53"
@@ -258,7 +223,6 @@ fn distinctive(
         .terms
         .iter()
         .filter(|(_, here)| **here >= FEWEST_REVIEWS)
-        // The row's own name says nothing new alone. In a phrase ("no bugs") it does.
         .filter(|(term, _)| !own_words.iter().any(|word| word == *term))
         .filter(|(term, here)| {
             let counted = everywhere.get(term.as_str()).copied().unwrap_or(**here);
@@ -269,8 +233,6 @@ fn distinctive(
             (delta >= AT_LEAST_TWICE && z >= CLEARLY).then_some((z, term.as_str(), here))
         })
         .collect();
-    // On a dead heat the phrase beats the word: "frame drops" and "drops" seen by exactly the
-    // same reviewers are one finding, and the phrase is the one that names it.
     scored.sort_by(|left, right| {
         right
             .0
@@ -285,9 +247,6 @@ fn distinctive(
         if shown.len() == TERMS_SHOWN {
             break;
         }
-        // "full price" and "full" say one thing, so the phrase takes the word's place unless clearly
-        // rarer. A phrase a modifier turns takes it at half: "no microtransactions" said by half of
-        // those praising "microtransactions" is what the word meant. "no micro" goes the same way.
         if let Some(at) = shown
             .iter()
             .position(|kept| shares_a_word(&kept.text, term))
@@ -300,15 +259,11 @@ fn distinctive(
             {
                 term.clone_into(&mut kept.text);
                 kept.reviews = reviews;
-                // The phrase that took the place of "micro transactions" also holds "no micro". A
-                // term that is part of another shown term is one finding.
                 let whole = term.to_owned();
                 shown.retain(|other| other.text == whole || !shares_a_word(&other.text, &whole));
             }
             continue;
         }
-        // "listened", "listening" and "listens" are one thing said three ways. The form more
-        // reviewers used takes the place.
         if let Some(kept) = shown
             .iter_mut()
             .find(|kept| one_word_inflected(&kept.text, term))
@@ -319,9 +274,6 @@ fn distinctive(
             }
             continue;
         }
-        // にほ, ほん and んご used by the same reviewers are one word, にほんご, cut into the
-        // pairs the counter works in for a script it has no dictionary for. Joined back up
-        // where the pairs overlap.
         if let Some(kept) = shown
             .iter_mut()
             .find(|kept| nearly(reviews, kept.reviews) && overlaps(&kept.text, term))
@@ -339,9 +291,6 @@ fn distinctive(
     shown
 }
 
-/// The pairs arrive in an order unrelated to the word, so にほんごがない can come out as にほん and んごがない.
-/// Two runs that overlap by a character and were said by the same reviewers are one word. A run
-/// taken into another is emptied where it stands and dropped at the end, so none moves mid-walk.
 fn coalesce(shown: &mut Vec<Term>) {
     for at in 0..shown.len() {
         while let Some(other) = (0..shown.len()).find(|&other| {
@@ -363,13 +312,10 @@ fn coalesce(shown: &mut Vec<Term>) {
     shown.retain(|term| !term.text.is_empty());
 }
 
-/// Within a twentieth of each other, which is what "the same reviewers" means once a few of them
-/// have phrased a thing two ways.
 const fn nearly(left: u64, right: u64) -> bool {
     left * 20 >= right * 19 && right * 20 >= left * 19
 }
 
-/// A term list holding one is a defect, which the diagnostic that asks this checks for.
 #[must_use]
 pub fn turns_what_follows(term: &str) -> bool {
     MODIFIERS.contains(&term)
@@ -381,9 +327,6 @@ fn turned_by_a_modifier(term: &str) -> bool {
         .is_some_and(|first| MODIFIERS.contains(&first))
 }
 
-/// "price tag" and "tag" are one finding, and so are "no micro" and "no micro transactions".
-/// "full price" and "price tag" are two. A Chinese pair is written solid, so its words are its
-/// substrings: 操作手感 holds 操作 the way "price tag" holds "tag".
 fn shares_a_word(left: &str, right: &str) -> bool {
     if left.chars().all(is_han) && right.chars().all(is_han) {
         return left.contains(right) || right.contains(left);
@@ -398,14 +341,8 @@ fn shares_a_word(left: &str, right: &str) -> bool {
             && (long.starts_with(&format!("{short} ")) || long.ends_with(&format!(" {short}"))))
 }
 
-/// The endings two inflections of one word may differ by. Deliberately short: "d" alone would
-/// make "car" and "card" one word, and "y" alone would make "part" and "party" one, so a
-/// plural in -ies is the one pair allowed to differ on both sides.
 const ENDINGS: &[&str] = &["", "s", "es", "ed", "ing"];
 
-/// Whether two words share three bytes and then differ only by endings from `ENDINGS`.
-///
-/// Public so a diagnostic can ask it of every counted page, to check the rule at real size.
 #[must_use]
 pub fn one_word_inflected(left: &str, right: &str) -> bool {
     if left == right {
@@ -434,8 +371,6 @@ const fn is_hangul(ch: char) -> bool {
     matches!(ch as u32, 0xAC00..=0xD7AF)
 }
 
-/// Longest first, so 으로 comes off before 로 would be looked for, and a word that is nothing but a
-/// particle keeps itself.
 const HANGUL_PARTICLES: [&str; 26] = [
     "에서는",
     "에서도",
@@ -465,7 +400,6 @@ const HANGUL_PARTICLES: [&str; 26] = [
     "만",
 ];
 
-/// A longer ending is listed before any shorter one it ends with, so it comes off first.
 const HANGUL_ENDINGS: [&str; 30] = [
     "했습니다",
     "됐습니다",
@@ -513,8 +447,6 @@ fn without_suffix<'a>(word: &'a str, suffixes: &[&str]) -> &'a str {
         .unwrap_or(word)
 }
 
-/// Chinese is cut into words, and two of its words that share an end character (游戏性 and 性能)
-/// are two words, not a run to join.
 fn overlaps(run: &str, pair: &str) -> bool {
     let mut chars = pair.chars();
     let (Some(first), Some(second), None) = (chars.next(), chars.next(), chars.next()) else {
@@ -544,9 +476,6 @@ fn joined(run: &str, pair: &str) -> String {
     }
 }
 
-/// Half a count is added to every cell, so a term absent from one side is very unlikely rather
-/// than impossible, and a term seen five times against none cannot outrank one seen three hundred
-/// times against ten.
 #[expect(
     clippy::cast_precision_loss,
     reason = "review counts are far below 2^53"
@@ -561,10 +490,6 @@ fn log_odds(here: u64, of: u64, there: u64, of_other: u64) -> (f64, f64) {
     (delta, sigma)
 }
 
-/// Each language's odds are its own praise against its own complaints, so a language leaning one
-/// way cannot make its words distinctive. A term absent from a counter is unused on this side and,
-/// on the other, used by as many reviews as the counter may have forgotten, which errs against
-/// showing it.
 fn pooled_log_odds(term: &str, by_language: &[(&Counter, &Counter)]) -> (f64, f64) {
     let (mut weight, mut weighted) = (0.0, 0.0);
     for (this, other) in by_language {
@@ -585,22 +510,15 @@ fn pooled_log_odds(term: &str, by_language: &[(&Counter, &Counter)]) -> (f64, f6
     (delta, delta * weight.sqrt())
 }
 
-/// A run of Chinese is cut into words by a dictionary first, and a run of Japanese into
-/// pairs of adjacent characters, the best that can be done without one. Reused across claims so a
-/// corpus of millions does not allocate a buffer per word.
 #[derive(Debug, Default)]
 struct Terms {
     word: String,
     previous: String,
-    /// The modifier before `previous`, when there was one: "no" in "no micro transactions",
-    /// so that the negation reaches the pair it was said about and not only the word after it.
     turning: String,
     pair: String,
     run: String,
 }
 
-/// The Chinese dictionary, loaded on the first Chinese claim and kept, with the words of
-/// the trade added: a general dictionary cuts 掉帧 into 掉 and 帧.
 fn segmenter() -> &'static jieba_rs::Jieba {
     static JIEBA: std::sync::LazyLock<jieba_rs::Jieba> = std::sync::LazyLock::new(|| {
         let mut jieba = jieba_rs::Jieba::new();
@@ -612,8 +530,6 @@ fn segmenter() -> &'static jieba_rs::Jieba {
     &JIEBA
 }
 
-/// Words a general Chinese dictionary does not know. Without them the segmenter hands back single
-/// characters, and a single character is heard only in a pair.
 const HAN_LEXICON: [&str; 72] = [
     "掉帧",
     "帧数",
@@ -689,8 +605,6 @@ const HAN_LEXICON: [&str; 72] = [
     "跳票",
 ];
 
-/// Words that turn the Chinese word after them: 不好 is "not good" and 太贵 is "too
-/// expensive", and neither half says it alone.
 const HAN_MODIFIERS: [&str; 11] = [
     "不", "没", "无", "太", "很", "更", "最", "超", "不太", "不够", "超级",
 ];
@@ -703,8 +617,6 @@ impl Terms {
         self.run.clear();
 
         for ch in claim.chars() {
-            // Korean is written with spaces between words, so it goes the way of a spaced
-            // script and only its particles need taking off. The other scripts here do not.
             if crate::claims::writes_without_spaces(ch) && !is_hangul(ch) {
                 self.close_word(&mut visit);
                 self.previous.clear();
@@ -718,13 +630,9 @@ impl Terms {
                     self.word.push(lower);
                 }
             } else if (ch == '\'' || ch == '\u{2019}') && !self.word.is_empty() {
-                // "don't" is one word, and the curly apostrophe phones type is the same one.
                 self.word.push('\'');
             } else {
                 self.close_word(&mut visit);
-                // A pair of words straddling a comma or a bracket is not a phrase anybody
-                // used. Only a space carries the chain on, and a hyphen, because "full-price"
-                // and "full price" are the same two words.
                 if !ch.is_whitespace() && ch != '-' {
                     self.previous.clear();
                     self.turning.clear();
@@ -735,18 +643,11 @@ impl Terms {
         self.close_word(&mut visit);
     }
 
-    /// A run of Chinese alone goes through the dictionary, since a pair straddling two words (作手
-    /// out of 操作手感) is not a word anybody used. A run holding kana keeps the pairs of
-    /// characters: a Japanese sentence through the Chinese dictionary is cut wrongly with
-    /// confidence.
     fn close_run(&mut self, visit: &mut impl FnMut(&str)) {
         if self.run.is_empty() {
             return;
         }
         if self.run.chars().all(is_han) {
-            // The word a pair starts from, and whether it is a modifier, because modifiers
-            // stack: 不太友好 is "not too friendly", and a pair starting from the last of them
-            // alone would say the opposite.
             let mut previous = String::new();
             let mut modifying = false;
             let mut previous_lone = false;
@@ -766,9 +667,6 @@ impl Terms {
                     previous.clear();
                     continue;
                 }
-                // A lone character is heard in the pair it makes with the one before it. Two in a
-                // row are a word the dictionary lacks, so they pair. One before a whole word is
-                // the tail of something and leads no pair.
                 let whole = word.chars().count() >= 2;
                 if whole {
                     visit(word);
@@ -790,8 +688,6 @@ impl Terms {
                     self.pair.clear();
                     self.pair.push(before);
                     self.pair.push(ch);
-                    // A filler pair breaks the chain as a filler word does, so 没有中文 yields
-                    // 中文 and not the bridge 有中 as well.
                     if filler().contains(self.pair.as_str()) {
                         last = None;
                         continue;
@@ -809,13 +705,9 @@ impl Terms {
         if word.is_empty() {
             return;
         }
-        // 그래픽이, 그래픽은 and 그래픽도 are "graphics" with a particle on the end, one
-        // word to a reader and three to a counter until the particle comes off.
         if word.chars().all(is_hangul) {
             word = without_particle(word);
         }
-        // "hits 60 fps" must not yield "hits fps": a word not worth counting still breaks
-        // the chain of pairs.
         if word.chars().count() < 2 || word.chars().all(|ch| ch.is_ascii_digit()) {
             self.word.clear();
             self.previous.clear();
@@ -831,9 +723,6 @@ impl Terms {
                 self.pair.push(' ');
                 self.pair.push_str(word);
                 visit(&self.pair);
-                // "no micro transactions": the modifier reaches over a pair as well as a word,
-                // because "micro transactions" shown in praise beside "no micro" would read as the
-                // opposite of what was said.
                 if !self.turning.is_empty() {
                     self.pair.insert(0, ' ');
                     self.pair.insert_str(0, &self.turning);
@@ -841,9 +730,6 @@ impl Terms {
                 }
             }
         }
-        // A pair ends on a content word and starts on one, or on the few function words that
-        // change what follows: "not worth" and "on sale" are findings, "worth it" and "is
-        // great" are not.
         self.turning.clear();
         if kind == Word::Content && kind_of(&self.previous) == Word::Modifier {
             self.turning.push_str(&self.previous);
@@ -858,11 +744,8 @@ impl Terms {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Word {
-    /// Says something: counted alone and in pairs.
     Content,
-    /// Says nothing alone but turns what follows: "not", "no", "too", "on".
     Modifier,
-    /// Says nothing and is counted nowhere: "the", "is", "game".
     Filler,
 }
 
@@ -876,9 +759,6 @@ fn kind_of(word: &str) -> Word {
     }
 }
 
-/// Subject names in the library's languages, kept off the subject's rows as the English label is.
-/// Read from the corpus rather than translated: the term most of a language's reviews about a
-/// subject use is its name there (`subject-names`, an example). Nouns and common inflections only.
 const ALSO_CALLED: &[(&str, &[&str])] = &[
     (
         "performance",
@@ -1442,11 +1322,7 @@ const ALSO_CALLED: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The contractions are here because a review negates with them far more often than with "not". The
-/// rest are the same word in the library's languages, read from what pages already show. Japanese
-/// and Chinese negate inside the word and are handled where those scripts are cut.
 const MODIFIERS: &[&str] = &[
-    // English, including the contractions a review actually uses.
     "no",
     "not",
     "never",
@@ -1470,7 +1346,6 @@ const MODIFIERS: &[&str] = &[
     "shouldn't",
     "isn't",
     "wasn't", //
-    // German.
     "nicht",
     "kein",
     "keine",
@@ -1479,14 +1354,12 @@ const MODIFIERS: &[&str] = &[
     "nie",
     "zu",
     "sehr", //
-    // Russian and Ukrainian.
     "не",
     "нет",
     "без",
     "нельзя",
     "слишком",
     "очень", //
-    // Spanish and Portuguese.
     "sin",
     "sem",
     "não",
@@ -1494,33 +1367,24 @@ const MODIFIERS: &[&str] = &[
     "demasiado",
     "muy",
     "muito", //
-    // French.
     "pas",
     "sans",
     "jamais",
     "trop", //
-    // Italian.
     "non",
     "senza",
     "mai",
     "troppo", //
-    // Polish and Czech.
     "nie",
     "bez",
     "zbyt", //
-    // Turkish.
     "değil",
     "yok",
     "çok", //
-    // Korean, which is written with spaces and negates with a word of its own.
     "안",
     "못",
 ];
 
-/// Function words, and the handful that are function words in a Steam review. Sentiment words are
-/// not here: "great" fails the ownership bar by itself, and "worth" is what the price subject is
-/// made of. The Chinese single characters are particles the dictionary leaves standing alone: 了 and
-/// 的 would otherwise pair with every word before them.
 const FILLER: &str = "\
 the a an and or but if so as of to in at by for from with into onto about over under than \
 then that this these those there here it its it's is are was were be been being am i i'm i've \
@@ -1597,7 +1461,6 @@ mod tests {
 
     #[test]
     fn apostrophes_stay_inside_a_word_and_case_is_folded() {
-        // "don't" turns what follows and says nothing alone, so the pair is where it shows.
         assert_eq!(terms("Don’t BUY it"), ["buy", "don't buy"]);
     }
 
@@ -1628,7 +1491,6 @@ mod tests {
                 "no micro transactions",
             ]
         );
-        // Only over the pair straight after it: the turn does not carry a word further.
         assert_eq!(
             terms("no frame rate drops"),
             [
@@ -1641,7 +1503,6 @@ mod tests {
                 "rate drops",
             ]
         );
-        // A modifier before a modifier does not stack into a triple of function words.
         assert_eq!(terms("not too hard"), ["hard", "too hard"]);
     }
 
@@ -1675,9 +1536,6 @@ mod tests {
         assert!(praised.contains(&"no microtransactions"), "{praised:?}");
         assert!(!praised.contains(&"microtransactions"), "{praised:?}");
 
-        // Written as two words, the negation has to reach the pair, and the phrase cut off at
-        // "no micro" must not be what is shown when most of those reviewers went on to say
-        // "transactions".
         let mut said = Said::new(1);
         for review in 0..100 {
             said.note(
@@ -1702,24 +1560,16 @@ mod tests {
 
     #[test]
     fn chinese_is_cut_into_words_and_a_lone_character_is_heard_only_in_its_pair() {
-        // 很 turns 好 the way "very" turns "good"; 卡 alone is a syllable.
         assert_eq!(terms("画面很好 lags 卡"), ["画面", "很好", "lags"]);
-        // Two words and the pair they make, written solid. The pair is what a reader wants
-        // where the two are one thing (操作手感, "the feel of the controls").
         assert_eq!(
             terms("操作手感不错"),
             ["操作", "手感", "操作手感", "不错", "手感不错"]
         );
-        // A particle ends the chain, so nothing pairs across 了.
         assert_eq!(terms("画面太差了"), ["画面", "太差", "画面太差"]);
-        // Modifiers stack, and the pair keeps all of them: "not too friendly" is not "too
-        // friendly".
         assert_eq!(terms("不太友好"), ["友好", "不太友好"]);
-        // A lone character is heard in the pair it makes with what comes before it.
         assert_eq!(terms("帧数很低"), ["帧数", "很低"]);
         assert_eq!(terms("画面渣"), ["画面", "画面渣"]);
         assert_eq!(terms("超好玩"), ["好玩", "超好玩"]);
-        // The words of the trade are cut as words: 上手 is "to get the hang of", not "up hand".
         assert_eq!(terms("上手难度"), ["上手", "难度", "上手难度"]);
         assert_eq!(terms("掉帧严重"), ["掉帧", "严重", "掉帧严重"]);
     }
@@ -1736,7 +1586,6 @@ mod tests {
         assert_eq!(terms("스토리에서는"), ["스토리"]);
         assert_eq!(terms("환불했습니다"), ["환불"]);
         assert_eq!(terms("환불하고"), ["환불"]);
-        // A word that is nothing but a particle keeps itself.
         assert_eq!(terms("이가"), ["이가"]);
     }
 
@@ -1775,7 +1624,6 @@ mod tests {
                 "{subject} is not on the sheet"
             );
             for name in *names {
-                // A name the counter would never produce as a term can never be kept off.
                 let mut cut = Vec::new();
                 each_term(name, |term| cut.push(term.to_owned()));
                 if !cut.iter().any(|term| term == name) {
@@ -1800,7 +1648,6 @@ mod tests {
         let found = said.finish(&[("story", "Story and writing")]);
         let praised: Vec<&str> = found[0].praised.iter().map(|t| t.text.as_str()).collect();
         assert!(!praised.contains(&"сюжет"), "{praised:?}");
-        // The phrase keeps the name, as "no bugs" keeps "bugs": it says more than the row.
         assert!(
             praised.iter().any(|term| term.contains("отличный")),
             "{praised:?}"
@@ -1809,9 +1656,6 @@ mod tests {
 
     #[test]
     fn a_language_that_leans_one_way_does_not_make_its_words_distinctive() {
-        // Spanish speakers praise the story three times as often as they complain about it, and
-        // call it "historia" either way. Against the whole other side the word is about three times
-        // likelier in praise. Within Spanish it is even.
         let mut said = Said::new(1);
         for turn in 0..120 {
             if turn % 4 == 0 {
@@ -1835,7 +1679,6 @@ mod tests {
             !praised.contains(&"historia"),
             "a Spanish word stood out for being Spanish: {praised:?}"
         );
-        // What English complaints say and English praise does not is still found.
         let criticised: Vec<&str> = found[0]
             .criticised
             .iter()
@@ -1874,7 +1717,6 @@ mod tests {
             criticised.iter().any(|t| t.contains("crashed")),
             "{criticised:?}"
         );
-        // Said equally often on both sides, so it says nothing about either.
         for common in ["the", "game", "the game"] {
             assert!(!praised.contains(&common), "{praised:?}");
             assert!(!criticised.contains(&common), "{criticised:?}");
@@ -1887,7 +1729,6 @@ mod tests {
             .find(|t| t.text.contains("stutters"))
             .unwrap();
         assert_eq!(stutters.reviews, 40);
-        // The commoner complaint stands out more clearly than the rarer one.
         let crashed = found[0]
             .criticised
             .iter()
@@ -1934,7 +1775,6 @@ mod tests {
 
     #[test]
     fn a_subjects_label_and_its_names_elsewhere_are_never_findings_on_its_row() {
-        // The numbers keep each word apart, so every one of them stands alone.
         let mut said = Said::new(1);
         for review in 0..60 {
             for claim in ["pacing", "оптимизация", "stutter"] {
@@ -2005,9 +1845,6 @@ mod tests {
 
     #[test]
     fn of_two_forms_the_one_more_reviewers_used_is_shown_and_a_tie_keeps_the_clearer() {
-        // "server" stands out more clearly than "servers", which complaints use too, and fewer
-        // reviewers used it. "listening" and "listened" were used by as many, so the one that
-        // scores higher is kept.
         let mut said = Said::new(1);
         for review in 0..300 {
             let mut note = |polarity, word: &str| {
@@ -2049,8 +1886,6 @@ mod tests {
             text: text.to_owned(),
             reviews,
         };
-        // ほん and んご are too far apart in reviewers to join each other, and にほ takes ほん
-        // first. The run that makes is near enough to んご to take it as well.
         let mut shown = vec![term("ほん", 100), term("にほ", 96), term("んご", 94)];
         coalesce(&mut shown);
         assert_eq!(shown, [term("にほんご", 94)]);
@@ -2065,7 +1900,6 @@ mod tests {
 
     #[test]
     fn a_japanese_run_is_not_one_finding_with_a_kanji_pair_inside_it() {
-        // Only Chinese, cut into words by the dictionary, has words that are its substrings.
         assert!(!shares_a_word("画面", "画面がきれい"));
         assert!(shares_a_word("画面", "画面很好"));
     }
@@ -2096,8 +1930,6 @@ mod tests {
     #[test]
     fn two_forms_of_one_word_are_shown_once_in_the_form_more_reviewers_used() {
         let mut said = Said::new(1);
-        // The filler changes with the review so that no phrase survives the cut and the two
-        // forms of the word stand alone, which is the shape a real row has.
         for review in 0..200 {
             said.note(0, Polarity::Praise, &format!("{review} they are listening"));
             if review < 120 {
@@ -2232,9 +2064,6 @@ mod tests {
 
     #[test]
     fn a_word_of_the_language_is_not_a_finding_however_significant_its_lean() {
-        // "and" in 42% of a thousand praising reviews against 30% of five hundred complaining
-        // ones is a real difference and says nothing: praise runs longer. It fails the twice
-        // bar. A word used across every subject fails the ownership bar even where it leans.
         let (delta, _) = log_odds(420, 1000, 150, 500);
         let z = deviations(420, 1000, 150, 500);
         assert!(z >= CLEARLY, "{z}");
@@ -2265,8 +2094,6 @@ mod tests {
         let found = said.finish(&subjects);
         let praised: Vec<&str> = found[0].praised.iter().map(|t| t.text.as_str()).collect();
         assert!(praised.iter().any(|t| t.contains("combat")), "{praised:?}");
-        // "love" leans entirely to praise and clears every bar but one: it is a fifth of
-        // all its uses, one subject each, so it belongs to none of them.
         assert!(!praised.iter().any(|t| t.contains("love")), "{praised:?}");
         assert!(!praised.iter().any(|t| t.contains("you")), "{praised:?}");
     }
@@ -2328,9 +2155,6 @@ mod tests {
             .iter()
             .map(|t| t.text.as_str())
             .collect();
-        // 没有 is "there is no", a function word, and no pair bridges it to the noun. The
-        // two words after it were said by exactly the same reviewers, so the phrase stands
-        // for both of them, as "full price" stands for "full".
         assert_eq!(criticised, ["中文配音"]);
     }
 

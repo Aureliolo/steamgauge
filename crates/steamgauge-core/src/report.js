@@ -1,5 +1,3 @@
-// Inlined into the page. The report is readable with scripting off: every panel is a real
-// table row and every long review is fully present in the markup, so this only adds folding.
 (() => {
   const root = document.documentElement;
   const Stored = 'steamgauge-theme';
@@ -34,8 +32,6 @@
     }
   }
 
-  // Each category row is followed by its own panel row, so the two move together or the
-  // evidence ends up under somebody else's number.
   function pairs(body) {
     const out = [];
     const rows = body.querySelectorAll('tr.row');
@@ -55,8 +51,6 @@
     if (raw !== null) {
       return Number.parseFloat(raw);
     }
-    // The name cell also holds a warning mark and a sentence meant only for a screen reader,
-    // so the name is taken off the row, which carries it exactly.
     if (index === 0) {
       const name = row.getAttribute('data-name');
       if (name !== null) {
@@ -89,8 +83,6 @@
 
   function sortBy(table, header, index) {
     const [body] = table.tBodies;
-    // A first click on a number sorts largest first, which is what anyone reading a
-    // rate wants. A first click on a name sorts A to Z.
     const numeric = header.classList.contains('num');
     const current = header.getAttribute('aria-sort');
     const descending = current === 'none' ? numeric : current === 'ascending';
@@ -110,8 +102,6 @@
     }
   }
 
-  // Every row that names a category, in the cross-game matrix and in each game's table, with
-  // the evidence panel that has to move with it.
   function named() {
     const out = [];
     const tables = document.querySelectorAll('table.categories, table.matrix');
@@ -121,8 +111,6 @@
         return;
       }
       Array.prototype.forEach.call(body.rows, (row) => {
-        // The rendered cell carries a warning mark and text meant only for a screen
-        // reader, so the name is read off the row rather than out of it.
         const name = row.getAttribute('data-name');
         if (name === null) {
           return;
@@ -152,8 +140,6 @@
       const matched = {};
       for (const entry of rows) {
         const hit = query === '' || entry.name.indexOf(query) !== -1;
-        // A class rather than the hidden attribute, which already means "folded away" on
-        // these rows. Printing opens everything folded and must not undo a filter with it.
         entry.row.classList.toggle('filtered-out', !hit);
         if (entry.panel) {
           entry.panel.classList.toggle('filtered-out', !hit);
@@ -186,8 +172,7 @@
     form.hidden = false;
   }
 
-  // Nobody can open a fold on paper. The stylesheet handles the rows and the clipped text,
-  // but a closed <details> is hidden by the browser itself and no author rule reaches it.
+  // A closed <details> is hidden by the browser itself, which no print rule reaches.
   function unfoldToPrint() {
     let reopened = [];
     globalThis.addEventListener('beforeprint', () => {
@@ -207,8 +192,6 @@
     });
   }
 
-  // A link to one category's evidence has to arrive with that evidence open, or it lands on
-  // a row that looks exactly like every other row.
   function openWhatTheAddressAsksFor() {
     const id = globalThis.location.hash.replace('#', '');
     if (!id) {
@@ -218,9 +201,6 @@
     if (!panel?.classList.contains('panel')) {
       return;
     }
-    // A narrowed page has this row off screen entirely, and scrolling to something with no
-    // box is the same as doing nothing. Being asked for a category is a good enough reason
-    // to stop hiding it.
     if (panel.classList.contains('filtered-out')) {
       const input = document.querySelector('[data-filter-input]');
       if (input) {
@@ -239,8 +219,6 @@
   }
 
   function setUp() {
-    // Tells the stylesheet that folding is available. Everything folded is fully present in
-    // the markup, so a page without scripting is longer rather than incomplete.
     root.classList.add('js');
     applyStored();
 
@@ -252,8 +230,6 @@
       });
     }
 
-    // Panels start closed only once scripting is known to work. Without this a reader with
-    // no scripting would face rows that can never be opened.
     const rows = document.querySelectorAll('[data-expands]');
     Array.prototype.forEach.call(rows, (row) => {
       const id = row.getAttribute('data-expands');
@@ -264,8 +240,6 @@
       }
       panel.hidden = true;
 
-      // A real button inside the row header rather than a role on the row itself: the row
-      // has to stay a row, or its cells stop being cells for anyone listening to the page.
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'disclose';
@@ -276,11 +250,7 @@
       }
       head.appendChild(button);
 
-      // Listened for on the row, so the whole row stays a target and the button's own
-      // keyboard activation arrives here as one click rather than two.
       row.addEventListener('click', () => {
-        // Reading a table of rates means selecting numbers out of it, and a drag that ends
-        // inside a row is somebody copying a figure rather than asking to fold it away.
         const selection = globalThis.getSelection();
         if (selection && String(selection).length > 0) {
           return;
@@ -309,7 +279,6 @@
       });
     });
 
-    // After the panels, which decide for themselves whether they start open.
     const form = document.querySelector('[data-filter]');
     if (form?.querySelector('[data-filter-input]')) {
       narrow(form);

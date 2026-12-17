@@ -52,13 +52,9 @@ HERE = Path(__file__).resolve().parent
 FloatArray = npt.NDArray[np.floating[Any]]
 IntArray = npt.NDArray[np.integer[Any]]
 BoolArray = npt.NDArray[np.bool_]
-# One threshold per predicted class, or None where no threshold keeps the promise.
 Thresholds = dict[int, float | None]
 Interval = tuple[float, float]
 
-# Below this many calibration predictions a class cannot support a threshold of its own: the
-# quantile would be fitted on a handful of claims and would not survive the next game. Those
-# classes share one, which is the clustered form of the same construction.
 LONELY = 40
 
 P_GRID = (0.3, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0)
@@ -104,11 +100,6 @@ def softmax(logits: FloatArray) -> FloatArray:
 
 
 def p_norm_max_logit(logits: FloatArray, p: float) -> FloatArray:
-    """The logit vector divided by its p-norm, then the largest entry.
-
-    Normalising fixes confidence estimators whose ordering is worse than their accuracy
-    (arXiv:2305.15508).
-    """
     norm = np.power(np.power(np.abs(logits), p).sum(axis=1, keepdims=True), 1.0 / p)
     return (logits / np.maximum(norm, 1e-12)).max(axis=1)
 
@@ -128,36 +119,22 @@ def scores_of(logits: FloatArray) -> dict[str, FloatArray]:
 
 
 def augrc(confidence: FloatArray, correct: FloatArray) -> float:
-    """The share of all claims that are answered and wrong, averaged over every coverage.
-
-    Unlike AURC it does not divide by how much was answered, so the low-coverage end cannot
-    dominate.
-    """
     ranked = correct[np.argsort(-confidence)]
     undetected = np.cumsum(1.0 - ranked) / len(ranked)
     return float(undetected.mean()) if len(ranked) else 0.0
 
 
 def aurc(confidence: FloatArray, correct: FloatArray) -> float:
-    """Selective risk averaged over every coverage, kept for comparison with AUGRC."""
     return area_under_risk_coverage(confidence, correct)
 
 
 def cut_points(score: FloatArray) -> IntArray:
-    """The sizes at which a threshold can actually stop, given ties in the score.
-
-    Tied claims are answered or declined together, so a rank inside a tie has no threshold.
-    """
     ordered = np.sort(score)[::-1]
     boundary = np.flatnonzero(ordered[:-1] > ordered[1:]) + 1
     return np.append(boundary, len(ordered))
 
 
 def most_coverage(score: FloatArray, correct: FloatArray, floor: float) -> float | None:
-    """The lowest threshold whose answers are right at least `floor` of the time.
-
-    `None` when no threshold reaches the floor, rather than a number that does not keep it.
-    """
     if not len(score):
         return None
     order = np.argsort(-score)
@@ -177,11 +154,6 @@ def mondrian(
     floor: float,
     classes: Sequence[str],
 ) -> Thresholds:
-    """One threshold per subject, and one shared by the subjects too rare to fit their own.
-
-    The floor is held per subject, not overall: one overall floor is met by answering the head
-    and abstaining on the whole tail, which a per-subject floor cannot do.
-    """
     thresholds: Thresholds = {}
     lonely: list[int] = []
     for index in range(len(classes)):
@@ -199,7 +171,6 @@ def mondrian(
 
 
 def answered_by(thresholds: Thresholds, score: FloatArray, predicted: IntArray) -> BoolArray:
-    """Which claims a per-subject rule answers. A subject with no threshold answers nothing."""
     line = np.array(
         [
             thresholds.get(int(index)) if thresholds.get(int(index)) is not None else np.inf
@@ -251,11 +222,6 @@ def share(row: Mapping[str, Any]) -> str:
 def by_subject(
     answered: BoolArray, predicted: IntArray, correct: FloatArray, classes: Sequence[str]
 ) -> dict[str, dict[str, Any]]:
-    """What each policy does subject by subject.
-
-    A per-subject floor can still silence a subject outright when no threshold makes its
-    predictions right often enough, which a coverage average hides.
-    """
     rows: dict[str, dict[str, Any]] = {}
     for index, name in enumerate(classes):
         mine = predicted == index
@@ -278,7 +244,6 @@ def game_interval(
     draws: int,
     rng: np.random.Generator,
 ) -> tuple[Interval, Interval]:
-    """A percentile interval that resamples whole games, because claims are not independent."""
     games = sorted(set(app_ids))
     where = {game: np.flatnonzero(app_ids == game) for game in games}
     coverages: list[float] = []
@@ -296,10 +261,6 @@ def game_interval(
 
 
 def pooled_folds(paths: Iterable[Path]) -> tuple[FloatArray, IntArray, IntArray, list[str]]:
-    """Every fold's held-out logits, checked for a game answered by a model that trained on it.
-
-    A game in two folds was trained on by one of them, so its answers would not be held out.
-    """
     parts = [np.load(path, allow_pickle=False) for path in sorted(paths)]
     if not parts:
         msg = "no fold logits found"

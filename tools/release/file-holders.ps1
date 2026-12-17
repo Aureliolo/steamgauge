@@ -1,6 +1,3 @@
-# Names every process that holds a file, by asking the Restart Manager: the same question the
-# setup program asks before it closes whatever holds the installed program. Prints one line per
-# process, its id, its name and the command it was started with, or a line saying none holds it.
 #   powershell -NoProfile -File file-holders.ps1 <file>
 param([Parameter(Mandatory)][string]$File)
 $ErrorActionPreference = 'Stop'

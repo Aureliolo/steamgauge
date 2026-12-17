@@ -1,9 +1,3 @@
-// Drives the desktop window in headless Chrome against a stand-in core: `stub.js` replaces the
-// `window.__TAURI__` bridge, so every page and control runs without a library, model or webview.
-// Every page and state is walked light and dark and at the narrowest width, each held to WCAG 2.2 A and AA
-// by axe-core (`npm ci` in tools/ first). `--shots` saves a picture of each. Chrome is found through CHROME_PATH.
-//
-//   node tools/app-check/check.mjs [--shots <folder>]
 import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -23,11 +17,9 @@ const TYPES = {
 
 const shotsAt = process.argv.indexOf('--shots');
 const shots = shotsAt === -1 ? null : resolve(process.argv[shotsAt + 1]);
-// `--pages` keeps each stop's rendered page so the words the window shows can be checked as prose.
 const pagesAt = process.argv.indexOf('--pages');
 const pages = pagesAt === -1 ? null : resolve(process.argv[pagesAt + 1]);
 
-// Serves only the window's folder, with the stand-in loaded ahead of its script.
 const server = createServer(async (request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
   try {
@@ -61,7 +53,6 @@ const server = createServer(async (request, response) => {
 await once(server.listen(0, '127.0.0.1'), 'listening');
 const page = `http://127.0.0.1:${server.address().port}/index.html`;
 
-// Runs in the page and returns every failure, not just the first.
 const PROBE = `(async function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -87,8 +78,6 @@ const PROBE = `(async function () {
   var fits = function () { var stage = document.getElementById('stage'); return stage.scrollWidth <= stage.clientWidth + 1; };
 
   await pause(400);
-  // The window's one formatter, asked of the page's own module, row for row of the core's tests
-  // of \`figure_text::percent\` and \`percent_range\`.
   var common = await import('/common.js');
   var shareRows = [
     [0, '0%'], [0.0001, '<0.1%'], [0.001, '0.1%'], [0.0045, '0.5%'], [0.0125, '1.3%'], [0.09, '9%'],
@@ -530,7 +519,6 @@ const PROBE = `(async function () {
   check('the comparison is not of the selected games',
     document.querySelectorAll('#compare-head th.game-col').length === 2);
   check('a subject nobody raises is in the comparison', !/VR/.test($('#compare-rows').textContent));
-  // Story is raised by 20% and 30% of the two games' read reviews, performance by 27% and 12%.
   check('subjects are not ranked by how often the games raise them on average',
     $('#compare-rows tr th').textContent === 'Story');
   check('a share of a subject\\'s reviews goes past the whole', !/\\d{3,}%/.test($('#compare-rows').textContent));
@@ -577,11 +565,9 @@ const PROBE = `(async function () {
   check('a mean of each game\\'s split counts a game with too few when not asked to',
     !/counting games with fewer than 30/.test($('#group-rows').textContent));
   var firstSubject = function () { return $('#group-rows tr th').textContent; };
-  // Story is raised by 20% and 30% of the two games' reviews, performance by 27% and 12%.
   check('each game does not weigh the same at first', firstSubject() === 'Story');
   $('#group-weight input[value="every_review"]').click();
   await pause();
-  // Added up, performance is raised by 4,600 of 20,000 reviews and story by 4,500.
   check('counting every review the same does not let the larger game decide', firstSubject() === 'Performance');
   check('a group\\'s rate with an interval narrower than a tenth does not stand alone',
     $('#group-rows tr:first-child td.cell .rate').textContent === '23%' &&
@@ -893,8 +879,6 @@ const PROBE = `(async function () {
   check('a month\\'s bar is not held to a column\\'s width',
     Number($('#timeline-svg .bar').getAttribute('width')) <= 56);
 
-  // Alpha's seven updates: one posted before its first month, one alone, three within four
-  // days of each other, one with too few reviews either side, one held only nine days after.
   check('the timeline does not draw each update it holds a month for',
     document.querySelectorAll('#timeline-svg .update-line').length === 6);
   var lines = Array.prototype.slice.call(document.querySelectorAll('#timeline-svg .update-line'));
@@ -1045,7 +1029,6 @@ const PROBE = `(async function () {
     intervalTitles.filter(function (title) { return !/20\\.1%|^2,000,000/.test(title); }).every(function (title) {
       return /likely between \\d+% and \\d+% of/.test(title); }) && intervalTitles.length === 4);
   check('the timeline does not follow the kind chosen', /Aug 2025: 60 reviews/.test($('#timeline-svg').textContent));
-  // That kind's timeline runs from July to September 2025, which holds one of Alpha's updates.
   check('the updates are not marked on one kind\\'s timeline',
     document.querySelectorAll('#timeline-svg .update-line').length === 1 &&
     document.querySelectorAll('#update-strip .update-mark').length === 1);
@@ -1159,15 +1142,10 @@ try {
     mobile: false,
     width: 1280,
   });
-  // A system whose own number format differs from the window's British English one.
   await send('Emulation.setLocaleOverride', { locale: 'de-CH' });
-  // Opens `url` afresh. The page about to be left is marked first, because right after a
-  // navigation it can still answer as ready and be checked in place of the new one.
   let loads = 0;
   const load = async (url) => {
     await evaluate('window.__left = true');
-    // A query of its own every time, so each load is a navigation and never a jump within the
-    // page that a reload could overtake.
     loads += 1;
     await send('Page.navigate', { url: `${url}${url.includes('?') ? '&' : '?'}load=${loads}` });
     for (let attempt = 0; attempt < 80; attempt += 1) {
@@ -1185,8 +1163,6 @@ try {
   await load(page);
 
   const answer = await evaluate(PROBE);
-  // The narrowest window the app allows, where the library's table is the first thing to
-  // run off the side.
   await send('Emulation.setDeviceMetricsOverride', {
     deviceScaleFactor: 1,
     height: 560,
@@ -1247,7 +1223,6 @@ try {
     shownBefore.forEach(function (put) { put(); });
     return wrong;
   })()`);
-  // At every width a window can have, the library's table fits its own frame with no sideways scrolling.
   const sideways = [];
   for (const width of [760, 900, 1080, 1180, 1220, 1280, 1366]) {
     // biome-ignore lint/performance/noAwaitInLoops: one window is resized per width, and each size has to be measured before the next replaces it.
@@ -1262,7 +1237,6 @@ try {
       await new Promise(function (done) { setTimeout(done, 250); });
       var frame = document.querySelector('#library .table-wrap');
       var fits = frame.scrollWidth <= frame.clientWidth + 1;
-      // Another system's fonts set the same columns wider; text spaced out stands in for them.
       document.querySelector('table.games').style.letterSpacing = '0.12em';
       document.querySelector('[data-go="library"]').click();
       await new Promise(function (done) { setTimeout(done, 250); });
@@ -1305,7 +1279,6 @@ try {
     if (!(beside.length > 0 && beside[0].top === stacks[0].top && stacks[0].left < stacks[1].right)) {
       wrong.push('the cockpit does not set two lanes side by side with what is new first on the left');
     }
-    // Each panel goes in the lane that leaves the two closest to level.
     var gap = parseFloat(getComputedStyle(document.getElementById('lane-left')).rowGap);
     var laid = async function (tall) {
       var panel = document.getElementById(tall).closest('.panel');
@@ -1458,8 +1431,6 @@ try {
       ',queued:at-10,started:at-5,ended:' +
       (state === 'done' ? 'at' : 'null') +
       '}])';
-    // Every page whole, rather than the window's height of it, and settled: a page caught part way
-    // through arriving is pictured faded, as nobody sees it.
     const unroll =
       "var still=document.createElement('style');still.textContent=" +
       "'*,*::before,*::after{animation:none!important;transition:none!important}';" +
@@ -1470,7 +1441,6 @@ try {
     const shoot = async (name) => {
       await sleep(400);
       unreachable.push(...(await audit(evaluate, name)));
-      // The words are the same in either scheme, so one copy is kept.
       if (pages && !name.endsWith('-dark')) {
         const html = await evaluate('document.documentElement.outerHTML');
         await writeFile(
@@ -1532,7 +1502,6 @@ try {
       await shoot(`storage-games-left-${scheme}`);
       await evaluate('document.querySelector(\'[data-go="library"]\').click()');
       await sleep(300);
-      // The table is drawn again after each tick, so each row is found afresh.
       for (const row of [0, 1]) {
         // biome-ignore lint/performance/noAwaitInLoops: the table is redrawn after each tick, so the second click must wait for the first.
         await evaluate(`document.querySelectorAll('#library-rows tr input')[${row}].click()`);
@@ -1710,7 +1679,6 @@ try {
   }
 
   socket.close();
-  // A data: or blob: address is the page's own memory, not a request that leaves the machine.
   const fetched = asked.filter(
     (url) =>
       !(

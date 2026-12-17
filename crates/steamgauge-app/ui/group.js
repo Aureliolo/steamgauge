@@ -1,7 +1,3 @@
-/* What players say across one group of games: each subject's share of reviews and its praise and
-   complaint over the group's read games, counted with each game weighing the same or with every
-   review weighing the same, and each game's own figures a click away. */
-
 import {
   button,
   ENOUGH_TO_LEAN,
@@ -200,9 +196,6 @@ function splitNote(game) {
 
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/* How the reviews raising a subject split, by the weighting shown, or null below the floor. Asked
-   to show thin splits, each game's mean takes every game raising the subject at all, where the
-   core's takes only those with enough. */
 function leaning(subject) {
   const figures = subject[weight];
   const raised = subject.games.reduce((sum, game) => sum + game.raised, 0);
@@ -232,8 +225,6 @@ function leaning(subject) {
   };
 }
 
-/* The share as a bar against the widest interval on the page, coloured by how the reviews raising
-   it lean, with the interval drawn across it. */
 function bar(figures, split, widest) {
   const track = make('span', 'interval-track');
   const fill = make('span', split.withheld === undefined ? 'split' : 'split plain');

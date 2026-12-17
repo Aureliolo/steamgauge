@@ -1,9 +1,3 @@
-//! A game's own announcements on Steam, and which of them are updates.
-//!
-//! Only the developer's own posts are asked for, since the same API carries press articles. Of each
-//! post the title, time, id and patch-notes flag are kept, and no text beyond its first character.
-//! Kept beside the reviews so pages show updates offline.
-
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -17,36 +11,25 @@ pub const FEED: &str = "steam_community_announcements";
 
 const PATCH_NOTES: &str = "patchnotes";
 
-/// Posts asked for in one page. Steam answers a game's whole history at once when asked for
-/// enough, and a game posting weekly for ten years has about five hundred.
 const PER_PAGE: u32 = 1_000;
 
-/// Pages asked for before the history is taken as complete, so an answer that never runs out
-/// cannot keep the client asking.
 const PAGES: usize = 20;
 
-/// A real title is a line. Anything longer is not a title.
 const TITLE_CHARACTERS: usize = 200;
 
-/// How close two posts of the same title are taken as one update posted twice: Steam lists a
-/// post again when a developer re-publishes it, and a game's page would mark both.
 const REPOSTED_WITHIN: i64 = 7 * 86_400;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Announcement {
-    /// Digits only, which is all its address is made from.
     pub gid: String,
     pub title: String,
-    /// Unix seconds.
     pub posted: i64,
     pub patch_notes: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Announcements {
-    /// When Steam was asked, in Unix seconds.
     pub asked: i64,
-    /// Oldest first.
     pub posts: Vec<Announcement>,
 }
 
@@ -64,17 +47,12 @@ impl Announcements {
         serde_json::from_slice(&std::fs::read(game_dir.join(FILE)).ok()?).ok()
     }
 
-    /// Replaces what was there only once the new file is written whole.
-    ///
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(&self, game_dir: &Path) -> Result<()> {
         crate::whole_file::write(&game_dir.join(FILE), &serde_json::to_vec(self)?)?;
         Ok(())
     }
 
-    /// Oldest first, each once.
     #[must_use]
     pub fn updates(&self) -> Vec<Update> {
         let mut found: Vec<Update> = Vec::new();
@@ -100,14 +78,11 @@ impl Announcements {
     }
 }
 
-/// Where a post is on Steam. Made from its id alone, never from an address the API hands back:
-/// Steam's store sends this on to the post on the game's own page.
 #[must_use]
 pub fn link(gid: &str) -> String {
     format!("https://store.steampowered.com/news/externalpost/{FEED}/{gid}")
 }
 
-/// Not live for every player yet.
 const NOT_LIVE: [&[&str]; 22] = [
     &["public", "test"],
     &["test", "server"],
@@ -133,7 +108,6 @@ const NOT_LIVE: [&[&str]; 22] = [
     &["not", "an", "update"],
 ];
 
-/// Another kind of post: a sale, an event, or a report on the game rather than a change to it.
 const NOT_A_RELEASE: [&[&str]; 18] = [
     &["sale"],
     &["discount"],
@@ -155,7 +129,6 @@ const NOT_A_RELEASE: [&[&str]; 18] = [
     &["update", "news"],
 ];
 
-/// Names a release.
 const RELEASE: [&[&str]; 8] = [
     &["patch"],
     &["patches"],
@@ -167,10 +140,6 @@ const RELEASE: [&[&str]; 8] = [
     &["release", "notes"],
 ];
 
-/// Marked as patch notes by its developer, or titled as a patch, hotfix, update or version.
-///
-/// A title naming a changelog or release notes counts too. One saying the post is not live yet
-/// or is another kind of post overrides all of these.
 #[must_use]
 pub fn is_update(title: &str, patch_notes: bool) -> bool {
     let lower = title.to_lowercase();
@@ -189,8 +158,6 @@ pub fn is_update(title: &str, patch_notes: bool) -> bool {
     patch_notes || says(&RELEASE) || has_version(title)
 }
 
-/// Digits with at least one dot inside: 1.4, 01.003.302, v1.6.4b. A price ($9.99) or a share
-/// (10.5%) is not one.
 fn has_version(title: &str) -> bool {
     title
         .split(|c: char| !(c.is_alphanumeric() || matches!(c, '.' | '$' | '€' | '£' | '%')))
@@ -212,20 +179,13 @@ fn has_version(title: &str) -> bool {
         })
 }
 
-/// The posts kept from one page of Steam's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub posts: Vec<Announcement>,
-    /// Posts of any kind the page held, which says whether an older page may be there.
     pub listed: usize,
 }
 
-/// A post is kept only where it is this game's, filed under the developer's own feed, with an id of
-/// digits, a title and a time.
-///
 /// # Errors
-///
-/// Fails where the answer holds no list of news.
 pub fn parse(body: &Value, app_id: u32) -> Result<Page> {
     let items = body
         .get("appnews")
@@ -264,7 +224,6 @@ pub fn parse(body: &Value, app_id: u32) -> Result<Page> {
     })
 }
 
-/// Control and direction-changing characters gone, runs of space made one, cut to the title limit.
 fn plain(title: &str) -> String {
     let kept: String = title
         .chars()
@@ -279,12 +238,7 @@ fn plain(title: &str) -> String {
         .collect()
 }
 
-/// Steam lists newest first. A page as full as was asked for means older ones may be there, and the
-/// next is asked for from the oldest time seen, so posts sharing that second are not lost.
-///
 /// # Errors
-///
-/// Fails where Steam refuses or answers with something that is not a list of news.
 pub async fn fetch(client: &SteamClient, app_id: u32, now: i64) -> Result<Announcements> {
     let mut posts: Vec<Announcement> = Vec::new();
     let mut before = None;
@@ -311,9 +265,6 @@ pub async fn fetch(client: &SteamClient, app_id: u32, now: i64) -> Result<Announ
 }
 
 /// # Errors
-///
-/// Fails where Steam refuses, or the game's folder cannot be written. What was kept before is left
-/// as it was.
 pub async fn refresh(
     client: &SteamClient,
     app_id: u32,
@@ -337,7 +288,6 @@ mod tests {
     use super::*;
     use crate::stand_in;
 
-    /// A real answer from Steam, cut to nine of its 163 posts.
     const HELLDIVERS: &str = include_str!("news-553850.json");
 
     fn helldivers() -> Page {
@@ -438,7 +388,6 @@ mod tests {
     fn steams_patch_notes_mark_makes_an_update_unless_the_title_says_it_is_not_live() {
         assert!(is_update("Galactic Network Maintenance", true));
         assert!(!is_update("Galactic Network Maintenance", false));
-        // A game can mark a public test as patch notes, and only those who opt in play it.
         assert!(!is_update("Patch 0.221.13 (Public Test)", true));
         assert!(!is_update("Update Delay", true));
         assert!(!is_update("Animgraph 2 Beta Update", true));
@@ -595,7 +544,6 @@ mod tests {
         assert_eq!(kept(dir.path(), 7), None, "a torn file is nothing kept");
     }
 
-    /// Each post a second before the one above it.
     fn listing(count: usize, newest: i64, first_gid: u64) -> Value {
         let items: Vec<Value> = (0..u64::try_from(count).unwrap())
             .map(|step| {

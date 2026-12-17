@@ -1,29 +1,18 @@
-//! Searches a game's reviews for the words somebody typed.
-//!
-//! It matches words, not meaning: "Steam Deck" does not find "the Deck" or a review in Russian. The
-//! forms that matched are returned beside the count.
-
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 use crate::{Result, claims::Span, reader::Polarity, taxonomy::SHEET};
 
-/// Words at least this long also match the words they begin: "stutter" finds "stuttering"
-/// and "stutters". A shorter one would find too much it does not mean, as "art" would
-/// "artist" and "run" would "runes", so it matches only itself.
 const PREFIX_FROM: usize = 4;
 
 const FORMS_KEPT: usize = 12;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Phrase {
-    /// Lowercased, in order. Empty for a phrase in a script written without spaces.
     words: Vec<String>,
-    /// The phrase as one lowercased run, for scripts with no spaces.
     run: Option<String>,
 }
 
 impl Phrase {
-    /// `None` for a query with nothing in it to look for.
     #[must_use]
     pub fn new(query: &str) -> Option<Self> {
         let lowered = query.trim().to_lowercase();
@@ -38,7 +27,6 @@ impl Phrase {
         (!words.is_empty()).then_some(Self { words, run: None })
     }
 
-    /// Each form the phrase was said in is handed to `form`.
     pub fn found_in(&self, text: &str, mut form: impl FnMut(&str)) -> bool {
         let lowered = text.to_lowercase();
         if let Some(run) = &self.run {
@@ -69,8 +57,6 @@ impl Phrase {
 }
 
 fn words_of(text: &str) -> impl Iterator<Item = &str> {
-    // A spaceless script ends a word too: "steam deck不能玩" is two words and a sentence in
-    // Chinese, and to a test of letters alone it is "steam" and "deck不能玩".
     text.split(|c: char| !c.is_alphanumeric() || spaceless(c))
         .filter(|word| !word.is_empty())
 }
@@ -91,17 +77,13 @@ const fn spaceless(c: char) -> bool {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
-    /// Shared by every hit in one review, since a common word is said many times in a long one.
     pub review_id: Arc<str>,
     pub at: Span,
     pub polarity: &'static str,
-    /// The subject the reader put first, or [`DECLINED`].
     pub subject: &'static str,
     pub confidence: f32,
 }
 
-/// Every hit is kept, most helpful review first, because a search is one walk of the whole
-/// capture and a page turned or a side chosen should not be another.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Said {
     pub reviews: u64,
@@ -109,11 +91,8 @@ pub struct Said {
     pub praise: u64,
     pub complaint: u64,
     pub neutral: u64,
-    /// Claims per subject, commonest first, by the subject the reader put first, and
-    /// [`DECLINED`] for the claims it would not put a subject on.
     pub subjects: Vec<(&'static str, u64)>,
     pub forms: Vec<(String, u64)>,
-    /// Most helpful review first: the order Steam's own page reads in.
     pub hits: Vec<Hit>,
 }
 
@@ -133,19 +112,14 @@ impl Said {
     }
 }
 
-/// What the subjects of [`Said`] call the claims the reader would not put a subject on. No
-/// subject on the sheet is called this, so it cannot be mistaken for one.
 pub const DECLINED: &str = "declined";
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Narrow<'a> {
-    /// `praise`, `complaint` or `neutral`.
     pub side: Option<&'a str>,
-    /// A subject's id, or [`DECLINED`].
     pub subject: Option<&'a str>,
 }
 
-/// Small enough to keep a whole game's in memory.
 struct Filed {
     at: Span,
     subject: Option<u16>,
@@ -153,11 +127,6 @@ struct Filed {
     confidence: f32,
 }
 
-/// Loading is most of a search of a large game, so a window keeps the game it searches.
-///
-/// One flat list keyed by the review's number, not a map of reviews, whose million keys took longer
-/// to build and free than the capture takes to walk. A review id that is not a number is no review Steam served and finds
-/// nothing.
 pub struct Readings(Vec<(u64, Filed)>);
 
 impl std::fmt::Debug for Readings {
@@ -168,8 +137,6 @@ impl std::fmt::Debug for Readings {
 
 impl Readings {
     /// # Errors
-    ///
-    /// Fails if the readings cannot be read.
     pub fn load(snapshot: &Path) -> Result<Self> {
         let mut claims = Vec::new();
         let path = snapshot.join("readings.parquet");
@@ -190,7 +157,6 @@ impl Readings {
                 },
             ));
         })?;
-        // Stable, so a review's claims stay in the order they were read.
         claims.sort_by_key(|(id, _)| *id);
         Ok(Self(claims))
     }
@@ -208,16 +174,12 @@ impl Readings {
 }
 
 /// # Errors
-///
-/// Fails if the capture cannot be read.
 pub fn search(snapshot: &Path, filed: &Readings, phrase: &Phrase) -> Result<Said> {
     let name_of = |subject: Option<u16>| {
         subject
             .and_then(|index| SHEET.get(usize::from(index)))
             .map_or(DECLINED, |row| row.id)
     };
-    // Each review that says it, with its helpfulness so hits can be the most helpful first, and
-    // each claim's first form.
     let reviews = crate::capture::rows_kept(snapshot, |row, text| {
         let mut claims = filed.of(&row.recommendationid).peekable();
         claims.peek()?;
@@ -269,8 +231,6 @@ pub fn search(snapshot: &Path, filed: &Readings, phrase: &Phrase) -> Result<Said
         }
     }
 
-    // Stable, so reviews Steam scores alike keep the capture's order and a page never
-    // reshuffles between two asks.
     hits.sort_by(|a, b| b.0.total_cmp(&a.0));
     said.hits = hits.into_iter().map(|(_, hit)| hit).collect();
     said.subjects = commonest(subjects);
@@ -279,7 +239,6 @@ pub fn search(snapshot: &Path, filed: &Readings, phrase: &Phrase) -> Result<Said
     Ok(said)
 }
 
-/// Commonest first, and ties in a fixed order so the same search always reads the same.
 fn commonest<K: Ord>(counts: HashMap<K, u64>) -> Vec<(K, u64)> {
     let mut ranked: Vec<(K, u64)> = counts.into_iter().collect();
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));

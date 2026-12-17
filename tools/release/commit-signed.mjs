@@ -1,8 +1,5 @@
-// Commits the given files to a branch through GitHub's GraphQL API. Every branch requires signed commits and a
-// runner has no signing key, so createCommitOnBranch lets GitHub sign on the workflow's behalf with no exception to the ruleset.
-// Not retried: the commit names the head it expects, so a second attempt after one that landed is refused anyway.
-//
-//   EXPECTED_HEAD_OID=<sha> node tools/release/commit-signed.mjs <branch> <message> <file>...
+// Every branch requires signed commits and a runner has no key, so createCommitOnBranch lets
+// GitHub sign on the workflow's behalf.
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 
