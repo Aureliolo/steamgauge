@@ -1,33 +1,19 @@
-//! Samples a corpus for reviews that each say something the others do not.
-//!
-//! Farthest-point traversal over a bounded pool of candidates drawn by hash, so the same corpus and
-//! seed give the same draw. The exact traversal is quadratic in the corpus, which is too slow for a
-//! million reviews.
-
 use std::path::Path;
 
 use crate::{Result, bounded::Smallest};
 
-/// Sized so a subject raised by one review in a thousand still has a few candidates, and the
-/// traversal stays at seconds.
 const POOL: usize = 4_096;
 
 #[derive(Debug, Clone)]
 pub struct Distinct {
     pub text_hash: String,
-    /// One minus the cosine to the nearest chosen neighbour. The first pick has none and is 1.
     pub novelty: f32,
 }
 
-/// Returns the picks in the order chosen. Novelty never rises after the first pick, which has none.
-///
 /// # Errors
-///
-/// Fails if the embeddings are missing or malformed.
 pub fn draw(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<Vec<Distinct>> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
 
-    // Ranked by a hash of the seed and the text hash, so the same corpus and seed give the same pool.
     let mut pool: Smallest<[u8; 32], (String, Vec<f32>)> = Smallest::new(POOL);
     crate::embed::for_each_vector(&snapshot, |hash, vector| {
         pool.offer(
@@ -48,11 +34,7 @@ pub struct Handout {
     pub review: String,
 }
 
-/// Reviews whose text is already in the sample are skipped, so copypasta counts once.
-///
 /// # Errors
-///
-/// Fails if the capture or the embeddings cannot be read.
 pub fn handout(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<Vec<Handout>> {
     let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
     let drawn = draw(out_dir, app_id, wanted, seed)?;
@@ -61,7 +43,6 @@ pub fn handout(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<
         .map(|pick| (pick.text_hash.as_str(), pick.novelty))
         .collect();
 
-    // The first review with a given text is the one shown, which is arbitrary and stable.
     let mut found: std::collections::HashMap<String, Handout> = std::collections::HashMap::new();
     crate::capture::for_each_body(&snapshot, |id, language, body| {
         let hash = crate::embed::sha256_hex(body);
@@ -87,12 +68,9 @@ pub fn handout(out_dir: &Path, app_id: u32, wanted: usize, seed: u64) -> Result<
         .collect())
 }
 
-/// Keeps each vector's distance to its nearest chosen neighbour, updated by one dot product
-/// per pick, so the cost is `wanted × pool` rather than `pool²`.
 fn farthest_first(candidates: &[(String, Vec<f32>)], wanted: usize) -> Vec<Distinct> {
     let mut chosen = Vec::with_capacity(wanted.min(candidates.len()));
 
-    // Starts at "infinitely far", so the first pick is whichever comes first.
     let mut nearest: Vec<f32> = vec![f32::INFINITY; candidates.len()];
     let mut taken = vec![false; candidates.len()];
 
@@ -143,7 +121,6 @@ mod tests {
 
     #[test]
     fn the_second_pick_is_the_farthest_point_from_the_first() {
-        // The first is `a`, so the opposite one is second.
         let candidates = vec![
             ("a".to_owned(), unit(1.0, 0.0)),
             ("b".to_owned(), unit(1.0, 0.1)),
@@ -188,7 +165,6 @@ mod tests {
 
     #[test]
     fn of_two_equally_far_candidates_the_one_drawn_first_is_taken() {
-        // The pool's order is the seed's, so the first of a tie keeps the draw stable.
         let candidates = vec![
             ("start".to_owned(), unit(1.0, 0.0)),
             ("up".to_owned(), unit(0.0, 1.0)),
