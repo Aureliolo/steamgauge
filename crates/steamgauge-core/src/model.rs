@@ -1,8 +1,3 @@
-//! Fetches, verifies and loads the local embedding model.
-//!
-//! It is downloaded on first use so the installer stays small, and every file is checked against a
-//! pinned SHA-256: a silently different model would change every number the tool reports.
-
 use std::{
     io::Read as _,
     path::{Path, PathBuf},
@@ -13,32 +8,20 @@ use sha2::{Digest as _, Sha256};
 
 use crate::{Error, Result};
 
-/// Held equal across encoders so a comparison is about the encoder, not how much text each read.
 pub const MAX_TOKENS: usize = 512;
 
-/// Multilingual by necessity: Steam reviews come in many languages.
-///
-/// A corpus records which encoder made it, so changing this means re-embedding. Every file is
-/// pinned by SHA-256, so a third-party conversion cannot change under a corpus built from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Encoder {
-    /// 118M parameters, 384 dimensions, MIT. The smallest and fastest.
     E5Small,
-    /// 278M parameters, 768 dimensions, MIT.
     E5Base,
-    /// Snowflake arctic-embed-m-v2.0. 305M parameters, 768 dimensions, Apache-2.0.
     ArcticMediumV2,
-    /// Alibaba gte-multilingual-base, by way of its ONNX re-export. 305M parameters, 768
-    /// dimensions, Apache-2.0, and the most accurate of the four.
     #[default]
     GteBase,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pooling {
-    /// The mean over real tokens, which is what the e5 family is trained to produce.
     Mean,
-    /// The leading token's vector, where these encoders are trained to put a summary of the text.
     Cls,
 }
 
@@ -63,8 +46,6 @@ impl Encoder {
         }
     }
 
-    /// The newest commit at which every file has its pinned hash. A branch name would let the
-    /// repository's owner choose what is downloaded.
     const fn revision(self) -> &'static str {
         match self {
             Self::E5Small => "614241f622f53c4eeff9890bdc4f31cfecc418b3",
@@ -90,8 +71,6 @@ impl Encoder {
         }
     }
 
-    /// e5 models make worse vectors without an instruction prefix: `query:` for symmetric
-    /// similarity. The others prefix queries only, so reviews compared to reviews take none.
     #[must_use]
     pub const fn prefix(self) -> &'static str {
         match self {
@@ -186,8 +165,6 @@ pub(crate) struct Asset {
     pub(crate) remote: &'static str,
     pub(crate) local: &'static str,
     pub(crate) sha256: &'static str,
-    /// Known before a byte is fetched, so a download can report total progress and a server sending
-    /// more than this is cut off.
     pub(crate) bytes: u64,
 }
 
@@ -200,8 +177,6 @@ impl Asset {
         std::fs::metadata(dir.join(self.local)).is_ok_and(|found| found.len() == self.bytes)
     }
 
-    /// At its pinned length with no other hash noted beside it. A fetch still hashes it: this is
-    /// what a window can ask without reading a gigabyte.
     pub(crate) fn present_in(self, dir: &Path) -> bool {
         self.at_length(dir)
             && std::fs::read_to_string(self.note(dir)).map_or(true, |noted| noted == self.sha256)
@@ -214,8 +189,6 @@ impl Asset {
     }
 
     /// # Errors
-    ///
-    /// Fails if a file of the right length cannot be read.
     pub(crate) fn matches_in(self, dir: &Path) -> Result<bool> {
         Ok(self.at_length(dir) && sha256_file(&dir.join(self.local))? == self.sha256)
     }
@@ -229,7 +202,6 @@ pub(crate) fn bytes_left(assets: &[Asset], dir: &Path) -> u64 {
         .sum()
 }
 
-/// Names one release of a model whatever it is published as.
 pub(crate) fn pins(assets: &[Asset]) -> String {
     assets
         .iter()
@@ -238,14 +210,10 @@ pub(crate) fn pins(assets: &[Asset]) -> String {
         .join("+")
 }
 
-/// int8 is not offered: it was slower on a GPU, and its vectors depended on what a review was
-/// embedded alongside, since activation scales are per tensor and a tensor spans the batch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Precision {
-    /// Indistinguishable from the full graph, and the fastest where a GPU exists.
     #[default]
     Float16,
-    /// The graph as exported. The reference fp16 is judged against, and faster on CPU.
     Float32,
 }
 
@@ -272,8 +240,6 @@ pub fn default_cache_dir() -> PathBuf {
 }
 
 fn dirs_cache() -> PathBuf {
-    // Deliberately dependency-free: the platform conventions are three env vars, and a
-    // crate for that is not worth the supply-chain surface.
     if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
         return PathBuf::from(dir);
     }
@@ -291,9 +257,6 @@ fn dirs_cache() -> PathBuf {
 }
 
 /// # Errors
-///
-/// Returns [`Error::ModelChecksum`] if a downloaded file does not match its pinned hash,
-/// and propagates transport and filesystem failures.
 pub async fn ensure(
     cache_dir: &Path,
     encoder: Encoder,
@@ -319,7 +282,6 @@ pub const HUB: &str = "https://huggingface.co";
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Source {
-    /// The Hub's origin, [`HUB`] everywhere but a test.
     pub(crate) hub: &'static str,
     pub(crate) repository: &'static str,
     pub(crate) revision: &'static str,
@@ -340,16 +302,9 @@ impl Source {
     }
 }
 
-/// The file a fetch or a removal locks in a model's folder. Each takes it first, so
-/// a fetch and a removal, from the window or a terminal, never overlap. It is never removed.
 const FETCH_LOCK: &str = "fetch.lock";
 
-/// `fetch.lock` stays, since a fetch that opened it earlier would otherwise hold a file no later
-/// fetch sees.
-///
 /// # Errors
-///
-/// Propagates filesystem failures.
 pub fn remove_fetched(dir: &Path) -> Result<bool> {
     if !dir.is_dir() {
         return Ok(true);
@@ -371,20 +326,11 @@ pub fn remove_fetched(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// The file is never truncated or removed: a fetch that opened it before a removal would lock a
-/// file no later fetch can see.
 async fn turn(dir: &Path) -> Result<crate::FileLock> {
     Ok(crate::FileLock::alone_once_free(&dir.join(FETCH_LOCK)).await?)
 }
 
-/// Two fetches into one folder take turns, and the second uses the first's copy. The hash found
-/// is noted beside the file as `<name>.sha256`.
-///
 /// # Errors
-///
-/// Returns [`Error::NoAnchors`] if the file has to be fetched and the source is not pinned to a
-/// commit, [`Error::ModelChecksum`] if what was downloaded does not match, and propagates
-/// transport and filesystem failures.
 pub(crate) async fn ensure_asset(
     http: &reqwest::Client,
     source: Source,
@@ -407,8 +353,6 @@ pub(crate) async fn ensure_asset(
 
     let actual = sha256_file(&path)?;
     if actual != asset.sha256 {
-        // A file that fails verification is removed rather than left to be picked up by the
-        // next run, which would otherwise skip the download and load it.
         std::fs::remove_file(&path)?;
         return Err(Error::ModelChecksum {
             file: asset.local,
@@ -420,12 +364,7 @@ pub(crate) async fn ensure_asset(
     Ok(())
 }
 
-/// Nothing is fetched from it: a newer release comes with the build that pins it, and this only
-/// says one exists.
-///
 /// # Errors
-///
-/// Fails on transport failures and on a listing that is not the Hub's.
 pub async fn newest_release(hub: &str, repository: &str) -> Result<Option<String>> {
     #[derive(serde::Deserialize)]
     struct Refs {
@@ -459,7 +398,6 @@ pub fn release_number(tag: &str) -> Option<u32> {
         .flatten()
 }
 
-/// Every tokenizer is cut at `max_length` tokens, whatever its file says.
 pub(crate) fn cut_at(max_length: usize) -> tokenizers::TruncationParams {
     tokenizers::TruncationParams {
         max_length,
@@ -484,9 +422,6 @@ async fn download(
         .await?
         .error_for_status()?;
 
-    // Written beside the target and renamed, so an interrupted download is never mistaken
-    // for a complete one on the next run. Whatever ends a download short of the rename, an
-    // error or a stop, takes the partial with it.
     let partial = path.with_extension("partial");
     let unfinished = Unfinished(&partial);
     let mut file = std::fs::File::create(&partial)?;
@@ -520,7 +455,6 @@ async fn download(
     Ok(())
 }
 
-/// Dropped, it removes the file, so an unfinished download leaves nothing behind.
 struct Unfinished<'a>(&'a Path);
 
 impl Drop for Unfinished<'_> {
@@ -566,20 +500,13 @@ pub fn tokenizer_path(cache_dir: &Path, encoder: Encoder) -> PathBuf {
     encoder_dir(cache_dir, encoder).join("tokenizer.json")
 }
 
-/// Whether this build carries a backend that can put a model on a graphics card at all. Where
-/// it does not, a card's memory says nothing about which reader will run well.
 pub const REACHES_A_CARD: bool = cfg!(any(
     feature = "cuda",
     feature = "directml",
     feature = "coreml"
 ));
 
-/// GPU backends are opt-in at build time so the default binary needs no vendor runtime. Each is
-/// attempted, not assumed: a build with `DirectML` may run on a machine with no suitable adapter.
-///
 /// # Errors
-///
-/// Fails if no backend, including the CPU fallback, can load the model.
 pub fn session(
     cache_dir: &Path,
     encoder: Encoder,
@@ -588,20 +515,12 @@ pub fn session(
     session_at(&model_path(cache_dir, encoder, precision))
 }
 
-/// CUDA is tried first where built: where both exist, `DirectML` is the slower way to use the
-/// same card.
-///
 /// # Errors
-///
-/// Fails if no backend, including the CPU fallback, can load the graph.
 pub fn session_at(path: &Path) -> Result<(Session, &'static str)> {
     #[cfg(feature = "cuda")]
     if let Ok(session) = try_session(path, ort::ep::CUDA::default().build()) {
         return Ok((session, "cuda"));
     }
-    // High performance, not the default order: on a laptop with two graphics adapters the
-    // default is the one driving the display, which is the integrated one, and a reading meant
-    // for the card would run on a fraction of it while still reporting "directml".
     #[cfg(feature = "directml")]
     if let Ok(session) = try_session(
         path,
@@ -620,15 +539,10 @@ pub fn session_at(path: &Path) -> Result<(Session, &'static str)> {
 }
 
 /// # Errors
-///
-/// Fails if the processor cannot load the graph.
 pub fn session_on_processor(path: &Path) -> Result<Session> {
     try_session(path, ort::ep::CPU::default().build())
 }
 
-/// `error_on_failure` makes a provider that cannot initialise fail instead of silently falling
-/// back to the CPU while the caller reports a card. Preferring the processor stops ort choosing
-/// `CoreML` on a Mac for a session meant for the processor.
 fn try_session(path: &Path, provider: ort::ep::ExecutionProviderDispatch) -> Result<Session> {
     let mut builder = Session::builder(environment()?)?
         .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
@@ -638,8 +552,6 @@ fn try_session(path: &Path, provider: ort::ep::ExecutionProviderDispatch) -> Res
     Ok(builder.commit_from_file(path)?)
 }
 
-/// Built on first use and kept: a session needs its environment alive as long as it lives, and
-/// the reader, encoder and search models are dropped at different times. It names no provider.
 fn environment() -> Result<&'static ort::environment::Environment> {
     static ENVIRONMENT: std::sync::OnceLock<ort::environment::Environment> =
         std::sync::OnceLock::new();
@@ -1407,8 +1319,6 @@ mod tests {
         assert!(other.path().join(FETCH_LOCK).exists());
     }
 
-    /// Stands in for another program: the test binary run again with a folder to fetch into,
-    /// which it does against a hub that stops part way, and then waits to be killed.
     #[tokio::test]
     async fn a_fetcher_program_for_the_tests_that_kill_one() {
         let Some(dir) = std::env::var_os("STEAMGAUGE_TEST_FETCH_DIR") else {
@@ -1441,7 +1351,6 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_secs(60));
     }
 
-    /// So a failed assertion leaves no program running.
     struct Program(std::process::Child);
 
     impl Drop for Program {

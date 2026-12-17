@@ -1,26 +1,13 @@
-//! Request construction for Steam's `IUserReviewsService/GetAppReviews` web API method.
-//!
-//! Valve's default filters hide 17.3% of negative reviews against 9.6% of positive ones, so a
-//! census asks for everything unfiltered. The method also defaults to English alone, so every
-//! language is asked for by name.
-
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 pub(crate) const API: &str = "https://api.steampowered.com";
 
 const GET_APP_REVIEWS: &str = "/IUserReviewsService/GetAppReviews/v1/";
 
-/// `EUserReviewsPurchaseType_All`: activated keys and gifts as well as Steam purchases.
 const EVERY_PURCHASE: u8 = 1;
 
-/// Valve caps a page at 100 regardless of what is requested. Asking for more is silently
-/// clamped server-side, so the crawler plans its request budget against this number.
 pub const MAX_PER_PAGE: u16 = 100;
 
-/// Valve's helpfulness ordering is deliberately absent: it stalls after a handful of pages, because
-/// Valve widens its own day range until it finds something.
-///
-/// Only the date-ordered modes walk a corpus to exhaustion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortOrder {
     #[default]
@@ -65,22 +52,18 @@ impl ReviewQuery {
         self
     }
 
-    /// Advances to the next page. The cursor is taken verbatim from the previous response.
     #[must_use]
     pub fn cursor(mut self, cursor: impl Into<String>) -> Self {
         self.cursor = cursor.into();
         self
     }
 
-    /// Reviews per page, at least one: Valve reads none as its default of twenty.
     #[must_use]
     pub fn per_page(mut self, per_page: u16) -> Self {
         self.per_page = per_page.clamp(1, MAX_PER_PAGE);
         self
     }
 
-    /// Both ends included. Date windows bound how deep a cursor walk goes and let shards be crawled
-    /// and resumed in parallel.
     #[must_use]
     pub const fn window(mut self, start: i64, end: i64) -> Self {
         self.window = Some((start, end));
@@ -92,9 +75,6 @@ impl ReviewQuery {
         self.url_at(API)
     }
 
-    /// The method's arguments, which a service method takes as JSON rather than one query
-    /// parameter each. Given as plain parameters it falls back to Valve's defaults for the
-    /// ones it does not read that way, and counts a third fewer reviews.
     fn input(&self) -> serde_json::Value {
         let mut input = serde_json::json!({
             "appid": self.app_id,
@@ -112,7 +92,6 @@ impl ReviewQuery {
         input
     }
 
-    /// The same page asked of the web API at `api`, an origin with no slash after it.
     pub(crate) fn url_at(&self, api: &str) -> String {
         format!(
             "{api}{GET_APP_REVIEWS}?input_json={}",
