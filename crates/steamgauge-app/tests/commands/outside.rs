@@ -1,7 +1,3 @@
-//! Each command is started against a stand-in, so no test reaches the network or writes a person's
-//! own settings. The ones that run a stand-in server are built in debug only: a release build
-//! holds no read of the stand-in's environment variable and would ask Steam and GitHub themselves.
-
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -63,8 +59,6 @@ fn crawl_downloads_what_the_stand_in_serves() {
     ] {
         assert!(has_line(&done.out, line), "{line}\n{}", done.out);
     }
-    // The stand-in answers the request for the developer's posts with a page of reviews, which is
-    // no post list, so the crawl reports its updates as not asked again.
     assert!(
         done.out
             .lines()
@@ -287,7 +281,6 @@ fn update_says_so_when_this_is_the_newest_release() {
     );
 }
 
-/// The client's files go here, since `CODEX_HOME` moves them away from the person's own.
 fn codex_folder(dir: &Dir) -> std::path::PathBuf {
     let folder = dir.path().join("codex-home");
     std::fs::create_dir_all(&folder).unwrap();
