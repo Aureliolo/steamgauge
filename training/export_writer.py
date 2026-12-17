@@ -51,11 +51,8 @@ import backbones
 if TYPE_CHECKING:
     from torch import Tensor
 
-# One point of the brief: its label, the reviews behind it, its subject, the other subjects it
-# also covers, and a quote.
 Point = tuple[str, int, str, list[str], str]
 
-# Past keys and values by input name, as the graph is fed them.
 Cache = dict[str, npt.NDArray[np.generic]]
 
 
@@ -87,18 +84,12 @@ PROMPT = json.loads((CORE / "writer-prompt.json").read_text(encoding="utf-8"))
 REFERENCE = CORE / "writer-reference.json"
 
 WRITER = "Qwen/Qwen3-4B-Instruct-2507"
-# The files the app fetches. The builder writes a configuration for its own runtime beside them.
 SHIPPED = ["model.onnx", "model.onnx.data", "tokenizer.json"]
 
-# `<|im_end|>` closes the answer. `<|endoftext|>` is what the model ends on without one.
 STOPS = (151645, 151643)
 MOST_TOKENS = 240
-# The places along the full model's paragraph where the export's likeliest next token is the
-# model's own. Int4 weights move close choices between synonyms and a moved word moves the
-# wording after it. The floor catches an export whose rounding went wrong.
 MIN_AGREEMENT = 0.75
 
-# Invented, so the reference rests on no library: the shape the app writes, not anyone's game.
 GAME = "Lantern Keep"
 REVIEWS = 14_200
 PRAISE: list[Point] = [
@@ -187,8 +178,8 @@ def prompt_text() -> str:
 
 def build(source: Path, out: Path, cache: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    # The builder's own rounding, to nearest in blocks of 32. k_quant and mixed precision round
-    # better, but both hold the whole graph in single precision beside the model, over 25 GB.
+    # k_quant and mixed precision round better but hold the whole graph in single precision,
+    # over 25 GB.
     subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] the interpreter and builder module are fixed, no shell is involved
         [
             sys.executable,
@@ -215,15 +206,12 @@ def build(source: Path, out: Path, cache: Path) -> None:
 
 class Graph:
     def __init__(self, path: Path, provider: str) -> None:
-        # The processor build of onnxruntime exists only in uv's environment for this script.
         import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only for the check
 
         self.session = onnxruntime.InferenceSession(str(path / "model.onnx"), providers=[provider])
         inputs = {given.name: given for given in self.session.get_inputs()}
         self.pasts = sorted(name for name in inputs if name.startswith("past_key_values."))
         first = inputs[self.pasts[0]]
-        # The graph leaves the head's width unnamed. The builder's configuration says it, and
-        # `writer.rs` holds it as a constant of the graph it pins.
         decoder = json.loads((path / "genai_config.json").read_text(encoding="utf-8"))
         heads = first.shape[1]
         if not isinstance(heads, int):
@@ -276,7 +264,6 @@ class Graph:
 
 
 def full_answer(source: Path, prompt: list[int]) -> list[int]:
-    # Heavy libraries the export step never needs.
     import torch  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only for the reference answer
     from transformers import AutoModelForCausalLM  # ruff: ignore[import-outside-top-level] same reason
 

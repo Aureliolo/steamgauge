@@ -32,8 +32,6 @@ if TYPE_CHECKING:
 
 HERE = Path(__file__).resolve().parent
 BATCH = 50
-# Claims the reader's graph is run on at once: enough to keep the provider busy while one
-# padded batch stays cheap on a long claim.
 READ_BATCH = 64
 WILSON_Z = 1.96
 
@@ -52,10 +50,6 @@ Answer = dict[str, Any]
 
 
 def abstention_line(provenance: dict[str, Any], subject: int) -> float:
-    """What the reader needs to be sure of before it answers, for the subject it picked.
-
-    `null` is a subject declined outright. Mirrors `Provenance::line_for` in `reader.rs`.
-    """
     lines = provenance.get("thresholds")
     if not lines:
         return float(provenance["threshold"])
@@ -64,10 +58,6 @@ def abstention_line(provenance: dict[str, Any], subject: int) -> float:
 
 
 def drawn(claims: Sequence[claimdata.Claim], per_subject: int, seed: int) -> list[claimdata.Claim]:
-    """A stratified draw, so the starved rows are measured rather than rounded away.
-
-    A proportional sample would be a quarter `verdict` and nearly nothing of the rare rows.
-    """
     by_subject: defaultdict[str, list[claimdata.Claim]] = defaultdict(list)
     for claim in claims:
         by_subject[claim.subject].append(claim)
@@ -150,11 +140,6 @@ def score(
     subjects: set[str] | None = None,
     over: set[str] | None = None,
 ) -> dict[str, Any]:
-    """The answers against the key, over every claim in it or only the ones in `over`.
-
-    `over` scores a reader on the claims it can be handed, so spans the splitter no longer cuts
-    are not counted against it.
-    """
     given: dict[str, Answer] = {
         row["id"]: row for row in json.loads(answers.read_text(encoding="utf-8"))
     }
@@ -176,8 +161,6 @@ def score(
         if said.get("subject") in {None, "", "unsure"}:
             continue
         answered += 1
-        # A subject the sheet does not have is a wrong answer, but it is a different kind of
-        # wrong from picking the neighbouring category, and it is worth reporting apart.
         if subjects is not None and said["subject"] not in subjects:
             off_sheet[said["subject"]] += 1
         per_subject[said["subject"]]["found"] += 1
@@ -211,19 +194,12 @@ def score(
     return found
 
 
-# The shares every reader is compared at. Each reader's own lines put it at its own coverage, so
-# two readers' accuracies where answered are figures for different amounts of work. Answering
-# the same share of the same claims, most confident first, they are figures for the same work.
 SHARES = (0.5, 0.7, 0.8, 0.9, 1.0)
 
 
 def accuracy_at_shares(
     wanted: Sequence[KeyRow], given: dict[str, Answer]
 ) -> dict[str, dict[str, Any]] | None:
-    """Accuracy answering only the most confident share of `wanted`, for each of `SHARES`.
-
-    None unless every claim has an answer with a confidence, which a frontier model's lack.
-    """
     said = [given.get(row["id"]) for row in wanted]
     present = [one for one in said if one is not None]
     if not wanted or len(present) != len(said) or any("confidence" not in one for one in present):
@@ -244,10 +220,6 @@ def accuracy_at_shares(
 
 
 def readable(key: Path, data: str) -> tuple[list[KeyRow], list[claimdata.Claim]]:
-    """The key rows a reader can be handed, with their claims, out of the export in `data`.
-
-    Every benchmark row is scored over the same survivors, so none sits on another denominator.
-    """
     held = {(c.app_id, c.review_id, c.claim_index): c for c in claimdata.load(data)}
     key_rows = cast("list[KeyRow]", json.loads(key.read_text(encoding="utf-8")))
     rows = [
@@ -262,8 +234,6 @@ class Encoding(Protocol):
 
 
 class Encoder(Protocol):
-    """The part of a tokenizers tokenizer the reader run calls, restated: the stub is untyped."""
-
     def no_padding(self) -> None: ...
 
     def no_truncation(self) -> None: ...
@@ -272,7 +242,6 @@ class Encoder(Protocol):
 
 
 def open_tokenizer(model_dir: Path) -> tuple[Tokenizer, Encoder]:
-    # Local so that the commands that never read a model start without loading the library.
     from tokenizers import Tokenizer  # ruff: ignore[import-outside-top-level] heavy import, only reader runs need it
 
     loaded = cast(
@@ -294,12 +263,6 @@ def encode_pair(tokenizer: Encoder, pair: tuple[str, ...]) -> tuple[list[int], l
 
 
 def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], str]:
-    """The shipped reader, over exactly the claims the frontier model was given.
-
-    The held-out figure is over every held-out claim and the handout is stratified, so two
-    numbers from two distributions would not be a comparison.
-    """
-    # Local so that `handout` and `score` start without loading the reader's runtime.
     import numpy as np  # ruff: ignore[import-outside-top-level] heavy import, only the reader run needs it
     import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional import, only the reader run needs it
 
@@ -314,15 +277,9 @@ def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], s
         claims,
         ShippedTokenizer(loaded),
         subjects,
-        # A model trained to look for the marks and scored without them is scored on input it
-        # has never seen, which understates it and looks like a worse model rather than a
-        # worse measurement. The same goes for the pair's prefixes.
         Reading.recorded(provenance, provenance["max_tokens"]),
     )
 
-    # Scored where the tool reads: DirectML is what the reader opens here and what the release
-    # ships with. A half-precision graph has no processor kernels worth the name. The figure
-    # says which provider ran.
     providers = [
         provider
         for provider in ("DmlExecutionProvider", "CPUExecutionProvider")
@@ -369,8 +326,6 @@ def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], s
                 else "unsure"
             ),
             "polarity": polarity[at],
-            # What it would have said and how sure it was, whether or not its lines let it say
-            # it: readers whose lines differ are only comparable answering the same share.
             "guess": predicted[at],
             "confidence": confidence[at],
         }
@@ -389,14 +344,10 @@ def _run_handout(args: argparse.Namespace) -> None:
 
 
 def _write_held_out_key(args: argparse.Namespace) -> Path:
-    # Every held-out claim rather than a stratified draw, because this is the run that
-    # has to reproduce what training reported, and training reported over all of them.
     claims = claimdata.load(args.data)
     _, _, held_out = claimdata.split_by_game(claims, seed=args.split_seed)
     if args.app_id:
         held_out = [claim for claim in held_out if claim.app_id == args.app_id]
-    # Beside the export it is built from, with the other files of review ids, which are not
-    # committed.
     key = Path(args.key) if args.key else HERE / "data" / "held-out-key.json"
     key.write_text(
         json.dumps(
@@ -432,14 +383,11 @@ def _run_reader(args: argparse.Namespace) -> None:
         over={row["id"] for row in said},
     )
     found["unreadable"] = len(keyed) - len(said)
-    # What model, not where it sat: a path would put a home directory in a file that ships.
     reader = json.loads((model_dir / "reader.json").read_text("utf-8"))
     found["model"] = reader["trained_from"]
     found["scored_on"] = scored_on
     found["trained_on"] = reader["data_fingerprint"]
     found["threshold"] = reader["threshold"]
-    # Naming one threshold for a reader that abstains per subject describes a run nobody can
-    # reproduce from the row, so the lines it actually used travel with the figure.
     if reader.get("thresholds"):
         found["thresholds"] = dict(zip(reader["subjects"], reader["thresholds"], strict=True))
     print(json.dumps(found, indent=2))

@@ -40,10 +40,6 @@ HERE = Path(__file__).resolve().parent
 
 
 def languages_of(paths: Iterable[Path], data: str | Path) -> npt.NDArray[np.str_]:
-    """Return each out-of-fold claim's language, joined on the claim the labeller was shown.
-
-    The fold files carry the review and claim index as the key the logits and labels share.
-    """
     parts = [np.load(path, allow_pickle=False) for path in sorted(paths)]
     review_ids = np.concatenate([part["review_id"] for part in parts])
     claim_index = np.concatenate([part["claim_index"] for part in parts])
@@ -80,11 +76,6 @@ def per_game(
     floor: float,
     joint: Grouping | None = None,
 ) -> Flags:
-    """Fit a rule on every game but one, apply it to that one, and pool the answers.
-
-    `joint` is a second grouping whose line must also be cleared: two promises made separately
-    are not one made jointly.
-    """
     score, correct, app_ids = evidence.score, evidence.correct, evidence.app_ids
     answered = np.zeros(len(correct), dtype=bool)
     for game in sorted(set(app_ids.tolist())):
@@ -118,10 +109,6 @@ def report(
     floor: float,
     min_claims: int,
 ) -> tuple[str, float] | None:
-    """Print one policy's coverage and delivered accuracy, language by language.
-
-    Returns the language it fails hardest for among those with enough claims, if any.
-    """
     correct, languages, order = table.correct, table.languages, table.order
     print(f"\n{name}")
     if answered.any():

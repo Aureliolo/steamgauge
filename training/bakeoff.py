@@ -28,9 +28,6 @@ import train as trainer
 
 HERE = Path(__file__).resolve().parent
 
-# Multilingual, small enough to run over a corpus and permissively licensed. Each must export to
-# ONNX, since the tool runs the graph, and be pinned in backbones.py.
-# Pooling is part of the candidate: only a decoder's last token has seen the whole claim.
 CANDIDATES: dict[str, str] = {
     "xlm-roberta-base": "mean",
     "microsoft/mdeberta-v3-base": "mean",
@@ -38,7 +35,6 @@ CANDIDATES: dict[str, str] = {
     "Alibaba-NLP/gte-multilingual-base": "mean",
 }
 
-# The second round, cast against the encoder that ships rather than against each other.
 LATER: dict[str, str] = {
     "intfloat/multilingual-e5-large-instruct": "mean",
     "jhu-clsp/mmBERT-base": "mean",
@@ -74,10 +70,6 @@ def throughput(backbone: str, batch: int = 64, length: int = 128, rounds: int = 
 
 
 def settings(passed: list[str]) -> argparse.Namespace:
-    """The trainer's own defaults with these flags on top.
-
-    Built through `train.py`'s parser so a knob added to the trainer later is not missing here.
-    """
     held = sys.argv
     sys.argv = ["train.py", *passed]
     try:
@@ -89,7 +81,6 @@ def settings(passed: list[str]) -> argparse.Namespace:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
-    # At three epochs every candidate was still climbing, so the gaps measured learning speed.
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--accumulate", type=int, default=1)
@@ -144,9 +135,6 @@ def main() -> None:
                         pooling.get(backbone, "mean"),
                         "--run-id",
                         f"bakeoff-{backbone.replace('/', '-')}",
-                        # The held-out games stay unread. Four candidates measured on them and
-                        # then a winner reported from them is a winner reported by the thing
-                        # that chose it.
                         "--no-held-out",
                         *(["--context"] if args.context else []),
                     ]
@@ -159,8 +147,6 @@ def main() -> None:
         record["claims_per_second"] = round(speed, 1)
         results.append(record)
 
-    # The first round's table is what the shipped encoder was chosen by, so a later round
-    # writes beside it rather than over it.
     table = HERE / "runs" / ("bakeoff-later.json" if args.later else "bakeoff.json")
     table.parent.mkdir(parents=True, exist_ok=True)
     table.write_text(json.dumps(results, indent=2), encoding="utf-8")

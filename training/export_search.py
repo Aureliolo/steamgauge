@@ -40,7 +40,6 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
-# How many texts go through a model or graph at once while checking, and how many it is traced on.
 CHECK_BATCH = 16
 TRACE_CLAIMS = 4
 OPSET = 17
@@ -53,67 +52,48 @@ PROMPTS = json.loads(
 )
 ENCODER = "Qwen/Qwen3-Embedding-0.6B"
 RERANKER = "Qwen/Qwen3-Reranker-0.6B"
-# What a pair of prompt and claim is cut to. The prompt alone is about sixty tokens.
 RERANK_TOKENS = 320
 ENCODE_TOKENS = 512
 
-# A vector drifts in every one of its thousand numbers at once, so it is held to its direction:
-# the cosine to the full-precision vector. A score drifts as one number between 0 and 1.
 MIN_COSINE = 0.999
 MAX_SCORE_DRIFT = 0.02
-# DirectML's half-precision kernels drift further and unevenly (export.py, HALF_TOLERANCE); what
-# they may not do is change which claims come first.
 MIN_COSINE_WHERE_RUN = 0.995
 MAX_SCORE_DRIFT_WHERE_RUN = 0.06
 
 
 def query_text(query: str) -> str:
-    """Return `query` wrapped in the encoder's instruction prompt."""
     return PROMPTS["query"].format(instruction=PROMPTS["instruction"], query=query)
 
 
 def rerank_text(query: str, claim: str) -> str:
-    """Return the reranker's prompt for `claim` against `query`."""
     return PROMPTS["reranker"].format(instruction=PROMPTS["instruction"], query=query, claim=claim)
 
 
 def last_real(hidden: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
-    """Return each row's vector at its last real token, right padding assumed as `LengthFree`."""
     at = attention_mask.sum(dim=1) - 1
     return hidden[torch.arange(hidden.shape[0]), at]
 
 
 class CausalReranker(Protocol):
-    """The two parts of a causal language model the reranker keeps."""
-
     model: PreTrainedModel
     lm_head: torch.nn.Linear
 
 
 class SearchEncoder(torch.nn.Module):
-    """The embedding model, giving each text's normalised vector at its last real token."""
-
     def __init__(self, trunk: PreTrainedModel) -> None:
-        """Wrap `trunk` so its mask and positions are built from tensors."""
         super().__init__()
-        # A cache of past keys is for writing text. Traced, it would be a graph output nobody
-        # reads.
         trunk.config.use_cache = False
         self.trunk = LengthFree(trunk)
 
     @override
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
-        """Return the unit-length vector of each text."""
         hidden = self.trunk(input_ids, attention_mask).last_hidden_state
         pooled = last_real(hidden, attention_mask).float()
         return torch.nn.functional.normalize(pooled, dim=-1)
 
 
 class SearchReranker(torch.nn.Module):
-    """The reranker, keeping only the output layer's "no" and "yes" rows."""
-
     def __init__(self, causal: CausalReranker, no: int, yes: int) -> None:
-        """Wrap `causal`'s trunk and keep the output rows for token ids `no` and `yes`."""
         super().__init__()
         causal.model.config.use_cache = False
         self.trunk = LengthFree(causal.model)
@@ -123,7 +103,6 @@ class SearchReranker(torch.nn.Module):
 
     @override
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
-        """Return how surely each text says "yes" rather than "no" at its last token."""
         hidden = self.trunk(input_ids, attention_mask).last_hidden_state
         pair = self.head(last_real(hidden, attention_mask)).float()
         return torch.softmax(pair, dim=-1)[:, 1]
@@ -132,7 +111,6 @@ class SearchReranker(torch.nn.Module):
 def encoded(
     tokenizer: PreTrainedTokenizerBase, texts: list[str], limit: int
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return `texts` as right-padded token ids and attention mask, cut to `limit` tokens."""
     tokenizer.padding_side = "right"
     batch = tokenizer(texts, truncation=True, max_length=limit, padding=True, return_tensors="pt")
     return cast("torch.Tensor", batch["input_ids"]), cast("torch.Tensor", batch["attention_mask"])
@@ -142,7 +120,6 @@ def encoded(
 def answers(
     model: torch.nn.Module, ids: torch.Tensor, mask: torch.Tensor
 ) -> npt.NDArray[np.float32]:
-    """Return what `model` gives for every row, a batch at a time."""
     return torch.cat(
         [
             model(ids[at : at + CHECK_BATCH], mask[at : at + CHECK_BATCH])
@@ -154,7 +131,6 @@ def answers(
 def export(
     model: torch.nn.Module, ids: torch.Tensor, mask: torch.Tensor, out: Path, output: str
 ) -> None:
-    """Trace `model` and write it as one `model.onnx` in `out`, its single output named `output`."""
     traced = out / "traced"
     shutil.rmtree(traced, ignore_errors=True)
     traced.mkdir(parents=True)
@@ -184,7 +160,6 @@ def asked_on(
     mask: npt.NDArray[np.int64],
     output: str,
 ) -> npt.NDArray[np.float32]:
-    """Return what the graph at `path` gives for every row when run on `provider`."""
     import onnxruntime  # ruff: ignore[import-outside-top-level] heavy optional dependency, loaded only for the check
 
     session = onnxruntime.InferenceSession(str(path), providers=[provider])
@@ -205,7 +180,6 @@ def asked_on(
 
 
 def sample(data: Path, count: int) -> list[str]:
-    """Return `count` claim texts from `data`, in an order fixed by a seed."""
     claims = [json.loads(line)["text"] for line in data.open(encoding="utf-8")]
     random.Random(1).shuffle(claims)  # ruff: ignore[suspicious-non-cryptographic-random-usage] a fixed seed makes the sample repeatable, no security use
     return claims[:count]
@@ -232,20 +206,17 @@ QUERIES = [
 
 
 def token_id(tokenizer: PreTrainedTokenizerBase, token: str) -> int:
-    """Return the vocabulary id of `token`."""
     # transformers types this method as a union that includes non-callables.
     return int(tokenizer.convert_tokens_to_ids(token))  # pyright: ignore[reportCallIssue, reportOptionalCall, reportUnknownMemberType, reportUnknownArgumentType]
 
 
 def save_tokenizer(tokenizer: PreTrainedTokenizerBase, out: Path) -> None:
-    """Leave `tokenizer.json` in `out`, the one file of the saved tokenizer the app reads."""
     save_pretrained(tokenizer, out / "tokenizer")
     shutil.copy(out / "tokenizer" / "tokenizer.json", out / "tokenizer.json")
     shutil.rmtree(out / "tokenizer")
 
 
 def main() -> None:
-    """Export the encoder, the reranker or both, as the command line asks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--to", required=True, help="where search-encoder and search-reranker go")
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
@@ -268,7 +239,6 @@ def main() -> None:
 
 
 def export_encoder(to: Path, claims: list[str], check: int) -> None:
-    """Export the encoder, asked about claims as they are and about searches by instruction."""
     out = to / "search-encoder"
     out.mkdir(parents=True, exist_ok=True)
     tokenizer = backbones.load(AutoTokenizer, ENCODER)
@@ -295,7 +265,6 @@ def export_encoder(to: Path, claims: list[str], check: int) -> None:
 
 
 def export_reranker(to: Path, claims: list[str]) -> None:
-    """Export the reranker, asked about every search against claims, the pairs spread over both."""
     out = to / "search-reranker"
     out.mkdir(parents=True, exist_ok=True)
     tokenizer = backbones.load(AutoTokenizer, RERANKER)

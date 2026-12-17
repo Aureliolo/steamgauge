@@ -47,14 +47,11 @@ HERE = Path(__file__).resolve().parent
 
 TAUS = (0.0, 0.1, 0.25, 0.5, 0.75, 1.0)
 
-# The prior of a subject absent from a fit fold, in counts.
 PRIOR_FLOOR = 0.5
 SUBJECTS_SHOWN = 8
 
 
 class TauResult(TypedDict):
-    """The figures reported for one value of tau."""
-
     macro_f1: float
     accuracy: float
     augrc: float
@@ -64,27 +61,20 @@ class TauResult(TypedDict):
 
 
 def priors_of(truth: IntArray, classes: int) -> FloatArray:
-    """Return each subject's share of the labels.
-
-    A floor keeps a subject absent from a fit fold from sending its logit to negative infinity.
-    """
     counts = np.bincount(truth, minlength=classes).astype(float)
     return np.maximum(counts, PRIOR_FLOOR) / max(counts.sum(), 1.0)
 
 
 def adjusted(logits: FloatArray, priors: FloatArray, tau: float) -> FloatArray:
-    """Return the logits with the prior divided out of them, to the degree `tau` asks for."""
     return logits - tau * np.log(priors)[None, :]
 
 
 def scored_at(logits: FloatArray, priors: FloatArray, tau: float) -> tuple[IntArray, FloatArray]:
-    """Return the predicted subject and its probability once the prior is adjusted out."""
     probabilities = softmax(adjusted(logits, priors, tau))
     return probabilities.argmax(axis=1), probabilities.max(axis=1)
 
 
 def main() -> None:
-    """Report macro F1 and coverage at the promise for each value of tau."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--oof", required=True, help="directory of .npz files from --save-logits")
     parser.add_argument("--min-accuracy", type=float, default=0.75)
@@ -98,8 +88,6 @@ def main() -> None:
     found: dict[str, TauResult] = {}
     print(f"{'tau':>5} {'macro F1':>9} {'accuracy':>9} {'AUGRC':>7}   answers at the promise")
     for tau in TAUS:
-        # Every figure is leave-one-game-out: the prior and the threshold are fitted on the
-        # other games, so a subject that is common in this game cannot set its own correction.
         predicted = np.zeros(len(truth), dtype=int)
         confidence = np.zeros(len(truth))
         answered = np.zeros(len(truth), dtype=bool)
@@ -136,8 +124,6 @@ def main() -> None:
     best_coverage = max(found, key=lambda tau: found[tau]["coverage"])
     print(f"\nmacro F1 wants tau {best_macro}, coverage at the promise wants tau {best_coverage}")
 
-    # The starved subjects are the ones this is for, so they are shown rather than summarised:
-    # a macro F1 that moved because `verdict` moved would be the wrong win.
     starved = sorted(subjects, key=lambda name: found["0.0"]["per_subject"][name]["support"])[
         :SUBJECTS_SHOWN
     ]

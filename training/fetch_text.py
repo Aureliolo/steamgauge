@@ -32,9 +32,7 @@ from typing import Any
 ENDPOINT = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/"
 DAY = 86_400
 
-# The census arguments the labels' text was fetched with. Steam's defaults leave out
-# activated keys, review bombs and every language but English, and with them reviews that
-# were labelled. Purchase type 1 is every purchase, and filter 1 is newest first.
+# Steam's defaults leave out activated keys, review bombs and every language but English.
 PARAMETERS = {
     "languages": ["all"],
     "purchase_type": 1,
@@ -50,8 +48,8 @@ type Row = dict[str, Any]
 type Page = Callable[[int, Row], Row]
 
 
-# Steam refuses a caller for minutes at a time, so back off twice as long each time from two
-# seconds, up to five minutes a wait and half an hour in all, or as long as Retry-After says.
+# Steam refuses a caller for minutes at a time, so waits double from two seconds, up to five
+# minutes each and half an hour in all, or as long as Retry-After says.
 BACKOFF_BASE, BACKOFF_CAP, PATIENCE = 2.0, 300.0, 1800.0
 REQUEST_TIMEOUT = 60
 
@@ -62,7 +60,6 @@ def next_wait(refusals: int, waited: float, told: float | None) -> float | None:
 
 
 def steam_page(app: int, query: Row) -> Row:
-    """Return one page of `app`'s reviews. The web API takes its arguments as one JSON value."""
     arguments = json.dumps({"appid": app, **query})
     url = ENDPOINT + "?" + urllib.parse.urlencode({"input_json": arguments})
     # ENDPOINT is a fixed https address, so the scheme is not caller-controlled.
@@ -151,7 +148,6 @@ def censored_again(text: str, runs: Iterable[tuple[int, int]]) -> str:
 
 
 def cut_out(raw: bytes, start: int, end: int) -> str | None:
-    """Return the text of the bytes, or None where they end past `raw` or inside a character."""
     if end > len(raw):
         return None
     try:

@@ -47,7 +47,6 @@ if TYPE_CHECKING:
     ]
 
 HERE = Path(__file__).resolve().parent
-# The window the untuned encoder reads, and the sharpness of the softmax over cosines.
 CENTROID_MAX_LENGTH = 128
 CENTROID_SHARPNESS = 20.0
 
@@ -59,7 +58,6 @@ def scored(
     subjects: Sequence[str],
     min_accuracy: float,
 ) -> dict[str, Any]:
-    """The same figures the trained model reports, from any predictor's confidences."""
     truth = np.asarray(truth)
     correct = (np.asarray(predicted) == truth).astype(float)
     curve, chosen = risk_coverage(np.asarray(confidence), correct, min_accuracy)
@@ -78,7 +76,6 @@ def scored(
 def commonest(
     train: Sequence[claimdata.Claim], held: Sequence[claimdata.Claim], subjects: list[str]
 ) -> tuple[FloatArray, IntArray]:
-    """Always the subject most of the training claims are about."""
     counts = np.bincount([subjects.index(c.subject) for c in train], minlength=len(subjects))
     best = int(counts.argmax())
     share = float(counts[best] / counts.sum())
@@ -88,11 +85,6 @@ def commonest(
 def bag_of_words(
     train: Sequence[claimdata.Claim], held: Sequence[claimdata.Claim], subjects: list[str]
 ) -> tuple[FloatArray, IntArray]:
-    """TF-IDF over words and characters into a linear model.
-
-    Character n-grams are what make this work at all across languages: a Russian claim shares
-    no words with an English one and plenty of substrings with another Russian one.
-    """
     features = FeatureUnion(
         [
             ("word", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
@@ -109,7 +101,6 @@ def bag_of_words(
     model = LogisticRegression(max_iter=2000, C=4.0, class_weight="balanced")
     model.fit(x, y)
     probabilities = model.predict_proba(features.transform([c.text for c in held]))
-    # The classes the fit actually saw, which is not every subject when one is absent here.
     order = model.classes_
     return probabilities.max(axis=1), order[probabilities.argmax(axis=1)]
 
@@ -121,7 +112,6 @@ def centroids(
     backbone: str,
     batch_size: int = 64,
 ) -> tuple[FloatArray, IntArray]:
-    """Nearest subject centroid over the untuned encoder: the prototype this replaced."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     tokenizer = backbones.load(AutoTokenizer, backbone)
     # Typed as a plain module because transformers wraps `to` in a decorator pyright cannot read.
@@ -154,16 +144,12 @@ def centroids(
     middles /= np.linalg.norm(middles, axis=1, keepdims=True).clip(min=1e-9)
 
     similarity = embed(held) @ middles.T
-    # A cosine is not a probability, and reading one as though it were is how the prototype
-    # came to answer everything. Softmax over the row at least orders the claims by how much
-    # the nearest centroid beat the others, which is the only thing a threshold can use.
     exponent = np.exp((similarity - similarity.max(axis=1, keepdims=True)) * CENTROID_SHARPNESS)
     probabilities = exponent / exponent.sum(axis=1, keepdims=True)
     return probabilities.max(axis=1), probabilities.argmax(axis=1)
 
 
 def main() -> None:
-    """Score the three baselines and print one line each."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=str(HERE / "data" / "claims.jsonl"))
     parser.add_argument("--backbone", default="Alibaba-NLP/gte-multilingual-base")
@@ -191,15 +177,11 @@ def main() -> None:
     train, validation, test = claimdata.split_by_game(claims, seed=args.split_seed)
     held = test if args.held_out else validation
     if args.key:
-        # The key names held-out claims, so the training half is untouched by this and nothing the
-        # baselines fit on has seen them.
         by_claim = {(one.app_id, one.review_id, one.claim_index): one for one in claims}
         keyed = [
             (row["app_id"], row["review_id"], row["claim_index"])
             for row in json.loads(Path(args.key).read_text(encoding="utf-8"))
         ]
-        # Only the claims this export still cuts, as `frontier.py` scores a reader: a key row
-        # naming a span the splitter no longer makes is a claim nothing can be handed.
         held = [by_claim[at] for at in keyed if at in by_claim]
         print(f"{len(keyed) - len(held):,} key claims this export no longer cuts, left out")
     subjects = claimdata.subjects_in(claims)
