@@ -1,7 +1,4 @@
-"""Typed wrappers for torch and transformers calls whose signatures the libraries leave unannotated.
-
-Each gap is silenced once here, so a call site elsewhere stays fully checked.
-"""
+"""Typed wrappers for torch and transformers calls the libraries leave unannotated."""
 
 from __future__ import annotations
 
@@ -17,11 +14,9 @@ if TYPE_CHECKING:
 
 
 def manual_seed(seed: int) -> None:
-    """Seed torch's generators."""
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]  # torch leaves the seed unannotated
 
 
 def save_pretrained(owner: PreTrainedModel | PreTrainedTokenizerBase, path: Path) -> None:
-    """Write a model or tokenizer to a folder."""
     save = cast("Callable[[Path], object]", owner.save_pretrained)  # pyright: ignore[reportUnknownMemberType]  # transformers leaves the path and kwargs unparameterised
     save(path)

@@ -1,7 +1,4 @@
-"""The window a claim is read in, cut as the Rust reader cuts it.
-
-python -m pytest test_window.py
-"""
+"""The window a claim is read in, cut as the Rust reader cuts it."""
 
 from __future__ import annotations
 
@@ -18,8 +15,6 @@ from train import Claims, Reading
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-# crates/steamgauge-core/src/reader.rs cuts every one of these cases too, in
-# `every_window_case_is_cut_as_the_trainer_cuts_it`.
 CASES: list[dict[str, Any]] = json.loads(
     (Path(__file__).resolve().parent.parent / "reference" / "window-cases.json").read_text(
         encoding="utf-8"
@@ -28,10 +23,7 @@ CASES: list[dict[str, Any]] = json.loads(
 
 
 class GivenOffsets:
-    """A tokenizer that hands back the offsets a case names, whatever the text."""
-
     def __init__(self, offsets: list[list[int]]) -> None:
-        """Hold the offsets to hand back."""
         self.offsets = [(start, end) for start, end in offsets]
 
     def __call__(
@@ -41,7 +33,6 @@ class GivenOffsets:
         /,
         **kwargs: object,
     ) -> Mapping[str, object]:
-        """Return the case's offsets."""
         del text, pair, kwargs
         return {"offset_mapping": self.offsets}
 

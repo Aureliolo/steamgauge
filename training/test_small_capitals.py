@@ -12,7 +12,6 @@ def test_small_capitals_are_read_as_the_letters_they_are() -> None:
 
 
 def test_every_letter_but_x_has_its_small_capital_folded() -> None:
-    # x has no small capital in Unicode. Every other letter must be in the table the Rust
-    # reader reads too, or one side reads a letter the other leaves as a symbol.
+    # x has no small capital in Unicode.
     folded = {chr(small): plain for small, plain in train.SMALL_CAPITALS.items()}
     assert sorted(folded.values()) == sorted(set("abcdefghijklmnopqrstuvwyz"))

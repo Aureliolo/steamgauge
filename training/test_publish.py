@@ -371,8 +371,6 @@ def row(
 
 def test_kappa_is_zero_at_chance_and_one_at_perfect_agreement() -> None:
     assert publish.kappa([("a", "a"), ("b", "b")]) == 1.0
-    # Two labellers who each say `a` half the time and never for the same claim agree
-    # exactly as often as chance, so the figure is minus one over one: nothing above it.
     assert publish.kappa([("a", "b"), ("b", "a")]) < 0
     assert publish.kappa([]) == 0.0
 

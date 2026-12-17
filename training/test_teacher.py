@@ -1,7 +1,4 @@
-"""A teacher taught through adapters has to come back as a plain reader teach.py can load.
-
-python -m pytest test_teacher.py
-"""
+"""A teacher taught through adapters has to come back as a plain reader teach.py can load."""
 
 from __future__ import annotations
 
@@ -22,7 +19,6 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def backbone(tmp_path: Path) -> str:
-    """A decoder of the teacher's family, small enough to build without a download."""
     config = Qwen3Config(
         vocab_size=64,
         hidden_size=32,
@@ -39,9 +35,8 @@ def backbone(tmp_path: Path) -> str:
 
 
 def test_a_teacher_holds_its_trunk_in_bf16_and_its_heads_in_fp32(backbone: str) -> None:
-    # Checked without multiplying anything: bf16 arithmetic on a CPU runs kernels chosen per
-    # instruction set, and a CI runner lacking one dies with an illegal instruction rather than
-    # failing. The teacher only ever computes on the card.
+    # No bf16 arithmetic on the CPU: its kernels are chosen per instruction set, and a CI runner
+    # lacking one dies with an illegal instruction.
     model = ClaimReader(backbone, 3, pooling="last", load=TrunkLoad(dtype=torch.bfloat16))
     assert {p.dtype for p in model.trunk.parameters()} == {torch.bfloat16}
     assert model.subject.weight.dtype == torch.float32

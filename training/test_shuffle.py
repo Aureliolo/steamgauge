@@ -1,7 +1,4 @@
-"""The labelled batches keep the order the seed gives, with or without a pool drawn beside them.
-
-python -m pytest test_shuffle.py
-"""
+"""The labelled batches keep the order the seed gives, with or without a pool drawn beside them."""
 
 from __future__ import annotations
 
