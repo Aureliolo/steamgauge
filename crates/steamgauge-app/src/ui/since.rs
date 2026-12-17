@@ -1,7 +1,3 @@
-//! The looks are kept in the library beside its other records, so they follow the library. The
-//! window compares with the record as it stood when the app opened: a look in this visit is the
-//! next visit's starting point, and the card keeps saying what moved while it is being read.
-
 use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
@@ -18,10 +14,8 @@ use super::{cockpit::Row, library_dir, now_unix, read_report, settings::Settings
 #[derive(Default)]
 pub(super) struct Baseline(Mutex<Option<LastSeen>>);
 
-/// Held while the record is read, changed and written back, so two looks at once cannot lose one.
 static WRITING: Mutex<()> = Mutex::new(());
 
-/// Reads the record before anything can look, so this visit compares with the last one.
 pub(super) fn remember(app: &AppHandle) {
     let _ = baseline(app);
 }
@@ -61,7 +55,6 @@ fn clearest(since: &Since) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// A game added since the look was added by the person, and is not news to them.
 fn since_each<'a>(
     look: &Look,
     games: impl Iterator<Item = (u32, &'a str, u64, Option<&'a ReadReport>)>,
@@ -131,8 +124,6 @@ pub(super) async fn looked(app: AppHandle, app_id: Option<u32>) -> Result<(), St
     .map_err(text)?
 }
 
-/// Falls back to what the cockpit last showed where the page was never seen. Nothing where neither
-/// has.
 #[tauri::command]
 pub(super) async fn since_last_look(app: AppHandle, app_id: u32) -> Result<Option<Since>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -162,7 +153,6 @@ pub(super) fn forget(dir: &std::path::Path, app_id: u32) -> Result<(), String> {
     looks.save(dir).map_err(text)
 }
 
-/// A subject's name in the middle of a sentence: lower case, except a word that is an acronym.
 fn mid_sentence(label: &str) -> String {
     if label == "Overall verdict" {
         return "the game as a whole".to_owned();
@@ -204,9 +194,6 @@ fn words(game: &str, moved: &Move, read: u64) -> (String, String) {
     )
 }
 
-/// After an update the app made by itself has been read, one notification naming the game and
-/// the clearest subject that moved since the person last looked, where they asked for that and no
-/// notification has named that subject since they last looked.
 pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
     if !Settings::load(app).notify_moves {
         return;
@@ -236,7 +223,6 @@ pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
             }) else {
                 return;
             };
-            // Unremembered, the same notification would come again after every update.
             if looks.save(&dir).is_err() {
                 return;
             }
@@ -247,8 +233,6 @@ pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
     });
 }
 
-/// Shows a desktop notification that opens the game when clicked. It waits for the click on a
-/// thread of its own, since each system answers on its own time or not at all.
 fn notify(app: &AppHandle, app_id: u32, title: &str, body: &str) {
     let mut note = notify_rust::Notification::new();
     note.summary(title).body(body);

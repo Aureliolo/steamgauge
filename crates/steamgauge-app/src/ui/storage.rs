@@ -1,8 +1,3 @@
-//! Every part is named by what removing it costs, which is what makes removing it safe to offer: a
-//! search index is rebuilt when next needed, a read takes hours to redo, and downloaded reviews
-//! come back from Steam in minutes. Sizes are counted by walking the folders on each ask, which
-//! takes milliseconds: a ledger kept beside every write would cost more than it saves.
-
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -16,14 +11,10 @@ use super::{
 
 #[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
 pub(super) struct Parts {
-    /// Fetched again from Steam in minutes.
     pub reviews: u64,
-    /// Hours of the reader's work to redo.
     pub reads: u64,
-    /// Made again when next needed.
     pub search: u64,
     pub earlier: u64,
-    /// Restarted rather than continued from these files.
     pub partial: u64,
     pub other: u64,
 }
@@ -75,8 +66,6 @@ enum Part {
     Other,
 }
 
-/// `claims.parquet` is named although nothing writes it now: a download from an earlier build can
-/// hold it. A lock file is no part, so no removal of a part takes one.
 fn part_of(within: &Path) -> Part {
     if is_lock(within) {
         return Part::Other;
@@ -174,8 +163,6 @@ pub(super) struct ModelRoom {
     pub key: &'static str,
     pub role: String,
     pub bytes: u64,
-    /// Whether this computer reads, searches or writes with it, so removing it means fetching it
-    /// again.
     pub used: bool,
 }
 
@@ -195,7 +182,6 @@ pub(super) struct Storage {
     pub parts: Parts,
     pub games: Vec<GameRoom>,
     pub model_rooms: Vec<ModelRoom>,
-    /// Empty unless this answer came from a removal.
     pub spared: Vec<Spared>,
 }
 
@@ -252,7 +238,6 @@ fn models(cache: &Path, reader_in_use: &str, writing: bool) -> Vec<(ModelRoom, P
     found
 }
 
-/// A library not yet made still has a drive.
 fn existing(path: &Path) -> &Path {
     path.ancestors().find(|dir| dir.exists()).unwrap_or(path)
 }
@@ -278,8 +263,6 @@ fn drives(library: &Path, models: &Path) -> Vec<Drive> {
     drives
 }
 
-/// Notes what `holds` keeps on the drive with these totals. Both totals matching one already listed
-/// makes it the same drive, since a Unix folder has no letter to say which volume it is on.
 fn keep_on_drive(
     drives: &mut Vec<Drive>,
     name: String,
@@ -393,14 +376,11 @@ fn model_busy(jobs: &[Job], key: &str) -> Option<String> {
         })
 }
 
-/// Lock files are never removed, since removing one would let a program that has it open lock a
-/// file no other program finds.
 fn is_lock(file: &Path) -> bool {
     file.extension()
         .is_some_and(|extension| extension == "lock")
 }
 
-/// Folders and lock files stay.
 fn remove_files_under(dir: &Path) -> std::io::Result<()> {
     let mut files = Vec::new();
     files_under(dir, &mut files);
@@ -435,8 +415,6 @@ fn remove_from_game(library: &Path, app_id: u32, what: Removal) -> std::io::Resu
             super::since::forget(library, app_id).map_err(std::io::Error::other)?;
         }
         Removal::Earlier => {
-            // A crawl still running or interrupted writes into the newest folder, which may not
-            // be complete yet: the earlier one is all that is whole until it finishes.
             let unfinished = CrawlState::open(&library.join("state.sqlite"))
                 .ok()
                 .and_then(|state| state.resumable(app_id).ok().flatten())
@@ -478,7 +456,6 @@ fn remove_from_game(library: &Path, app_id: u32, what: Removal) -> std::io::Resu
     Ok(())
 }
 
-/// A game that refuses is left and listed, and the rest are done.
 fn remove_from_each(library: &Path, games: &[u32], what: Removal) -> Vec<Spared> {
     games
         .iter()
@@ -493,8 +470,6 @@ fn remove_from_each(library: &Path, games: &[u32], what: Removal) -> Vec<Spared>
         .collect()
 }
 
-/// A refused removal from one named game is an error. Across every game, the games left are the
-/// answer, those the board left first.
 fn spared_or_refused(
     named: Option<u32>,
     busy: Vec<(u32, String)>,
@@ -511,9 +486,6 @@ fn spared_or_refused(
     }
 }
 
-/// Runs `remove` on the games of `targets` the board can hold, off the window's thread, and lets
-/// go of them only once it has ended, so no job starts on a game whose files are going. Gives the
-/// games `remove` left and those the board found busy.
 async fn remove_while_held(
     work: &Work,
     targets: &[u32],
@@ -574,8 +546,6 @@ pub(super) async fn remove_model(
     else {
         return Err(format!("No model is called {key}."));
     };
-    // Only ever a folder inside the cache, whatever a reader size's home says: a model being
-    // tried from a working tree is not the app's to delete.
     if !home.starts_with(&cache) {
         return Err("That model is not in the app's model folder.".to_owned());
     }
@@ -595,8 +565,6 @@ fn is_the_writer(key: &str) -> bool {
     key == writer::WRITER.name
 }
 
-/// Empties a model's folder, and turns the writer off when it was the writer's. A fetch holding
-/// the folder refuses the removal and leaves writing as it was.
 fn take_away(home: &Path, library: &Path, writer_goes: bool) -> Result<(), String> {
     if !steamgauge_core::model::remove_fetched(home).map_err(text)? {
         return Err(
@@ -605,7 +573,6 @@ fn take_away(home: &Path, library: &Path, writer_goes: bool) -> Result<(), Strin
                 .to_owned(),
         );
     }
-    // Still asked for, the writer would be fetched again by the next game prepared.
     if writer_goes {
         writer::Choice { write: false }
             .save(library)

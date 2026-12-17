@@ -1,19 +1,10 @@
-//! What a person chose about how the app runs, kept between sessions.
-//!
-//! Kept in the app's own configuration directory rather than in the library: the library can be
-//! pointed elsewhere and shared, and how much of this machine's graphics card to take is a fact
-//! about this machine.
-
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _};
 
-/// The shares of the graphics card a person can give the app's reading and preparing.
 pub(super) const SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
 
-/// How often, in hours, a person can have the open app ask Steam about the library: an hour is
-/// the least, since each time is a request per game.
 pub(super) const CHECK_HOURS: [u32; 4] = [1, 6, 24, 168];
 
 /// How many new reviews on Steam bring a game up to date by itself. An update reads only the new
@@ -70,7 +61,6 @@ pub(super) struct Settings {
     pub http_port: u16,
 }
 
-/// The port the HTTP server answers on until another is chosen.
 pub(super) const HTTP_PORT: u16 = 47_800;
 
 impl Default for Settings {
@@ -100,10 +90,7 @@ pub(super) fn file(app: &AppHandle) -> Option<PathBuf> {
 }
 
 impl Settings {
-    /// What was chosen, or the defaults where nothing was or the file cannot be read.
     pub(super) fn load(app: &AppHandle) -> Self {
-        // The settings are brought to the current format with the library, the first time
-        // either is asked for.
         super::library_dir(app);
         file(app)
             .and_then(|path| std::fs::read(path).ok())
@@ -111,8 +98,6 @@ impl Settings {
             .map_or_default(Self::checked)
     }
 
-    /// A share outside the offered ones is the nearest offered one, so a hand-edited file can
-    /// neither starve a read to nothing nor ask for more than the whole card.
     fn checked(mut self) -> Self {
         self.gpu_share = SHARES
             .into_iter()
@@ -140,7 +125,6 @@ impl Settings {
         self.write_to(&path)
     }
 
-    /// Written beside `path` and moved over it, so the file is never half one set of settings.
     pub(super) fn write_to(&self, path: &Path) -> Result<(), String> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -153,8 +137,6 @@ impl Settings {
     }
 }
 
-/// The settings, with whether every game read is also prepared for search, which the core keeps
-/// in the library because a preparation is a fact about the library's games.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Shown {
     #[serde(flatten)]
@@ -162,28 +144,20 @@ pub(super) struct Shown {
     pub search_every_game: bool,
     pub shares: [f64; 4],
     pub check_hours: [u32; 4],
-    /// Where the library is, so a person knows where the gigabytes went.
     pub library: String,
-    /// The MCP clients on this computer and whether each starts this copy.
     pub clients: Vec<Client>,
-    /// What any other MCP client is told to start.
     pub mcp_command: String,
-    /// What a person pastes to an assistant to have it add the app to itself.
     pub paste: String,
-    /// How a client reaches the HTTP server, where it answers.
     pub http: super::mcp_http::Reach,
 }
 
-/// One MCP client on this computer, as the AI assistants page lists it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Client {
     pub id: String,
     pub name: String,
-    /// The configuration file the app's entry goes in.
     pub file: String,
     #[serde(flatten)]
     pub state: crate::clients::State,
-    /// What the person still has to do once the entry is written, if anything.
     pub then: Option<String>,
 }
 
@@ -196,7 +170,6 @@ fn clients_here() -> Vec<Client> {
     clients_in(&folders, &launch)
 }
 
-/// The clients found in `folders`, each with where it stands against `launch`.
 fn clients_in(folders: &crate::clients::Folders, launch: &crate::clients::Launch) -> Vec<Client> {
     use crate::clients::{CLIENTS, State, state};
 
@@ -215,7 +188,6 @@ fn clients_in(folders: &crate::clients::Folders, launch: &crate::clients::Launch
         .collect()
 }
 
-/// Adds this copy to an MCP client's configuration, and returns the settings with it.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -231,7 +203,6 @@ pub(super) fn connect_client(app: AppHandle, client: String) -> Result<Shown, St
     Ok(settings(app))
 }
 
-/// Takes the app out of an MCP client's configuration, and returns the settings without it.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -267,7 +238,6 @@ pub(super) fn settings(app: AppHandle) -> Shown {
     }
 }
 
-/// A new token for the HTTP server, which shuts out whoever held the old one.
 #[tauri::command]
 pub(super) fn new_http_token(app: AppHandle) -> Result<Shown, String> {
     super::mcp_http::new_token(&app)?;
@@ -295,7 +265,6 @@ pub(super) fn save_settings(
     Ok(self::settings(app))
 }
 
-/// A reader size as the window names it: "Small reader".
 pub(super) fn reader_name(size: &steamgauge_core::reader::Size) -> String {
     let mut letters = size.name.chars();
     letters.next().map_or_else(String::new, |first| {
@@ -303,8 +272,6 @@ pub(super) fn reader_name(size: &steamgauge_core::reader::Size) -> String {
     })
 }
 
-/// A size's agreement with the labels, and what it was measured on: the claims of the games
-/// held out of training, each size answering the 80% it is surest of.
 fn agreement_at_80(share: f64, games: usize) -> String {
     format!(
         "{} agreement at 80% coverage on {games} held-out games",
@@ -312,7 +279,6 @@ fn agreement_at_80(share: f64, games: usize) -> String {
     )
 }
 
-/// What sets a reader size apart from the others, as the window lists it beside the name.
 pub(super) fn reader_role(size: &steamgauge_core::reader::Size) -> String {
     let agreement = agreement_at_80(size.agreement, steamgauge_core::reader::AGREEMENT_GAMES);
     if size.name == steamgauge_core::reader::SIZES[0].name {
@@ -322,39 +288,28 @@ pub(super) fn reader_role(size: &steamgauge_core::reader::Size) -> String {
     }
 }
 
-/// One reader size as Settings offers it.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct SizeOption {
     pub name: &'static str,
-    /// Its agreement with the benchmark labels on the 80% of claims it is surest of.
     pub agreement: f64,
-    /// How many held-out games that agreement was measured on.
     pub agreement_games: usize,
-    /// The whole download, and what of it is still to fetch.
     pub download_bytes: u64,
     pub bytes_left: u64,
     pub published: bool,
-    /// The card memory it reads in.
     pub needs: u64,
-    /// Whether it can read on this machine: anywhere on a processor, on a card only if the
-    /// card's memory holds it.
     pub runs_here: bool,
-    /// How many times the fastest size's time it takes on a processor.
     pub times: f64,
 }
 
-/// This computer, the reader it is recommended, the one it reads with, and every size.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct ReaderOptions {
     pub card: Option<String>,
     pub card_bytes: Option<u64>,
     pub on_processor: bool,
-    /// Whether this build can put a reader on a card at all.
     pub reaches_card: bool,
     pub recommended: &'static str,
     pub reads_with: &'static str,
     pub sizes: Vec<SizeOption>,
-    /// The room left on the drive the models are kept on, so a download can be weighed first.
     pub free_bytes: Option<u64>,
 }
 
