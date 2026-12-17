@@ -1,9 +1,4 @@
-//! Hands out again the reviews whose labels an uncensoring dropped, in each set's own layout, so
-//! `steamgauge ingest-claims --to <set>` takes the answers back as it does for any labeller.
-//!
-//! A review goes out whole, since ingest keeps a label only for a claim the sample asks about and
-//! a narrowed sample would drop the set's other labels. Where the game has a second reading
-//! (`second/`) holding a pending review without labels for it, that review is handed out there too.
+//! Hands out again the reviews whose labels an uncensoring dropped.
 //!
 //!     cargo run --release --locked -p steamgauge-core --example hand-out-unlabelled -- \
 //!         reference/claims unlabelled.json
@@ -77,7 +72,6 @@ fn hand_out(dir: &Path, ids: &BTreeSet<String>) -> Outcome<()> {
     Ok(())
 }
 
-/// Only reviews the second reading has not fully labelled go out: the rest need nothing.
 fn hand_out_second(dir: &Path, ids: &BTreeSet<String>) -> Outcome<()> {
     let drawn = sample(dir)?;
     let read = claimset::answered_reviews(dir, &drawn)?;

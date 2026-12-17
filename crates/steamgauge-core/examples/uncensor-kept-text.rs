@@ -1,11 +1,5 @@
 //! Puts the web API's text over every kept review that holds Steam's censor marks.
 //!
-//! Moves the labels of such a review onto their claims in the new text. A review with no copy in
-//! the library, or edited since, keeps its line and is listed. Where the plain text cuts other
-//! claims, a label follows the claim of its own characters, and the claims no label answers are
-//! written to the third argument. Every `sample.json` holding marks over words the kept text reads
-//! plainly is rewritten with the plain claim text. A second run changes nothing.
-//!
 //!     cargo run --release --locked -p steamgauge-core --example uncensor-kept-text -- \
 //!         data reference/claims [unlabelled.json]
 

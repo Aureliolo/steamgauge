@@ -1,6 +1,4 @@
-//! Renders a report from invented counts, so the page can be driven without a corpus, a model or
-//! a network. Several games, measured and not, because the cross-game table and the two kinds of
-//! game render differently.
+//! Renders a report from invented counts.
 //!
 //! ```text
 //! cargo run -p steamgauge-core --example sample-report -- page.html

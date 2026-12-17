@@ -1,7 +1,5 @@
 //! Writes a training pool again with the words of each review whose store text carries censor marks.
 //!
-//! Takes them from the library and drops a review it cannot match that still holds a mark.
-//!
 //!     cargo run --release -p steamgauge-core --example uncensor-pool -- <pool.jsonl> <library> <out.jsonl>
 
 use steamgauge_core::uncensored_pool::uncensor_pool;

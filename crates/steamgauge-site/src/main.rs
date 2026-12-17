@@ -1,7 +1,4 @@
-//! Builds the documentation site: the README as its home page, every page under `docs/`,
-//! each also as Markdown, and `llms.txt`. The parts of those pages that describe the program,
-//! its commands, its MCP tools and the clients it adds itself to, are written from the program's
-//! own tables, and a build refuses a page whose copy of them is out of date.
+//! Builds the documentation site.
 //!
 //! ```text
 //! cargo run -p steamgauge-site -- write
