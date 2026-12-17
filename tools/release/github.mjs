@@ -1,5 +1,4 @@
-// GitHub's REST API for the release workflows. Only a status below 500 is an answer: a 503 read as absent would
-// call a taken tag free and retry creating an existing one. Anything else is retried, and named if it keeps failing.
+// Only a status below 500 is an answer: a 503 read as absent would call a taken tag free.
 import { realpathSync } from 'node:fs';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -7,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 const ATTEMPTS = 5;
 const FIRST_PAUSE_MS = 5000;
 
-// Resolves with whatever came back, errors included.
 export function askGitHub(token) {
   return async (method, path, body) => {
     const response = await fetch(`https://api.github.com${path}`, {

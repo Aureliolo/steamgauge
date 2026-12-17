@@ -1,10 +1,3 @@
-// Cargo.lock cut down to the crates one release archive was built from, for syft to read. The lock holds every
-// crate any platform or dev-dependency could want, so an SBOM read from all of it would claim crates the archive never
-// compiled. The kept entries are what `cargo tree` resolves, and a crate it names that the lock lacks is an error.
-//
-//   cargo tree --locked -e normal,build --target <triple> [--features f] --prefix none --format '{p}' \
-//     | awk '{ print $1, substr($2, 2) }' | sort -u > crates.txt
-//   node tools/release/lock-subset.mjs Cargo.lock crates.txt > subset/Cargo.lock
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 
@@ -16,7 +9,6 @@ const LOCK_PACKAGE_BOUNDARY = /\n(?=\[\[package\]\]\r?\n)/u;
 const LOCK_NAME_FIELD = /^name = "(?<name>[^"]*)"/mu;
 const LOCK_VERSION_FIELD = /^version = "(?<version>[^"]*)"/mu;
 
-// `name version` lines, as the awk above writes them.
 function parseCrates(text) {
   const crates = new Set();
   for (const line of text.split(LINE_BREAK)) {
