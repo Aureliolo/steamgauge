@@ -1,9 +1,3 @@
-//! The model that writes a game's paragraph from what its players praise and complain about.
-//!
-//! It is decoded a token at a time, always taking the likeliest, so the same themes give the same
-//! paragraph. A sentence with a number or quotation the themes do not hold is left out
-//! ([`checked`]). It runs on the processor: `DirectML` is a third as fast and writes nonsense.
-
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -27,7 +21,6 @@ use crate::{
     themes::Themes,
 };
 
-/// The brief the writer is given, shared with the export that checks it.
 #[derive(Deserialize)]
 struct Prompt {
     system: String,
@@ -45,18 +38,13 @@ static PROMPT: LazyLock<Prompt> = LazyLock::new(|| {
 #[derive(Debug, Clone, Copy)]
 pub struct WriterModel {
     pub name: &'static str,
-    /// Empty until published.
     pub repository: &'static str,
-    /// Empty until published.
     pub revision: &'static str,
-    /// Empty until published.
     pub release: &'static str,
-    /// The Hub's origin, [`model::HUB`] everywhere but a test.
     pub hub: &'static str,
     assets: [Asset; 3],
 }
 
-// The pins are of the files `export_writer.py` wrote.
 pub const WRITER: WriterModel = WriterModel {
     name: "writer",
     repository: "Aureliolo/steamgauge-writer",
@@ -92,19 +80,16 @@ impl WriterModel {
         cache_dir.join(self.name)
     }
 
-    /// Every file's pin, which names the writer whatever it is published as.
     #[must_use]
     pub fn pins(self) -> String {
         model::pins(&self.assets)
     }
 
-    /// What writing a first paragraph would fetch. Only the files not here count.
     #[must_use]
     pub fn bytes_left(self, cache_dir: &Path) -> u64 {
         model::bytes_left(&self.assets, &self.dir(cache_dir))
     }
 
-    /// Whether a fetch has hashed every file to its pin, so a preparation has nothing to fetch.
     #[must_use]
     pub fn fetched(self, cache_dir: &Path) -> bool {
         let dir = self.dir(cache_dir);
@@ -112,9 +97,6 @@ impl WriterModel {
     }
 
     /// # Errors
-    ///
-    /// Fails if a file is missing and the writer has not been published, if a fetched file does not
-    /// match its pin, or on transport and filesystem failures.
     pub async fn ensure(
         self,
         cache_dir: &Path,
@@ -135,24 +117,16 @@ impl WriterModel {
     }
 }
 
-/// `<|im_end|>` closes an answer. `<|endoftext|>` is what the model ends on without one.
 const STOPS: [u32; 2] = [151_645, 151_643];
 
-/// Past this a paragraph has run on: four short sentences take about a hundred and twenty.
 pub const MOST_TOKENS: usize = 240;
 
-/// How wide each attention head's keys and values are. The graph leaves it unnamed, so it is
-/// held here beside the graph's pin: Qwen3-4B's is 128.
 const HEAD_WIDTH: usize = 128;
 
-/// Points of each side the writer is told about. Past these a point is made in too few reviews
-/// to lead a paragraph with, and every point lengthens the prompt the processor reads first.
 const POINTS_TOLD: usize = 8;
 
 const ALSO_TOLD: usize = 3;
 
-/// What a player is told one paragraph takes: rounded up from 35 seconds for the eight points of
-/// each side on a sixteen-core desktop processor, since a laptop's is slower.
 pub const SECONDS: f64 = 60.0;
 
 pub struct Writer {
@@ -171,8 +145,6 @@ impl std::fmt::Debug for Writer {
 
 impl Writer {
     /// # Errors
-    ///
-    /// Fails if the files are not in the cache, or the graph is not one this loop can drive.
     pub fn load(cache_dir: &Path) -> Result<Self> {
         let dir = WRITER.dir(cache_dir);
         let session = model::session_on_processor(&dir.join("model.onnx"))?;
@@ -210,12 +182,7 @@ impl Writer {
         })
     }
 
-    /// Likeliest token at every step, as far as [`MOST_TOKENS`] or until it stops. `None` where
-    /// `stop` was set first.
-    ///
     /// # Errors
-    ///
-    /// Fails if the prompt cannot be tokenised or the graph does not run.
     pub fn answer(&mut self, prompt: &str, stop: &AtomicBool) -> Result<Option<String>> {
         let ids = self
             .tokenizer
@@ -306,13 +273,10 @@ impl Writer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
     pub prompt: String,
-    /// What it is told, without the instructions: every number it may give is in here.
     told: String,
-    /// Every label and quote it is given, which is everything it may quote.
     quotable: Vec<String>,
 }
 
-/// The brief for a game from its themes; `None` where no side has a point to write about.
 #[must_use]
 pub fn brief(game: &str, reviews: u64, themes: &Themes) -> Option<Brief> {
     let label = |id: &str| SHEET.iter().find(|row| row.id == id).map(|row| row.label);
@@ -375,8 +339,6 @@ pub fn brief(game: &str, reviews: u64, themes: &Themes) -> Option<Brief> {
     })
 }
 
-/// Text compared as a reader compares it: case and runs of spaces aside, and curly apostrophes
-/// the same as straight ones.
 fn plain(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
@@ -385,14 +347,12 @@ fn plain(text: &str) -> String {
         .replace(['\u{2019}', '\u{2018}'], "'")
 }
 
-/// The sentences of a paragraph, each with its closing mark. An unfinished last one is not one.
 fn sentences(text: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let mut start = 0;
     let mut chars = text.char_indices().peekable();
     while let Some((at, mark)) = chars.next() {
         let closes = matches!(mark, '.' | '!' | '?');
-        // A closing quotation mark after the full stop belongs to the sentence.
         let mut end = at + mark.len_utf8();
         if closes {
             while let Some(&(next_at, next)) = chars.peek() {
@@ -415,8 +375,6 @@ fn sentences(text: &str) -> Vec<&str> {
     found
 }
 
-/// Numbers as written: "1,840", "12%", "4.5". One pass over the bytes, each looked at once, so no
-/// change to the arithmetic can make it run for ever or find a number twice.
 fn numbers(sentence: &str) -> Vec<&str> {
     let bytes = sentence.as_bytes();
     let mut found = Vec::new();
@@ -457,8 +415,6 @@ fn quotations(sentence: &str) -> Vec<&str> {
     found
 }
 
-/// American spellings the writer falls into whatever its brief says, with the British ones the
-/// rest of the page is written in.
 const SPELLINGS: [(&str, &str); 22] = [
     ("analyze", "analyse"),
     ("behavior", "behaviour"),
@@ -484,7 +440,6 @@ const SPELLINGS: [(&str, &str); 22] = [
     ("summarized", "summarised"),
 ];
 
-/// `text` in British spelling, with what it puts in quotation marks left as the reviewer wrote it.
 fn british(text: &str) -> String {
     fn spelled(word: &str) -> String {
         let lower = word.to_lowercase();
@@ -519,10 +474,6 @@ fn british(text: &str) -> String {
     out
 }
 
-/// Drops any sentence giving a number it was not told or quoting words no label or quote holds.
-///
-/// `None` where fewer than `FEWEST_SENTENCES` are left, because one surviving clause reads as
-/// the whole of what players say. Text outside quotations is British spelling.
 #[must_use]
 pub fn checked(paragraph: &str, brief: &Brief) -> Option<String> {
     let told = plain(&brief.told);
@@ -543,8 +494,6 @@ pub fn checked(paragraph: &str, brief: &Brief) -> Option<String> {
 
 const FEWEST_SENTENCES: usize = 2;
 
-/// Whether somebody asked for paragraphs to be written, kept in the library: the writer is a
-/// download of its own, so preparing a game fetches and runs it only once asked.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub write: bool,
@@ -562,8 +511,6 @@ impl Choice {
     }
 
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(self, dir: &Path) -> Result<()> {
         crate::whole_file::write(&dir.join(CHOICE_FILE), &serde_json::to_vec_pretty(&self)?)?;
         Ok(())
@@ -575,9 +522,7 @@ const FILE: &str = "paragraph.json";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Paragraph {
     pub text: String,
-    /// When the themes it was written from were last written, in seconds since the epoch.
     themes: Option<u64>,
-    /// Every file's pin, which names the writer whatever it is published as.
     writer: String,
 }
 
@@ -607,8 +552,6 @@ impl Paragraph {
             .then_some(paragraph)
     }
 
-    /// The text to show for the themes at `snapshot`: none where nothing was written for them,
-    /// or where the check left nothing of what was.
     #[must_use]
     pub fn shown(snapshot: &Path) -> Option<String> {
         Self::load(snapshot)
@@ -616,11 +559,7 @@ impl Paragraph {
             .filter(|text| !text.is_empty())
     }
 
-    /// Written beside its name and moved over it, so the file is never half a paragraph.
-    ///
     /// # Errors
-    ///
-    /// Fails if the file cannot be written.
     pub fn save(&self, snapshot: &Path) -> Result<()> {
         crate::whole_file::write(&snapshot.join(FILE), &serde_json::to_vec(self)?)?;
         Ok(())
@@ -641,10 +580,7 @@ mod tests {
         Missing,
     }
 
-    /// A writer whose likeliest next word after "one" is "two", after "two" "three", and after
-    /// "three" "one" again, with two heads of keys and values handed back unchanged.
     fn stand_in(cache_dir: &Path, cache: &Cache) {
-        // The tokenizer's ids: [PAD], [UNK], one, two, three.
         let towards =
             |id: usize| -> Vec<f32> { (0..5).map(|at| if at == id { 1.0 } else { 0.0 }).collect() };
         let mut graph = Graph::new();
@@ -1038,8 +974,6 @@ mod tests {
         );
     }
 
-    /// What the export check recorded the graph answering, which this loop has to give token
-    /// for token: the same graph decoded the same way.
     #[test]
     #[ignore = "needs the writer in the model cache"]
     fn the_loop_answers_as_the_export_check_recorded() {
