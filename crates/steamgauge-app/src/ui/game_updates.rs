@@ -1,7 +1,3 @@
-//! A game's own updates on its timeline, and each subject either side of the one chosen. The
-//! core decides what an update is and what changed across it. This hands the window what is
-//! kept on disk, and nothing here reaches the network.
-
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -18,30 +14,24 @@ use tauri::AppHandle;
 
 use super::{library_dir, read_report, text};
 
-/// One update, where the window draws it.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct UpdateOut {
     gid: String,
     title: String,
     posted: i64,
     link: String,
-    /// The month it was posted in, as `2024-02`, and how far through it, so it can be placed on
-    /// whichever months the timeline draws: everyone's, or one kind of reviewer's.
     month: String,
     through: f64,
 }
 
-/// A game's updates, oldest first.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct GameUpdates {
-    /// When Steam was last asked. None where it never was.
     asked: Option<i64>,
     updates: Vec<UpdateOut>,
     window_days: i64,
     enough: u64,
 }
 
-/// The updates kept for a game.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -68,12 +58,8 @@ pub(super) fn game_updates(app: AppHandle, app_id: u32) -> GameUpdates {
     }
 }
 
-/// A game's counted reviews as last walked, and what they were walked from: the reading's own
-/// file and when it was written, so a read since walks again.
 type Walked = (PathBuf, Option<SystemTime>, Arc<[Dated]>);
 
-/// The last game walked. Choosing one update after another is the common case, and a large
-/// game's walk takes seconds. One game is kept, since only one page is open.
 static WALKED: Mutex<Option<Walked>> = Mutex::new(None);
 
 fn dated(snapshot: &Path, language: Option<&str>) -> Result<Arc<[Dated]>, String> {
@@ -97,9 +83,6 @@ fn dated(snapshot: &Path, language: Option<&str>) -> Result<Arc<[Dated]>, String
     Ok(reviews)
 }
 
-/// Each subject in the four weeks before one of a game's updates against the four weeks after,
-/// over every reviewer or, where `kind` names one, over that kind's reviews alone. Off the
-/// window's thread, because the first choice on a game walks its capture.
 #[tauri::command]
 pub(super) async fn before_after(
     app: AppHandle,
@@ -138,11 +121,8 @@ pub(super) async fn before_after(
 mod tests {
     use super::*;
 
-    /// Every test here reads and writes the one kept walk, so they take turns.
     static TURN: Mutex<()> = Mutex::new(());
 
-    /// A snapshot folder holding only a reading's file, with the walk kept for the file and time
-    /// `kept_for` names. The walk holds no reviews, so it is told apart by its address.
     fn kept_walk(
         kept_for: impl FnOnce(&Path) -> (PathBuf, Option<SystemTime>),
     ) -> (steamgauge_stand_ins::tempdir::Dir, Arc<[Dated]>) {
