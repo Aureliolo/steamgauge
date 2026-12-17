@@ -1,9 +1,3 @@
-//! Immutable Parquet capture of what Valve served.
-//!
-//! Every row carries `raw_json`, as it arrived, beside the typed columns, because a corpus is
-//! expensive to rebuild and Valve may add fields. Append-only: a sweep writes beside the original
-//! rows, and [`Newest`] decides once which version counts.
-
 use std::{collections::HashMap, fs::File, path::Path, sync::Arc};
 
 use arrow::{
@@ -24,19 +18,12 @@ use serde_json::Value;
 
 use crate::{Error, Result};
 
-/// The newest copy of every id a sweep has written, by last-edit time then sweep.
-///
-/// A row counts only if it is that copy or its id is not here. One entry per swept review, so it
-/// fits in memory, and it is built from the sweep files at every pass.
 #[derive(Debug, Default)]
 pub struct Newest {
-    /// Id to the last-edit time of the copy that counts and the sweep holding it.
     pub copies: HashMap<String, (i64, i64)>,
 }
 
 impl Newest {
-    /// Notes a copy a sweep wrote. A later edit wins. The same edit fetched twice belongs to
-    /// the later sweep, so exactly one copy counts however often it was fetched.
     pub fn record(&mut self, id: &str, updated: i64, sweep: i64) {
         match self.copies.get_mut(id) {
             Some(held) if (updated, sweep) <= *held => {}
@@ -47,8 +34,6 @@ impl Newest {
         }
     }
 
-    /// The newest copy of every review among the sweep files in `files`, the crawl's shards
-    /// skipped.
     fn among(files: &[(std::path::PathBuf, i64)]) -> Result<Self> {
         let mut newest = Self::default();
         for (shard, file) in files.iter().filter(|(_, file)| *file > 0) {
@@ -67,8 +52,6 @@ impl Newest {
     }
 
     /// # Errors
-    ///
-    /// Fails if a shard or a sweep file cannot be read.
     pub(crate) fn swept_by(snapshot: &Path, as_of: i64) -> Result<Self> {
         let files = shards_of(snapshot)?;
         let swept: Vec<_> = files
@@ -78,8 +61,6 @@ impl Newest {
         Self::among(&swept)
     }
 
-    /// Whether a row is the copy of its review that counts. `file` is the sweep that wrote
-    /// the row, or zero for the crawl's own shards.
     #[must_use]
     pub fn counts(&self, id: &str, updated: i64, file: i64) -> bool {
         self.copies
@@ -88,7 +69,6 @@ impl Newest {
     }
 }
 
-/// The rows of one batch that count, given the sweeps that came after the file they are in.
 struct Kept<'a> {
     newest: &'a Newest,
     ids: &'a StringArray,
@@ -109,9 +89,6 @@ impl Kept<'_> {
     }
 }
 
-/// Walks every batch, crawl shards first then each sweep in order, with the rows that count
-/// marked. Only `columns` are decoded beside the two that decide which rows count, since
-/// `raw_json` is as large as the review and no walk reads it.
 fn each_batch(
     snapshot: &Path,
     columns: &[&str],
@@ -168,7 +145,6 @@ fn each_batch_of(
     Ok(())
 }
 
-/// Reviews per Parquet row group, which is what the writer buffers before flushing.
 const REVIEWS_PER_ROW_GROUP: usize = 65_536;
 
 #[must_use]
@@ -201,8 +177,6 @@ pub fn schema() -> Arc<Schema> {
     ]))
 }
 
-/// Written under a name no reader looks for and renamed once closed, so a stopped or failed crawl
-/// never leaves a file without a footer.
 #[derive(Debug)]
 pub struct CaptureWriter {
     writer: ArrowWriter<File>,
@@ -222,16 +196,11 @@ pub fn partial_of(path: &Path) -> std::path::PathBuf {
 
 impl CaptureWriter {
     /// # Errors
-    ///
-    /// Fails if the parent directory cannot be created, the file cannot be opened, or the
-    /// Parquet writer rejects the schema.
     pub fn create(path: &Path, app_id: u32) -> Result<Self> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let schema = schema();
-        // Buffered whole before it reaches the disk, so this bounds what a shard holding
-        // tens of thousands of reviews costs in memory.
         let props = WriterProperties::builder()
             .set_compression(Compression::ZSTD(ZstdLevel::default()))
             .set_max_row_group_row_count(Some(REVIEWS_PER_ROW_GROUP))
@@ -250,8 +219,6 @@ impl CaptureWriter {
     }
 
     /// # Errors
-    ///
-    /// Fails if a review has no `recommendationid`, or if Arrow or Parquet reject the batch.
     pub fn write(&mut self, reviews: &[&Value]) -> Result<()> {
         if reviews.is_empty() {
             return Ok(());
@@ -271,8 +238,6 @@ impl CaptureWriter {
     }
 
     /// # Errors
-    ///
-    /// Fails if the Parquet footer cannot be written or the file cannot be given its name.
     pub fn close(self) -> Result<u64> {
         self.writer.close()?;
         std::fs::rename(&self.partial, &self.path)?;
@@ -426,11 +391,7 @@ impl RowBuilders {
     }
 }
 
-/// Takes ids rather than returning the corpus, so a few hundred reviews do not cost a million.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read.
 pub fn texts_for<S: std::hash::BuildHasher + Sync>(
     snapshot: &Path,
     ids: &std::collections::HashSet<String, S>,
@@ -458,16 +419,11 @@ pub fn texts_for<S: std::hash::BuildHasher + Sync>(
     Ok(found.into_iter().collect())
 }
 
-/// Reviews taken as "the top of the pile" when measuring helpfulness bias. Steam's own
-/// default view shows a page of this order, which is what most people actually read.
 pub const DEFAULT_TOP_HELPFUL: usize = 50;
 
-/// One captured review without its text, which arrives beside it: passes holding hundreds of
-/// thousands of rows would pay for the text.
 #[derive(Debug, Clone)]
 pub struct Row {
     pub recommendationid: String,
-    /// Steam's own helpfulness score, which is what orders the page people read.
     pub helpfulness: f64,
     pub votes_up: u32,
     pub voted_up: bool,
@@ -477,20 +433,13 @@ pub struct Row {
 }
 
 /// # Errors
-///
-/// Fails if a shard cannot be read, or if the visitor does.
 pub fn for_each_row(snapshot: &Path, mut visit: impl FnMut(Row, &str) -> Result<()>) -> Result<()> {
     each_batch(snapshot, &ROW_COLUMNS, |batch, kept| {
         rows_of(batch, kept, &mut |_, row, text| visit(row, text))
     })
 }
 
-/// Every review's text as the capture held it at `as_of`, the newest copy among the shards and the
-/// sweeps started by then. A reading records `as_of` as when its capture last changed.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read, or if the visitor does.
 pub fn for_each_text_as_of(
     snapshot: &Path,
     as_of: i64,
@@ -518,12 +467,7 @@ pub fn for_each_text_as_of(
     Ok(())
 }
 
-/// How many reviews the sweeps started by `as_of` hold that no crawl shard holds and `counted` does
-/// not. An edited review is in a shard already, so only one that arrived after the crawl counts.
-///
 /// # Errors
-///
-/// Fails if a shard or a sweep file cannot be read.
 pub(crate) fn only_swept(snapshot: &Path, as_of: i64, counted: &Newest) -> Result<u64> {
     let mut only: std::collections::HashSet<String> = Newest::swept_by(snapshot, as_of)?
         .copies
@@ -544,12 +488,7 @@ pub(crate) fn only_swept(snapshot: &Path, as_of: i64, counted: &Newest) -> Resul
     Ok(u64::try_from(only.len()).unwrap_or(u64::MAX))
 }
 
-/// [`for_each_row`], with the Steam id of each review's writer beside it, which is what a link
-/// to the review on Steam is made from. Empty where Steam did not say.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read, or if the visitor does.
 pub fn for_each_row_with_author(
     snapshot: &Path,
     mut visit: impl FnMut(Row, &str, &str) -> Result<()>,
@@ -574,12 +513,7 @@ pub fn for_each_row_with_author(
     })
 }
 
-/// What `keep` keeps of each review, in capture order, with the shards walked side by side.
-/// `keep` sees every row [`for_each_row`] would, from several threads and in no particular order.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read.
 pub fn rows_kept<T: Send>(
     snapshot: &Path,
     keep: impl Fn(Row, &str) -> Option<T> + Sync,
@@ -592,8 +526,6 @@ pub fn rows_kept<T: Send>(
     })
 }
 
-/// What `take` takes from every batch, in capture order, with the shards read side by side:
-/// [`each_batch`] for a pass somebody is waiting on.
 fn side_by_side<T: Send>(
     snapshot: &Path,
     columns: &[&str],
@@ -657,8 +589,6 @@ const ROW_COLUMNS: [&str; 10] = [
     "received_for_free",
 ];
 
-/// Hands `visit` each kept row of a batch with its position in the batch, so a caller that read
-/// a further column can find the row's value in it.
 fn rows_of(
     batch: &RecordBatch,
     kept: &Kept<'_>,
@@ -718,7 +648,6 @@ fn rows_of(
         flag("written_during_early_access")?,
         flag("received_for_free")?,
     );
-    // Null where Steam did not say, which counts as not.
     let set = |column: &BooleanArray, row: usize| !column.is_null(row) && column.value(row);
 
     for row in 0..batch.num_rows() {
@@ -764,12 +693,7 @@ fn rows_of(
     Ok(())
 }
 
-/// Unlike [`texts_for`] this holds nothing, so a pass over a multi-gigabyte corpus can walk away
-/// from what it has already seen.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read, or if the visitor does.
 pub fn for_each_body(
     snapshot: &Path,
     mut visit: impl FnMut(&str, &str, &str) -> Result<()>,
@@ -804,7 +728,6 @@ pub struct CapturedReview {
     pub id: String,
     pub text: String,
     pub language: String,
-    /// Steam's own id for the author, which is what a link back to the review needs.
     pub author_steamid: String,
     pub voted_up: bool,
     pub votes_up: u32,
@@ -813,12 +736,7 @@ pub struct CapturedReview {
     pub created: i64,
 }
 
-/// Takes ids for the same reason as [`texts_for`]: reading the million to find a few hundred
-/// costs the memory the streaming passes avoid.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read.
 pub fn reviews_for<S: std::hash::BuildHasher + Sync>(
     snapshot: &Path,
     ids: &std::collections::HashSet<String, S>,
@@ -912,10 +830,6 @@ pub fn reviews_for<S: std::hash::BuildHasher + Sync>(
     Ok(found.into_iter().collect())
 }
 
-/// Everything Steam shows about a review except its words and author, which are not ours to
-/// publish, plus a fingerprint of the labelled words.
-///
-/// It tells a fetcher whether an edit since may have moved the byte offsets a label names.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -936,29 +850,15 @@ pub struct ReviewFacts {
     pub written_during_early_access: bool,
     pub refunded: bool,
     pub primarily_steam_deck: bool,
-    /// Shown on the review itself. The account's other playtimes are not.
     pub playtime_at_review_minutes: u32,
-    /// SHA-256 of the kept review text as UTF-8, the bytes every label's offsets count.
     pub text_sha256: String,
     pub text_bytes: usize,
-    /// Where Steam's store had censored the kept text: each run of censor marks as its first
-    /// character and its length, in characters. The web API returns those words.
     pub censored: Vec<(u32, u32)>,
-    /// The `start` and `end` of each label on the review whose words the kept text does not hold
-    /// at its bytes, as the training export reads them. Such a label is not published, and
-    /// neither is this list.
     pub other_words: Vec<(u32, u32)>,
-    /// Each label on the review whose bytes carry more than its words (a bullet, a tag, a comma
-    /// after the last word): its `start` and `end`, then those of the words. A published label
-    /// names the words. This list is not published either.
     pub tidied: Vec<(u32, u32, u32, u32)>,
 }
 
-/// Reads the copy of each review that counts.
-///
 /// # Errors
-///
-/// Fails if a shard cannot be read.
 pub fn facts_for<S: std::hash::BuildHasher + Sync>(
     snapshot: &Path,
     ids: &std::collections::HashSet<String, S>,
@@ -1067,8 +967,6 @@ pub fn sweep_file(started: i64) -> String {
     format!("sweep-{started}.parquet")
 }
 
-/// The capture's files in the order they count: the crawl's shards, then each sweep from the
-/// earliest, each with the sweep that wrote it, or zero for the crawl's own.
 pub(crate) fn shards_of(snapshot: &Path) -> Result<Vec<(std::path::PathBuf, i64)>> {
     let mut shards: Vec<(std::path::PathBuf, i64)> = std::fs::read_dir(snapshot)?
         .filter_map(std::result::Result::ok)
@@ -1096,8 +994,6 @@ fn number(v: Option<&Value>) -> Option<u32> {
     u32::try_from(v?.as_u64()?).ok()
 }
 
-/// `weighted_vote_score` arrives as a JSON string on populated reviews and as a number when
-/// it is zero, so neither `as_f64` nor `as_str` alone is enough.
 fn decimal(v: Option<&Value>) -> Option<f64> {
     match v? {
         Value::Number(n) => n.as_f64(),
@@ -1205,13 +1101,10 @@ mod tests {
     fn the_text_as_of_a_moment_is_each_reviews_newest_copy_among_the_files_written_by_then() {
         let scratch = crate::tempdir::Dir::new();
         let dir = scratch.path();
-        // The crawl's copy of 2 claims a later edit than either sweep's, and still loses to
-        // them: a swept copy always counts over the crawl's.
         write(
             &dir.join("shard-0000.parquet"),
             &[review("1", "one", 10, 10), review("2", "crawled", 10, 50)],
         );
-        // The later sweep fetched an older edit of 2, so the earlier sweep's copy counts.
         write(&dir.join(sweep_file(100)), &[review("2", "edited", 10, 9)]);
         write(
             &dir.join(sweep_file(200)),
@@ -1220,7 +1113,6 @@ mod tests {
                 review("3", "three", 4, 4),
             ],
         );
-        // Written after the moment asked about, so nothing in it counts.
         write(
             &dir.join(sweep_file(300)),
             &[review("2", "too late", 10, 20)],
@@ -1285,8 +1177,6 @@ mod tests {
                 review("2", "great game", 100, 100),
             ],
         );
-        // The first sweep fetches an edit of 1 and a new review 3. The second sweep fetches
-        // review 3 again, unchanged, because it was written while the first was running.
         write(
             &dir.join(sweep_file(500)),
             &[
@@ -1491,8 +1381,6 @@ mod tests {
         assert_eq!(rows, 2);
     }
 
-    /// Two shards holding reviews 1 and 2, a sweep file that edits 1 and brings in 3, and the
-    /// unfinished file of a sweep that stopped.
     fn swept_capture(dir: &Path) {
         write(
             &dir.join("shard-0000.parquet"),
@@ -1662,13 +1550,10 @@ mod tests {
         use proptest::prelude::*;
         use std::collections::BTreeMap;
 
-        /// A file's copies: review id to its last edit. A sweep writes an id at most once, and
-        /// so does the crawl.
         fn copies() -> impl Strategy<Value = BTreeMap<u8, i64>> {
             btree_map(0_u8..6, 0_i64..4, 0..6)
         }
 
-        /// When the sweep at `index` among a capture's sweeps started.
         fn started(index: usize) -> i64 {
             100 * (i64::try_from(index).unwrap() + 1)
         }
@@ -1677,8 +1562,6 @@ mod tests {
             format!("{id} as file {file} held it")
         }
 
-        /// What every reader should give as of the end of the first `swept` sweeps: each swept
-        /// review's greatest copy by last edit and then by sweep, and the crawl's copy of the rest.
         fn expected(
             crawl: &BTreeMap<u8, i64>,
             sweeps: &[BTreeMap<u8, i64>],
@@ -1745,8 +1628,6 @@ mod tests {
         }
 
         proptest! {
-            // Each case writes up to four files and every mutant reruns the suite, so this
-            // property draws fewer cases than the one above.
             #![proptest_config(ProptestConfig::with_cases(32))]
 
             #[test]

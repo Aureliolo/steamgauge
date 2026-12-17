@@ -1,10 +1,3 @@
-//! Keeping the best few rows of a corpus without holding it, so memory does not grow with it.
-//! Pruning on a doubling threshold costs an occasional sort of twice the limit, and the result
-//! equals sorting the corpus and taking the front, which the tests assert.
-
-/// Hashing rather than shuffling, so the choice depends only on the row: a corpus that gains
-/// reviews does not renumber those already drawn. The purpose keeps two draws over one corpus
-/// from being the same draw.
 #[must_use]
 pub(crate) fn rank(seed: u64, purpose: &str, id: &str) -> [u8; 32] {
     use sha2::{Digest as _, Sha256};
@@ -16,8 +9,6 @@ pub(crate) fn rank(seed: u64, purpose: &str, id: &str) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// Smallest rather than largest because most callers rank by a hash, where either is arbitrary
-/// but fixed. A caller wanting the largest offers a reversed key.
 pub(crate) struct Smallest<K: Ord, T> {
     limit: usize,
     kept: Vec<(K, T)>,
@@ -42,8 +33,6 @@ impl<K: Ord, T> Smallest<K, T> {
     }
 
     fn prune(&mut self) {
-        // Stable, so two rows with equal keys keep the order the corpus offered them in and
-        // a re-run of the same pass draws the same rows.
         self.kept.sort_by(|(left, _), (right, _)| left.cmp(right));
         self.kept.truncate(self.limit);
     }
@@ -55,7 +44,6 @@ impl<K: Ord, T> Smallest<K, T> {
             .collect()
     }
 
-    /// The kept items with their keys, smallest first.
     pub(crate) fn take_with_keys(mut self) -> Vec<(K, T)> {
         self.prune();
         self.kept

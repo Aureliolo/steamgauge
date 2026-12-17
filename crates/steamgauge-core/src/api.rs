@@ -1,6 +1,3 @@
-//! HTTP access to Steam: its reviews through the web API, and a game's name, picture and
-//! categories through the store.
-
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -15,40 +12,21 @@ use crate::{
     query::{API, ReviewQuery},
 };
 
-/// Valve documents no number for the rate limit callers without a publisher's key share, so
-/// the ceiling is unknown and can only be found by exceeding it. The client paces itself and
-/// treats any push-back as authoritative rather than probing for the real limit.
 const BACKOFF_BASE: Duration = Duration::from_secs(2);
-/// The longest single wait the client picks for itself. Valve's refusals come in windows of
-/// minutes, so doubling past this only overshoots the end of one.
 const BACKOFF_CAP: Duration = Duration::from_mins(5);
-/// How long a run of refusals is waited out before the crawl is abandoned.
-///
-/// Five attempts two to
-/// sixteen seconds apart gave up after half a minute, inside a window that lifted on its own a
-/// few minutes later, and four crawls failed that way in a row. A crawl is a long job, and
-/// waiting is what the person who started it would choose.
 pub const PATIENCE: Duration = Duration::from_mins(30);
 pub const DEFAULT_PACE: Duration = Duration::from_millis(250);
 
-/// The store, which names and pictures every app and lists the ones that match a search.
 const STORE: &str = "https://store.steampowered.com";
-/// Where the store keeps the pictures of its apps.
 const ART: &str = "https://shared.akamai.steamstatic.com";
-/// A store header is about 50 KB. Anything far larger, past 2 MiB, is not the picture that was
-/// asked for.
 const ART_LIMIT: usize = 2_097_152;
 
-/// A game the store lists under the words somebody typed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Listing {
     pub app_id: u32,
     pub name: String,
 }
 
-/// How long to wait before asking again after the `refusals`-th refusal in a row, having waited
-/// `waited` already; `None` when that would run past `patience` and the request should fail.
-/// Valve's own Retry-After wins over any guess the client could make, and is never shortened.
 fn next_wait(
     refusals: u32,
     waited: Duration,
@@ -62,10 +40,6 @@ fn next_wait(
     (waited + wait <= patience).then_some(wait)
 }
 
-/// Totals as Valve reports them for the query's filters, filled in only on the first page.
-///
-/// `total_reviews` is what a crawl's coverage is measured against. It moves with the
-/// request parameters, so it is only comparable to a crawl made with the same ones.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct QuerySummary {
     #[serde(default)]
@@ -78,10 +52,6 @@ pub struct QuerySummary {
     pub review_score_desc: String,
 }
 
-/// One page of results.
-///
-/// Reviews stay as raw JSON rather than a typed struct: the capture layer's job is to lose
-/// nothing, and Valve adds fields over time that a fixed struct would silently discard.
 #[derive(Debug, Default, Deserialize)]
 pub struct Page {
     #[serde(default)]
@@ -92,26 +62,19 @@ pub struct Page {
     pub cursor: Option<String>,
 }
 
-/// A web API method's answer, which carries its result under `response`.
 #[derive(Deserialize)]
 struct Answer {
     #[serde(default)]
     response: Page,
 }
 
-/// Told how long the client is about to wait after Valve refused it, and with what status.
 type Notice = Arc<dyn Fn(Duration, u16) + Send + Sync>;
 
-/// Paces every request through one shared slot, so raising shard concurrency changes how
-/// the work is ordered but never how hard Valve is hit.
 #[derive(Clone)]
 pub struct SteamClient {
     http: reqwest::Client,
-    /// The store's origin, [`STORE`] everywhere but a test.
     store: String,
-    /// Where the store's pictures are, [`ART`] everywhere but a test.
     art: String,
-    /// Steam's web API, [`API`] everywhere but a test.
     api: String,
     pace: Duration,
     next_slot: Arc<Mutex<Instant>>,
@@ -130,39 +93,30 @@ impl std::fmt::Debug for SteamClient {
 }
 
 impl SteamClient {
-    /// How long a run of refusals is waited out before a request fails. [`PATIENCE`] suits a
-    /// crawl. Somebody who typed a game into a search box would rather hear in seconds that
-    /// Steam is refusing than watch the box wait for half an hour.
     #[must_use]
     pub const fn with_patience(mut self, patience: Duration) -> Self {
         self.patience = patience;
         self
     }
 
-    /// Says so whenever Valve refuses and the client settles in to wait. A wait can run to
-    /// minutes, and a crawl that stops moving for minutes with nothing said looks exactly like
-    /// one that has hung.
     #[must_use]
     pub fn with_notice(mut self, notice: impl Fn(Duration, u16) + Send + Sync + 'static) -> Self {
         self.notice = Some(Arc::new(notice));
         self
     }
 
-    /// Asks a stand-in at `origin` everything it would ask the store.
     #[must_use]
     pub fn with_store(mut self, origin: &str) -> Self {
         origin.clone_into(&mut self.store);
         self
     }
 
-    /// Asks a stand-in at `origin` for every picture it would ask the store's image servers for.
     #[cfg(test)]
     pub(crate) fn with_art(mut self, origin: &str) -> Self {
         origin.clone_into(&mut self.art);
         self
     }
 
-    /// Asks a stand-in at `origin` everything it would ask Steam's web API, the reviews included.
     #[must_use]
     pub fn with_api(mut self, origin: &str) -> Self {
         origin.clone_into(&mut self.api);
@@ -170,9 +124,6 @@ impl SteamClient {
     }
 
     /// # Errors
-    ///
-    /// Fails if the HTTP client cannot be constructed, which in practice means a missing or
-    /// unusable TLS backend.
     pub fn new(pace: Duration) -> Result<Self> {
         let http = crate::http::builder()
             .user_agent(concat!(
@@ -194,11 +145,7 @@ impl SteamClient {
         })
     }
 
-    /// How many reviews Valve reports for a window, without downloading any of them.
-    ///
     /// # Errors
-    ///
-    /// Propagates transport and throttling failures.
     pub async fn count(&self, app_id: u32, window: Option<(i64, i64)>) -> Result<u64> {
         let mut query = ReviewQuery::new(app_id).per_page(1);
         if let Some((start, end)) = window {
@@ -208,12 +155,7 @@ impl SteamClient {
         Ok(page.query_summary.map_or(0, |s| s.total_reviews))
     }
 
-    /// Valve's totals for a game: how many reviews, how many of each side, and its verdict.
-    ///
     /// # Errors
-    ///
-    /// Propagates transport and throttling failures, and [`Error::NoSuchCorpus`] for a game
-    /// Steam does not know.
     pub async fn summary(&self, app_id: u32) -> Result<QuerySummary> {
         let page = self
             .fetch(&ReviewQuery::new(app_id).per_page(1), app_id)
@@ -221,11 +163,6 @@ impl SteamClient {
         Ok(page.query_summary.unwrap_or_default())
     }
 
-    /// The store's name for an app, so a report can say "Helldivers 2" rather than 553850.
-    ///
-    /// Best effort by design: a delisted or region-locked app answers with no name, and a
-    /// missing name is not a reason to refuse a crawl of reviews that are being served
-    /// perfectly well. The caller falls back to the id.
     pub async fn name(&self, app_id: u32) -> Option<String> {
         self.wait_turn().await;
         let url = format!(
@@ -242,11 +179,6 @@ impl SteamClient {
         (!name.is_empty()).then(|| name.to_owned())
     }
 
-    /// Whether the store lists an app as played only in a VR headset, the one fact the reader
-    /// and the labeller are told about a game.
-    ///
-    /// `None` when the store gives no answer, which is not the same as "no": a caller that
-    /// cannot find out has to say so rather than read the game as played on a screen.
     pub async fn headset_only(&self, app_id: u32) -> Option<bool> {
         self.wait_turn().await;
         let url = format!(
@@ -257,12 +189,7 @@ impl SteamClient {
         crate::facts::headset_only_in(&body, app_id)
     }
 
-    /// The games the store finds for the words somebody typed, in the store's order, so a game
-    /// can be added by its name rather than a number nobody knows by heart.
-    ///
     /// # Errors
-    ///
-    /// Fails where the store cannot be reached or answers with something other than a search.
     pub async fn search(&self, words: &str) -> Result<Vec<Listing>> {
         self.wait_turn().await;
         let words =
@@ -283,7 +210,6 @@ impl SteamClient {
             .get("items")
             .and_then(Value::as_array)
             .ok_or(Error::MalformedPayload { field: "items" })?;
-        // Bundles and packages share the search. Only an app has reviews of its own.
         Ok(items
             .iter()
             .filter(|item| item.get("type").and_then(Value::as_str) == Some("app"))
@@ -298,13 +224,6 @@ impl SteamClient {
             .collect())
     }
 
-    /// The store's wide header picture of an app, a JPEG or PNG, for the window to show beside
-    /// its name.
-    ///
-    /// Best effort, like [`Self::name`]: a game with no picture is shown without one. The
-    /// picture is asked for where the store keeps every app's, and where that has moved, at the
-    /// address the store's own details give, taken only when it points to that same app's
-    /// pictures on the same servers, so nothing the store says can send the client elsewhere.
     pub async fn header_art(&self, app_id: u32) -> Option<Vec<u8>> {
         let pictures = format!("{}/store_item_assets/steam/apps/{app_id}/", self.art);
         if let Some(picture) = self.picture(&format!("{pictures}header.jpg")).await {
@@ -327,7 +246,6 @@ impl SteamClient {
         self.picture(named).await
     }
 
-    /// The picture at `url`, where it is one: a JPEG or a PNG of a sensible size.
     async fn picture(&self, url: &str) -> Option<Vec<u8>> {
         let answer = self
             .http
@@ -349,14 +267,7 @@ impl SteamClient {
         (image && bytes.len() <= ART_LIMIT).then(|| bytes.to_vec())
     }
 
-    /// Fetches one page and retries on throttling and transient server errors.
-    ///
     /// # Errors
-    ///
-    /// Returns [`Error::Throttled`] if Valve keeps refusing for longer than the client's
-    /// patience, and [`Error::NoSuchCorpus`] if Steam does not know the game. It answers such
-    /// a game with an empty response, and every page of one it knows, the page past the last
-    /// included, with a summary.
     pub async fn fetch(&self, query: &ReviewQuery, app_id: u32) -> Result<Page> {
         let answer: Answer = self.patient(&query.url_at(&self.api)).await?.json().await?;
         if answer.response.query_summary.is_none() {
@@ -365,14 +276,7 @@ impl SteamClient {
         Ok(answer.response)
     }
 
-    /// One page of what the developer posted on a game's Steam page, newest first, as Steam's
-    /// news API answers: only the developer's own announcements, and of each only its first
-    /// character of text, since nothing of a post's text is kept. `before` asks for what was
-    /// posted at or before that time, which is how an older page is reached.
-    ///
     /// # Errors
-    ///
-    /// Fails as [`Self::fetch`] does, and where the answer is not JSON.
     pub async fn announcements(
         &self,
         app_id: u32,
@@ -389,9 +293,6 @@ impl SteamClient {
         Ok(self.patient(&url).await?.json().await?)
     }
 
-    /// Asks for `url` at the client's pace until Steam answers with success, waiting out
-    /// refusals and server errors for as long as the client's patience allows, and sending again
-    /// a request nobody answered as [`crate::http::send`] does.
     async fn patient(&self, url: &str) -> Result<reqwest::Response> {
         let mut attempt = 0;
         let mut waited = Duration::ZERO;
@@ -498,7 +399,6 @@ mod tests {
         );
     }
 
-    /// A client of a stand-in store answering every request with `answer`, at no pace.
     fn steam(
         answer: impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static,
     ) -> (stand_in::Server, SteamClient) {
@@ -517,7 +417,6 @@ mod tests {
         }}))
     }
 
-    /// Answers `refusals` requests in a row with `refusal`, and every one after with a page.
     fn refusing(
         refusals: usize,
         refusal: &stand_in::Answer,
@@ -645,7 +544,6 @@ mod tests {
     const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 
-    /// A client of one stand-in serving both the store and its pictures.
     fn art(
         answer: impl Fn(&stand_in::Asked) -> stand_in::Answer + Send + Sync + 'static,
     ) -> (stand_in::Server, SteamClient) {
@@ -810,8 +708,6 @@ mod tests {
 
     #[tokio::test]
     async fn valves_waits_add_up_against_the_patience() {
-        // Each refusal asks for a second. The first fits a patience of one, the second would
-        // run past it.
         let refusal = stand_in::Answer::status(429).header("Retry-After", "1");
         let (server, client) = steam(refusing(5, &refusal));
         let told = Arc::new(std::sync::Mutex::new(Vec::new()));

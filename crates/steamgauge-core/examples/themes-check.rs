@@ -1,10 +1,3 @@
-//! Prints a game's themes at one closeness, so the line at which two claims say the same thing
-//! can be read off real text. Prepares the game for search by meaning first if needed, which
-//! fetches the search encoder the first time.
-//!
-//!     cargo run --release -p steamgauge-core --features directml --example themes-check -- \
-//!         <library> <app id> [alike [merged [shared]]]
-
 use std::sync::atomic::AtomicBool;
 
 use steamgauge_core::{
