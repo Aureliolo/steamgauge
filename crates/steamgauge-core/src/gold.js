@@ -1,13 +1,8 @@
-// The adjudication page. Every question is in the file and nothing is fetched to ask one.
-// Answers are kept in this browser as made, so a closed tab costs nothing. Served by
-// `steamgauge gold --serve`, each answer is also posted and the disk wins: the store here is a cache.
-// Opened from a file, the browser is the only copy until Export.
 (() => {
   const data = JSON.parse(document.querySelector('#data').textContent);
   const questions = data.questions || [];
   const categories = data.categories || [];
   const app = document.querySelector('#app');
-  // Per person as well as per draw: two people answering on one browser keep apart.
   const Store = `steamgauge-gold-${data.for}-${questions.length}-${data.taxonomy || ''}`;
   const Served = location.protocol === 'http:' || location.protocol === 'https:';
 
@@ -37,9 +32,6 @@
     }
   }
 
-  // Posted whole, not as a delta, so a dropped request costs nothing. One post at a time: two in
-  // flight can land out of order and the older, polarity still missing, overwrite the newer. A change
-  // made while one is out is sent when it returns.
   let posting = false;
   let changedSince = false;
 
@@ -77,9 +69,6 @@
   }
 
   function wantedKind(question) {
-    // A re-judgement asks about a claim already answered on disk, so only an answer marked as given
-    // with the rule in view counts as done.
-    // An acceptability question is about one subject, and an answer about another is not its.
     if (question.offered) {
       return `offered:${question.offered}`;
     }
@@ -96,9 +85,6 @@
     return !(kind.indexOf('offered:') === 0 && kind !== `offered:${row.offered}`);
   }
 
-  // What is on disk wins over what this browser remembers: the file is the one copy that
-  // survives a cleared cache and a second machine, and a browser holding a stale half of the
-  // work must not overwrite it.
   function adopt(rows) {
     const wanted = {};
     for (const question of questions) {
@@ -118,8 +104,6 @@
     }
   }
 
-  // What the task is, in the page. Without it the first screen reads as a question about the
-  // review, but a review is cut into separate points and each one is its own answer.
   function howto() {
     return (
       '<details class="howto"' +
@@ -169,9 +153,6 @@
     return `${question.app_id}#${question.review_id}#${question.index}`;
   }
 
-  // A subject without a polarity is a claim somebody is still on. It is kept so they can
-  // finish it, and it is not an answer: counted as one it hid behind the count, and the page
-  // stepped past it and never came back.
   function isAnswered(question) {
     const mine = answers[keyOf(question)];
     if (question.offered) {
@@ -187,9 +168,6 @@
     return found ? found.label : id;
   }
 
-  // Whether a reader's other answer would also do. The person's own answer stands whatever they
-  // say here. This asks what they would accept, which is a different thing from what they would
-  // say, and human writing often fairly carries two subjects.
   function renderOffered(question, mine, html) {
     html.push(
       '<div class="shown"><span class="who">You said:</span><span><b>' +
@@ -243,8 +221,6 @@
     return nextUnanswered(0);
   }
 
-  // The next question nobody has answered, wrapping once. Answered claims are not a prefix: moved
-  // rules and later draws leave holes, and stepping on from the last answer shows a claim already judged.
   function nextUnanswered(from) {
     for (let i = from; i < questions.length; i += 1) {
       if (!isAnswered(questions[i])) {
@@ -269,9 +245,6 @@
     return n;
   }
 
-  // Letters, not numbers: twenty-six categories do not fit on the number row. Each takes the first
-  // unused letter of its name, then of its label, then any, because a shared key leaves one category
-  // unreachable from the keyboard.
   const Alphabet = 'abcdefghijklmnopqrstuvwxyz';
   const keys = {};
   const spent = {};
@@ -290,8 +263,6 @@
     return count;
   };
 
-  // Whichever category has fewest of its own letters left goes first. Taxonomy order lets
-  // `accessibility` and `atmosphere` spend the letters `story` and `policy` needed.
   const waiting = categories.slice();
   while (waiting.length > 0) {
     waiting.sort((a, b) => free(a) - free(b));
@@ -312,9 +283,6 @@
   }
 
   function marked(question) {
-    // The claim is highlighted where it sits, rather than repeated: a reader asked to find the
-    // sentence twice reads it once and guesses the second time. The review arrives already
-    // split around the claim, so there is no offset here to be in the wrong units.
     return (
       escapeHtml(question.before || '') +
       '<mark>' +
@@ -324,11 +292,7 @@
     );
   }
 
-  // The page redraws itself on every answer, so anything the reader opened has to be put back
-  // or the sheet slams shut the moment they use it.
   let sheetOpen = false;
-  // Open until closed once, then closed: needed for the first question, in the way by the four hundredth.
-  // Not under `Store`: that holds only answers, which the browser check asserts, and is per-draw.
   const Howto = 'steamgauge-adjudication-howto';
   let howtoOpen = (() => {
     try {
@@ -399,9 +363,6 @@
     html.push('</div>');
   }
 
-  // A re-judgement asks whether the person accepts the rule the labellers applied, so the rule is
-  // shown for every category anybody named, with their own first answer beside it. The new answer
-  // replaces the first.
   function renderWas(question, html) {
     html.push(
       '<div class="shown"><span class="who">You said:</span>' +
@@ -454,8 +415,6 @@
   }
 
   function renderFlags(mine, html) {
-    // Before the polarity, not after it. Answering both halves moves the page on, so a row
-    // below the polarity is a row the reader never reaches without going back for it.
     html.push('<div class="row"><span class="label">Anything else? (optional)</span>');
     html.push(
       '<button class="tone' +
@@ -467,9 +426,6 @@
         (mine.split_wrong ? ' chosen' : '') +
         '" id="split">this is two points, or half of one <kbd>9</kbd></button>',
     );
-    // The reader's own uncertainty, kept apart from whether the claim is contested: one is
-    // about them and one is about the sheet, and a set that conflates them cannot say which
-    // of the two a disagreement came from.
     html.push(
       '<button class="tone' +
         (mine.unsure ? ' chosen' : '') +
@@ -554,8 +510,6 @@
       renderDone();
       return;
     }
-    // Only when the question changes: a redraw after each keypress would reset the clock and
-    // every claim would look like it took as long as its last answer.
     if (at !== showing) {
       showing = at;
       shownAt = Math.floor(Date.now() / 1000);
@@ -628,9 +582,6 @@
       app_id: question.app_id,
       index: question.index,
       review_id: question.review_id,
-      // When the question was first put in front of somebody and when they last touched it.
-      // Two claims a second is somebody clicking through rather than reading, and a rate is
-      // also the only honest way to cost this work before asking anybody to be paid for it.
       shown_at: shownAt,
     };
     mine[field] = value;
@@ -643,17 +594,12 @@
       render();
       return;
     }
-    // Given with the labellers' answers and the sheet's rule in view, which is a different
-    // kind of answer from a cold one and is filed as such.
     if (question.was) {
       mine.rejudged = true;
     }
     mine.answered_at = Math.floor(Date.now() / 1000);
     answers[key] = mine;
     save();
-    // Moving on once both halves exist is what makes fourteen hundred claims possible. What holds the
-    // page is a flag pressed last: flagging a claim contested after answering it must not make the page
-    // leave. Flagging first and then answering is the ordinary way round.
     const flag = field === 'ambiguous' || field === 'split_wrong' || field === 'unsure';
     if (mine.subject && mine.polarity && !flag) {
       at = nextUnanswered(at + 1);
@@ -661,9 +607,6 @@
     render();
   }
 
-  // On a re-judgement the answer is always one already on the page, so each of them is a
-  // button that gives both halves at once. On a split it is not: an answer shown there is a
-  // suggestion, and a suggestion with a button on it is a suggestion taken.
   function take(question, said) {
     if (!question.was) {
       return '<span>';
@@ -699,8 +642,6 @@
         set(question, 'acceptable', button.getAttribute('data-acceptable') === 'true');
       };
     });
-    // A long review opens at its top, so centre the claim rather than scroll it just into view: a
-    // claim against the bottom edge is read with no idea what follows.
     const highlight = app.querySelector('.review mark');
     if (highlight) {
       const box = highlight.parentNode;
@@ -756,8 +697,6 @@
     }
   }
 
-  // The browser is the only copy until exported, so reading an exported file back makes the export
-  // a save rather than a delivery.
   function restoreControl() {
     return (
       '<label class="go quiet" for="restore">Load answers</label>' +
@@ -794,15 +733,11 @@
       if (!holdsAnswer(row)) {
         continue;
       }
-      // Loaded here they would be exported again under this page's name, one person's
-      // answers filed as another's.
       if (row.by && row.by !== data.for) {
         others += 1;
         continue;
       }
       const key = `${row.app_id}#${row.review_id}#${row.index}`;
-      // A file from another draw would fill the store with answers to questions this page
-      // never asks, and the count in the corner would climb while nothing got adjudicated.
       if (!wanted[key]) {
         strangers += 1;
         continue;
@@ -847,8 +782,6 @@
       if (!mine || (!mine.subject && typeof mine.acceptable !== 'boolean')) {
         continue;
       }
-      // Stamped per answer, not per file, because answers are merged, re-exported and ingested
-      // separately and a label whose sheet nobody can name cannot be checked.
       mine.sheet = data.taxonomy;
       mine.by = data.for;
       rows.push(mine);
@@ -856,7 +789,6 @@
     return rows;
   }
 
-  // Exposed so the browser check can inspect the export, including the stamp.
   globalThis.__exportForCheck = exportable;
 
   function exportAnswers() {
@@ -883,8 +815,6 @@
 
   function answerKey(question, key) {
     if (question.offered) {
-      // Only yes and no mean anything here: a letter that picks a subject elsewhere on the page
-      // would otherwise answer a question nobody is asking.
       if (key === 'y' || key === 'n') {
         set(question, 'acceptable', key === 'y');
       }

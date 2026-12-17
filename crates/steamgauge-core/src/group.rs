@@ -1,18 +1,9 @@
-//! A subject's figures over several read games, counted two ways.
-//!
-//! Each game the same: the mean of the games' own figures, so a big game weighs no more than a
-//! small one. Every review the same: counts are added and divided once, so the biggest game
-//! decides most. A subject also says how many games raise it and which most.
-
 use serde::Serialize;
 
 use crate::{measure::wilson, read::SubjectCount};
 
-/// A game's share of reviews at or above which it is said to raise a subject.
 pub const RAISED_IN: f64 = 0.01;
 
-/// Reviews raising a subject a game needs before its praise and complaint shares enter the mean
-/// of each game's. Fewer would let a handful of reviews weigh as much as a game's thousands.
 pub const ENOUGH_TO_LEAN: u64 = 30;
 
 const Z: f64 = 1.959_963_985;
@@ -27,17 +18,11 @@ pub struct Counted<'a> {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Figures {
     pub rate: f64,
-    /// The rate's 95% interval.
     pub low: f64,
     pub high: f64,
-    /// Of the reviews raising it, the share praising it, mixed reviews included.
     pub praising: Option<f64>,
-    /// Of the reviews raising it, the share complaining about it, mixed reviews included.
     pub complaining: Option<f64>,
-    /// Of the reviews raising it, the share both praising and complaining about it.
     pub mixed: Option<f64>,
-    /// The games the three shares come from: every game raising it, or, counting each game the
-    /// same, those with [`ENOUGH_TO_LEAN`] reviews raising it.
     pub leaning_games: usize,
 }
 
@@ -58,10 +43,8 @@ pub struct Across {
     pub label: String,
     pub each_game: Figures,
     pub every_review: Figures,
-    /// Games where at least [`RAISED_IN`] of the reviews raise it.
     pub raised_in: usize,
     pub most: Option<u32>,
-    /// Each game's own figures, in the order the games were given.
     pub games: Vec<GameShare>,
 }
 
@@ -104,7 +87,6 @@ fn game_share(game: &Counted<'_>, id: &str) -> GameShare {
     }
 }
 
-/// The mean of the games' rates, and its interval from each game's own sampling error.
 #[expect(
     clippy::cast_precision_loss,
     reason = "review and game counts are far below 2^52"
@@ -158,8 +140,6 @@ fn every_review(games: &[Counted<'_>], id: &str, shares: &[GameShare]) -> Figure
     }
 }
 
-/// Every subject any of `games` counted, in the order the first game to count it lists it, over
-/// the games with reviews. Empty where no game has any.
 #[must_use]
 pub fn across(games: &[Counted<'_>]) -> Vec<Across> {
     let games: Vec<Counted<'_>> = games
@@ -223,7 +203,6 @@ mod tests {
         (left - right).abs() < 1e-9
     }
 
-    /// A large game raising performance in a tenth of its reviews, and a small one in half.
     fn two() -> (Vec<SubjectCount>, Vec<SubjectCount>) {
         (
             vec![
@@ -317,7 +296,6 @@ mod tests {
                 (None, None, None)
             );
         }
-        // Twenty reviews raise it in the small game, under the thirty a game's own lean needs.
         let audio = found(&big, &small)
             .into_iter()
             .find(|one| one.id == "audio")
