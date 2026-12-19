@@ -121,10 +121,10 @@ mod tests {
     #[test]
     fn a_size_not_yet_read_here_is_scaled_from_one_that_was() {
         let mut times = ReadingTimes::default();
-        times.note(size("small"), None, 36.0, 1_000);
+        times.note(size("small"), None, 1_451.4, 1_000);
 
         let standard = times.seconds(size("standard"), None, 1_000).unwrap();
-        assert!((standard - 284.9).abs() < 1e-9, "{standard}");
+        assert!((standard - 4_931.6).abs() < 1e-9, "{standard}");
     }
 
     #[test]

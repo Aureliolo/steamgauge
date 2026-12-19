@@ -368,11 +368,11 @@ mod tests {
         let games = steamgauge_core::reader::AGREEMENT_GAMES;
         assert_eq!(
             reader_role(small),
-            format!("faster, 78% agreement at 80% coverage on {games} held-out games")
+            format!("faster, 79% agreement at 80% coverage on {games} held-out games")
         );
         assert_eq!(
             reader_role(standard),
-            format!("84% agreement at 80% coverage on {games} held-out games")
+            format!("85% agreement at 80% coverage on {games} held-out games")
         );
         assert_eq!(
             agreement_at_80(0.934, 12),

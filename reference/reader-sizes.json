@@ -2,34 +2,34 @@
   "measured": {
     "frontier": "457 claims from ten games held out of training, labelled under the current category sheet. Each reader answers the given share of claims it is most confident about, scored on DirectML against `reference/frontier-key.json` (`frontier.py reader`).",
     "card": "one read of game 920210 (117,664 claims) through the desktop app on DirectML. The GPU was an otherwise idle NVIDIA GeForce RTX 4090. Memory is the peak during the read minus what the GPU held before.",
-    "processor": "1,416 claims of game 1888930 on the CPU only, with loading counted. The CPU was an AMD Ryzen 9 5950X with other work running."
+    "processor": "17,287 claims of game 296970 on the CPU only, with loading counted. The CPU was an AMD Ryzen 9 5950X with other work running."
   },
   "sizes": [
     {
       "name": "small",
       "ships": true,
-      "run": "e5small-pool-person-rules-s1",
-      "backbone": "intfloat/multilingual-e5-small",
-      "parameters": 117517085,
-      "download_mib": 233,
-      "right_at_80": 0.7814,
-      "right_at_90": 0.7397,
-      "card_mib": 1219,
-      "card_seconds": 62,
-      "processor_seconds": 36.0
+      "run": "e5base-pool-uncensored",
+      "backbone": "intfloat/multilingual-e5-base",
+      "parameters": 277475357,
+      "download_mib": 538,
+      "right_at_80": 0.7896,
+      "right_at_90": 0.7445,
+      "card_mib": null,
+      "card_seconds": null,
+      "processor_seconds": 1451.4
     },
     {
       "name": "standard",
       "ships": true,
-      "run": "e5inst-pool-person-rules-s1",
+      "run": "e5inst-pool-uncensored",
       "backbone": "intfloat/multilingual-e5-large-instruct",
       "parameters": 558870557,
       "download_mib": 1075,
-      "right_at_80": 0.8443,
-      "right_at_90": 0.82,
-      "card_mib": 2686,
-      "card_seconds": 125,
-      "processor_seconds": 284.9
+      "right_at_80": 0.847,
+      "right_at_90": 0.8127,
+      "card_mib": null,
+      "card_seconds": null,
+      "processor_seconds": 4931.6
     },
     {
       "name": "4B",
@@ -42,7 +42,7 @@
       "right_at_90": 0.7981,
       "card_mib": 12851,
       "card_seconds": 1399,
-      "processor_seconds": 2912.0
+      "processor_seconds": null
     }
   ]
 }

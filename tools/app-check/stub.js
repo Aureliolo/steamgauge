@@ -1391,7 +1391,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       recommended: 'standard',
       sizes: [
         {
-          agreement: 0.7814,
+          agreement: 0.7896,
           agreement_games: 12,
           bytes_left: 244_000_000,
           download_bytes: 244_000_000,

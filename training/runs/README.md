@@ -73,6 +73,16 @@ points of coverage, so a gap smaller than that is not a finding.
 | cv-person-rules-standard-2 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0, fold 2 | 31656 | `ee81c9ae` | 97.6% | 75.1% | 0.737 |
 | cv-person-rules-standard-3 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0, fold 3 | 32757 | `ee81c9ae` | 100.0% | 75.4% | 0.752 |
 | cv-person-rules-standard-4 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0, fold 4 | 32174 | `ee81c9ae` | 100.0% | 75.1% | 0.727 |
+| cv-uncensored-base-0 | multilingual-e5-base | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 0 | 33148 | `1c8f8454` | 91.2% | 75.2% | 0.713 |
+| cv-uncensored-base-1 | multilingual-e5-base | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 1 | 31357 | `1c8f8454` | 93.2% | 75.1% | 0.719 |
+| cv-uncensored-base-2 | multilingual-e5-base | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 2 | 31538 | `1c8f8454` | 90.0% | 75.2% | 0.705 |
+| cv-uncensored-base-3 | multilingual-e5-base | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 3 | 32622 | `1c8f8454` | 94.9% | 75.2% | 0.725 |
+| cv-uncensored-base-4 | multilingual-e5-base | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 4 | 32059 | `1c8f8454` | 92.5% | 75.2% | 0.694 |
+| cv-uncensored-standard-0 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 0 | 33148 | `1c8f8454` | 97.4% | 75.1% | 0.734 |
+| cv-uncensored-standard-1 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 1 | 31357 | `1c8f8454` | 99.3% | 75.1% | 0.745 |
+| cv-uncensored-standard-2 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 2 | 31538 | `1c8f8454` | 95.6% | 75.1% | 0.735 |
+| cv-uncensored-standard-3 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 3 | 32622 | `1c8f8454` | 99.7% | 75.0% | 0.749 |
+| cv-uncensored-standard-4 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0, fold 4 | 32059 | `1c8f8454` | 97.4% | 75.1% | 0.713 |
 | cv5-0 | multilingual-e5-large | learning rate 3e-5, fold 0 | 11889 | `8d9da611` | 99.6% | 75.0% | 0.716 |
 | cv5-1 | multilingual-e5-large | learning rate 3e-5, fold 1 | 12175 | `8d9da611` | 80.4% | 75.3% | 0.580 |
 | cv5-2 | multilingual-e5-large | learning rate 3e-5, fold 2 | 11530 | `8d9da611` | 73.9% | 75.2% | 0.642 |
@@ -93,6 +103,7 @@ points of coverage, so a gap smaller than that is not a finding.
 | e5-29006-rdrop | multilingual-e5-large | rdrop 1.0 | 29006 | `2871969f` | 91.1% | 75.1% | 0.635 |
 | e5-29006-s2 | multilingual-e5-large | the usual settings | 29006 | `2871969f` | 87.7% | 75.2% | 0.620 |
 | e5-29006-s3 | multilingual-e5-large | the usual settings | 29006 | `2871969f` | 89.0% | 75.0% | 0.643 |
+| **e5base-pool-uncensored** (ships as small) | multilingual-e5-base | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0 | 35880 | `1c8f8454` | 87.7% | 75.0% | 0.620 |
 | e5inst-distil-s1 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 29006 | `2871969f` | 91.2% | 75.2% | 0.653 |
 | e5inst-ema-29006 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9 | 29006 | `2871969f` | 92.0% | 75.0% | 0.634 |
 | e5inst-fresh | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 32502 | `7b203755` | 92.0% | 75.1% | 0.652 |
@@ -100,7 +111,7 @@ points of coverage, so a gap smaller than that is not a finding.
 | e5inst-fresh-second | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, second weight 0.5, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 32502 | `7b203755` | 91.9% | 75.2% | 0.653 |
 | e5inst-fresh-soup | multilingual-e5-large-instruct | no epochs, no batch size, no learning rate | 32502 | `7b203755` | 92.7% | 75.1% | 0.651 |
 | e5inst-pool-e5ensemble-s1 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 32443 | `3957afe4` | 92.3% | 75.1% | 0.637 |
-| **e5inst-pool-person-rules-s1** (ships as standard) | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0 | 36017 | `ee81c9ae` | 97.4% | 75.0% | 0.682 |
+| e5inst-pool-person-rules-s1 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0 | 36017 | `ee81c9ae` | 97.4% | 75.0% | 0.682 |
 | e5inst-pool-qwen4b-headset-s1 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0 | 36038 | `1a14a584` | 99.0% | 75.1% | 0.673 |
 | e5inst-pool-qwen4b-licensed-s1 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 32838 | `d0767412` | 97.9% | 75.1% | 0.657 |
 | e5inst-pool-qwen4b-licensed-s2 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 32838 | `d0767412` | 95.3% | 75.2% | 0.620 |
@@ -111,6 +122,7 @@ points of coverage, so a gap smaller than that is not a finding.
 | e5inst-pool-rdrop-s3 | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool.jsonl, pool weight 1.0, pool temperature 1.0 | 29006 | `2871969f` | 91.7% | 75.1% | 0.657 |
 | e5inst-pool-rdrop-soup | multilingual-e5-large-instruct | no epochs, no batch size, no learning rate | 29006 | `2871969f` | 93.1% | 75.2% | 0.645 |
 | e5inst-pool-rdrop-soup-greedy | multilingual-e5-large-instruct | no epochs, no batch size, no learning rate | 29006 | `2871969f` | 93.9% | 75.1% | 0.645 |
+| **e5inst-pool-uncensored** (ships as standard) | multilingual-e5-large-instruct | epochs 10, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-uncensored.jsonl, pool weight 1.0, pool temperature 1.0 | 35880 | `1c8f8454` | 95.2% | 75.1% | 0.673 |
 | e5large | multilingual-e5-large | the usual settings | 12523 | `8d9da611` | 84.9% | 75.1% | 0.669 |
 | e5large-ep3 | multilingual-e5-large | epochs 3 | 12523 | `8d9da611` | 78.2% | 75.3% | 0.656 |
 | e5large-instruct | multilingual-e5-large-instruct | learning rate 3e-5 | 12523 | `8d9da611` | 83.2% | 75.2% | 0.671 |
@@ -122,7 +134,7 @@ points of coverage, so a gap smaller than that is not a finding.
 | e5large-prefix-s2 | multilingual-e5-large | learning rate 3e-5, prefix True | 12523 | `8d9da611` | 85.3% | 75.1% | 0.670 |
 | e5large-prefix-s3 | multilingual-e5-large | learning rate 3e-5, prefix True | 12523 | `8d9da611` | 86.4% | 75.0% | 0.659 |
 | e5large-s2 | multilingual-e5-large | the usual settings | 12523 | `8d9da611` | 84.1% | 75.3% | 0.662 |
-| **e5small-pool-person-rules-s1** (ships as small) | multilingual-e5-small | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0 | 36017 | `ee81c9ae` | 72.9% | 75.5% | 0.584 |
+| e5small-pool-person-rules-s1 | multilingual-e5-small | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0 | 36017 | `ee81c9ae` | 72.9% | 75.5% | 0.584 |
 | e5small-pool-qwen4b-headset-s1 | multilingual-e5-small | epochs 10, learning rate 1e-4, ema 0.999, llrd 0.9, rdrop 1.0, pool pool-with-headset.jsonl, pool weight 1.0, pool temperature 1.0 | 36038 | `1a14a584` | 75.8% | 75.3% | 0.568 |
 | e5tapt-29006 | tapt-e5 | the usual settings | 29006 | `2871969f` | 84.8% | 75.1% | 0.621 |
 | english-only | multilingual-e5-large | the usual settings | 19661 | `a286e500` | 89.9% | 75.0% | 0.661 |
@@ -155,6 +167,7 @@ points of coverage, so a gap smaller than that is not a finding.
 | pol10 | gte-multilingual-base | polarity weight 1.0 | 12523 | `8d9da611` | 59.7% | 75.3% | 0.627 |
 | qwen3-4b-lora-person-rules | Qwen3-Embedding-4B | epochs 3, learning rate 1e-4, pooling last | 36017 | `ee81c9ae` | 97.9% | 75.1% | 0.690 |
 | qwen3-4b-lora-teacher | Qwen3-Embedding-4B | epochs 3, learning rate 1e-4, pooling last | 32443 | `3957afe4` | 99.7% | 75.1% | 0.646 |
+| qwen3-4b-lora-uncensored | Qwen3-Embedding-4B | epochs 3, learning rate 1e-4, pooling last | 35880 | `1c8f8454` | 95.6% | 75.1% | 0.662 |
 | qwen3e06-29006 | Qwen3-Embedding-0.6B | the usual settings | 29006 | `2871969f` | 77.4% | 75.1% | 0.616 |
 | qwen3e06-last-29006 | Qwen3-Embedding-0.6B | learning rate 1e-5, pooling last | 29006 | `2871969f` | 82.0% | 75.1% | 0.612 |
 | seed-2 | multilingual-e5-large | the usual settings | 27881 | `8887cdbc` | 88.1% | 75.1% | 0.637 |
