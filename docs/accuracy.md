@@ -31,7 +31,7 @@ Claude Opus 5.5, so the model compared here wrote none of them.
 ## Each size
 
 <!-- reader sizes: rendered from reference/reader-sizes.json by training/sizes.py -->
-| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% coverage | GPU memory | One large game on the GPU | One small game on the CPU |
+| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% coverage | GPU memory | One large game on the GPU | A 17,287-claim game on the CPU |
 |---|---|---|---|---|---|---|---|
 | small | 277M | 564 MB | 79.0% | 74.5% | pending | pending | 24 min |
 | standard | 559M | 1.1 GB | 84.7% | 81.3% | pending | pending | 82 min |
@@ -42,8 +42,8 @@ Claude Opus 5.5, so the model compared here wrote none of them.
 - **GPU memory and one large game on the GPU:** one read of game 920210 (117,664 claims) through the
   desktop app on DirectML. The GPU was an otherwise idle NVIDIA GeForce RTX 4090. Memory is the peak
   during the read minus what the GPU held before.
-- **One small game on the CPU:** 17,287 claims of game 296970 on the CPU only, with loading counted.
-  The CPU was an AMD Ryzen 9 5950X with other work running.
+- **A 17,287-claim game on the CPU:** 17,287 claims of game 296970 on the CPU only, with loading
+  counted. The CPU was an AMD Ryzen 9 5950X with other work running.
 <!-- end of reader sizes -->
 
 ## Checked by a person
@@ -111,10 +111,12 @@ would decline. The last column keeps only the claims the labeller was sure of.
 | **Spanish** | **830** | **70.8%** | **67.7 to 73.8** | **86.7%** |
 | **Japanese** | **483** | **69.8%** | **65.5 to 73.7** | **84.2%** |
 | **Simplified Chinese** | **2,580** | **69.1%** | **67.3 to 70.8** | **89.1%** |
+| **Hungarian** | **101** | **65.3%** | **55.7 to 73.9** | **90.0%** |
 | **Korean** | **509** | **63.3%** | **59.0 to 67.3** | **85.0%** |
 
-The five in bold read below English, so the reader answers fewer claims in them to keep agreement
-at three in four. A language with fewer than 100 labelled claims declines every claim.
+The six in bold read below English, their 95% interval wholly under the English one, so the
+reader answers fewer claims in them to keep agreement at three in four.
+A language with fewer than 100 labelled claims declines every claim.
 
 ## How the labels are made
 

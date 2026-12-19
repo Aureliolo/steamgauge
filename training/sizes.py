@@ -88,7 +88,7 @@ def table(sizes: Sizes) -> str:
     rows = [
         (
             "| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% "
-            "coverage | GPU memory | One large game on the GPU | One small game on the CPU |"
+            "coverage | GPU memory | One large game on the GPU | A 17,287-claim game on the CPU |"
         ),
         "|---|---|---|---|---|---|---|---|",
     ]
@@ -105,7 +105,7 @@ def table(sizes: Sizes) -> str:
     notes = [
         f"- **Accuracy at a coverage:** {measured['frontier']}",
         f"- **GPU memory and one large game on the GPU:** {measured['card']}",
-        f"- **One small game on the CPU:** {measured['processor']}",
+        f"- **A 17,287-claim game on the CPU:** {measured['processor']}",
     ]
     wrapped = [
         textwrap.fill(
