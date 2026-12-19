@@ -281,9 +281,6 @@ pub struct Size {
     /// The card memory it takes to read, in bytes: the peak over the largest held-out game,
     /// above what the card held before the read began.
     pub needs: u64,
-    /// Seconds one processor took over the same 1,416 claims for every size. Only the ratio between
-    /// sizes is used, to estimate a size not yet run on a machine from one that has been.
-    pub processor_seconds: f64,
     /// Agreement with the benchmark labels on the 80% of claims it is surest of, per
     /// `reference/reader-sizes.json`.
     pub agreement: f64,
@@ -347,27 +344,27 @@ const SMALL_FILES: [crate::model::Asset; 3] = [
     crate::model::Asset {
         remote: "model.onnx",
         local: "model.onnx",
-        sha256: "9ae4fb5b2b7305b00f1c94bf2e59e24f5ddac4e4501653a8c50b0f06058c6d3d",
-        bytes: 235_277_157,
+        sha256: "b2a330db5330ac2563d2f094ee9052034e88cf7c02fa63317f53f8e45d4e1e22",
+        bytes: 555_190_020,
     },
     crate::model::Asset {
         remote: "tokenizer.json",
         local: "tokenizer.json",
-        sha256: "d24c9d96d2abb6c6fc871861908f062fa776d433a1446925bd4bfb467598b2a3",
-        bytes: 9_581_622,
+        sha256: "917794ae198f6d09d709b56c8a1658a49136d0c6145b4b7fd0a4df27d37be952",
+        bytes: 9_581_584,
     },
     crate::model::Asset {
         remote: "reader.json",
         local: "reader.json",
-        sha256: "857a5c6f12bd736d516a6e0e8ee1cddc643bd71def9276152c19c8de30350a1c",
-        bytes: 2_068,
+        sha256: "f71dd283c8bf2c38e43c871faacd0901f05e4bbb7a4350baa1f4a6128fc215e8",
+        bytes: 2_169,
     },
 ];
 const STANDARD_FILES: [crate::model::Asset; 3] = [
     crate::model::Asset {
         remote: "model.onnx",
         local: "model.onnx",
-        sha256: "885672915399ce06fe81fe7726647bc6d4768e1a7ce7af0b64f3ae33e2f96a76",
+        sha256: "7e1276180c97b2c254ad612012a2d3eb59597a24374a71554a50fd50ceeba8c7",
         bytes: 1_118_206_465,
     },
     crate::model::Asset {
@@ -379,8 +376,8 @@ const STANDARD_FILES: [crate::model::Asset; 3] = [
     crate::model::Asset {
         remote: "reader.json",
         local: "reader.json",
-        sha256: "ad8ac3836eb45eed07ec20eb2e6ca77f8a1acbb2c0f1ff38dc3be4c5f6af0a0e",
-        bytes: 2_075,
+        sha256: "d4f0499d35189675009d6e7254fb3ab879d6665426fc46dfafbb79f92acf2d7f",
+        bytes: 2_180,
     },
 ];
 
@@ -394,13 +391,12 @@ pub const SIZES: &[Size] = &[
     Size {
         name: "small",
         dir: "game-review-reader-small",
-        needs: mib(1_219),
-        processor_seconds: 36.0,
-        agreement: 0.7814,
+        needs: mib(2_378),
+        agreement: 0.7896,
         published: Published {
             repository: "Aureliolo/game-review-reader-small",
-            revision: "cdaef258b8a2d848e131a5d355f676d11d8b34b4",
-            release: "v2",
+            revision: "0ae14518871c5aec95f50bac417400775401ccbf",
+            release: "v3",
             hub: crate::model::HUB,
             files: &SMALL_FILES,
         },
@@ -408,13 +404,12 @@ pub const SIZES: &[Size] = &[
     Size {
         name: "standard",
         dir: "game-review-reader",
-        needs: mib(2_756),
-        processor_seconds: 284.9,
-        agreement: 0.8443,
+        needs: mib(2_481),
+        agreement: 0.8470,
         published: Published {
             repository: "Aureliolo/game-review-reader",
-            revision: "c50298ecb7bc5dd5be74fe5af9f0a5a7daf9c696",
-            release: "v2",
+            revision: "437af49fbc2bf2e5be33d500d9941c117ce705b9",
+            release: "v3",
             hub: crate::model::HUB,
             files: &STANDARD_FILES,
         },

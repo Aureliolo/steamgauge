@@ -610,7 +610,7 @@ const PROBE = `(async function () {
   check('settings do not offer both readers', sizes.length === 2);
   check('the larger reader does not read 93.4% agreement at 80% coverage on 12 held-out games',
     /Standard reader[\\s\\S]*93\\.4% agreement at 80% coverage on 12 held-out games\\. Accuracy/.test($('#reader-sizes').textContent) &&
-    /Faster\\. A 244 MB download, the first time it reads\\. 78% agreement at 80% coverage on 12 held-out games\\. Accuracy/.test($('#reader-sizes').textContent));
+    /A 244 MB download, the first time it reads\\. 79% agreement at 80% coverage on 12 held-out games\\. Accuracy/.test($('#reader-sizes').textContent));
   check('each reader size in settings does not link to the accuracy page',
     document.querySelectorAll('#reader-sizes a.accuracy-link').length === 2 &&
     $('#reader-sizes a.accuracy-link').href === 'https://aureliolo.github.io/steamgauge/accuracy.html');
@@ -856,7 +856,7 @@ const PROBE = `(async function () {
   await pause(300);
   check('a game with themes and no paragraph does not offer to write one, with its cost',
     !shown('in-short') && !shown('in-short-note') && shown('write-offer') &&
-    /these themes, about a minute a game on this computer's processor, after a 2\\.7 GB download, once/.test(
+    /these themes, on this computer's processor, after a 2\\.7 GB download, once/.test(
       $('#write-offer-note').textContent) &&
     /^Write it, here and for every game I prepare$/.test($('#write-it').textContent.trim()));
   $('#write-it').click();
@@ -1083,7 +1083,7 @@ const PROBE = `(async function () {
   check('a game not prepared for search by meaning does not offer to find what its players say',
     shown('said-most') && !shown('said-sides') && shown('said-offer') &&
     /^Prepare this game$/.test($('#said-find').textContent.trim()) &&
-    /About 2 minutes on this computer's graphics card/.test($('#said-offer-note').textContent));
+    /search it by meaning\\. On this computer's graphics card, up to /.test($('#said-offer-note').textContent));
   $('#said-find').click();
   await pause();
   check('finding what players say does not queue the game\\'s preparation', called('queue').some(function (call) {

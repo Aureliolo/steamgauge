@@ -23,7 +23,7 @@ slideshow" is two. The reader then gives each claim:
 
 A claim the reader is not sure enough of stays unfiled, and the share left unfiled is shown
 beside every figure. On the ten games held out of training, the reader agrees with the labels on
-81.5% of the claims it answers ([Accuracy](accuracy.md#against-the-alternatives)).
+82.0% of the claims it answers ([Accuracy](accuracy.md#against-the-alternatives)).
 
 The 26 subjects are performance, bugs and crashes, gameplay and mechanics, genre and
 comparisons, overall verdict, says nothing about the game, story and writing, atmosphere and
@@ -59,7 +59,6 @@ language or all of them. The choice recounts from the same download.
 - **Search** finds and counts the reviews and claims that use a word or phrase. Words of four
   letters or more also find longer forms, so "stutter" finds "stuttering".
 - **Search by meaning** finds where reviewers said the same thing in other words or languages.
-  Preparing a game for it takes minutes on a graphics card and hours on the processor.
 - **Who wrote them** splits every figure by time played, Steam Deck, early access and a free copy.
   A kind of reviewer with fewer than 100 reviews shows no figure.
 - **Before and after an update** compares each subject over the 28 days before and after an

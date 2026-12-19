@@ -632,9 +632,9 @@ async function drawWriteOffer(appId) {
   set(
     el('write-offer-note'),
     offer.write
-      ? `No paragraph has been written for these themes yet: ${roughly(offer.seconds)} ${where}${download}.`
+      ? `No paragraph has been written for these themes yet, ${where}${download}.`
       : 'A language model on this computer can write a paragraph of what stands out in these themes, ' +
-          `${roughly(offer.seconds)} a game ${where}${download}. Every number and quotation ` +
+          `${where}${download}. Every number and quotation ` +
           'in it is checked against the themes, and a sentence with any other is left out.',
   );
   const write = el('write-it');
@@ -742,7 +742,7 @@ async function drawSaidOffer(appId) {
       offer.status === 'ready'
         ? `This game is prepared for search by meaning, and finding them from that takes seconds${download}.`
         : 'Prepare this game to group what players say and to search it by meaning. ' +
-            `${language(roughly(offer.seconds))} ${where}, up to ${size(offer.disk_bytes)}${download}.`,
+            `${language(took(offer, where))}, up to ${size(offer.disk_bytes)}${download}.`,
     );
     set(find, offer.status === 'ready' ? 'Find them' : 'Prepare this game');
     find.onclick = () => {
@@ -911,6 +911,10 @@ function choiceButton(label, detail, recommended, onClick) {
   return choice;
 }
 
+function took(offer, where) {
+  return offer.seconds ? `${roughly(offer.seconds)} ${where}` : where;
+}
+
 function drawOffer(offer, appId) {
   const where = offer.on_card ? "on this computer's graphics card" : 'on this computer';
   const download =
@@ -918,7 +922,7 @@ function drawOffer(offer, appId) {
   const cost =
     offer.status === 'ready'
       ? `a ${size(offer.download_bytes)} download, once`
-      : `${roughly(offer.seconds)} ${where}, up to ${size(offer.disk_bytes)}${download}`;
+      : `${took(offer, where)}, up to ${size(offer.disk_bytes)}${download}`;
   const prepareNow = offer.recommended === 'prepare' || offer.status === 'ready';
   const label = {
     none: 'Prepare this game',
@@ -962,12 +966,11 @@ function meaningAdvice(offer, prepareNow) {
     );
   }
   if (prepareNow) {
-    return 'Recommended here: this computer has a graphics card the app can use, so it takes minutes.';
+    return 'Recommended here: this computer has a graphics card the app can use.';
   }
   return (
-    'Not recommended here: this computer has no graphics card the app can use, so it would ' +
-    `take ${duration(offer.seconds)}. It runs while you do other things, and stopping ` +
-    'keeps what is done.'
+    'Not recommended here: this computer has no graphics card the app can use. It runs ' +
+    'while you do other things, and stopping keeps what is done.'
   );
 }
 

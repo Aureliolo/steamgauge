@@ -1,64 +1,88 @@
 {
   "claims": 457,
   "unanswered_rows": 0,
-  "coverage": 0.925601750547046,
-  "accuracy_where_answered": 0.806146572104019,
+  "coverage": 0.9321663019693655,
+  "accuracy_where_answered": 0.8004694835680751,
   "accuracy_interval": [
-    0.7657871158711346,
-    0.8409953533164987
+    0.7599073265947862,
+    0.8356609013291746
   ],
-  "polarity_where_subject_right": 0.9032258064516129,
-  "macro_f1": 0.7649543162600154,
+  "polarity_where_subject_right": 0.8914956011730205,
+  "macro_f1": 0.7660997153602536,
   "off_sheet_subjects": {},
   "accuracy_at_coverage": {
+    "50%": {
+      "claims": 228,
+      "accuracy": 0.9298245614035088,
+      "interval": [
+        0.8890582673937593,
+        0.9563465262239521
+      ]
+    },
+    "70%": {
+      "claims": 320,
+      "accuracy": 0.88125,
+      "interval": [
+        0.8412047823797016,
+        0.9122499930413683
+      ]
+    },
     "80%": {
       "claims": 366,
-      "accuracy": 0.8442622950819673,
+      "accuracy": 0.8469945355191257,
       "interval": [
-        0.8035578903060909,
-        0.8778148919877343
+        0.8065241239920646,
+        0.8802563787961561
       ]
     },
     "90%": {
       "claims": 411,
-      "accuracy": 0.8199513381995134,
+      "accuracy": 0.8126520681265207,
       "interval": [
-        0.7798953022120066,
-        0.8540816181354225
+        0.7720969024971219,
+        0.8474166660553087
+      ]
+    },
+    "100%": {
+      "claims": 457,
+      "accuracy": 0.774617067833698,
+      "interval": [
+        0.7341101239040171,
+        0.810545566901674
       ]
     }
   },
   "unreadable": 30,
   "model": "intfloat/multilingual-e5-large-instruct",
   "scored_on": "DmlExecutionProvider",
-  "trained_on": "ee81c9ae0b75fd1b",
-  "threshold": 0.37,
+  "trained_on": "1c8f8454cb7e63a1",
+  "threshold": 0.43,
   "thresholds": {
-    "accessibility": 0.6678,
-    "atmosphere": 0.8214,
-    "audio": 0.2937,
-    "bugs": 0.2906,
-    "community": 0.2096,
-    "compatibility": 0.2591,
-    "content": 0.6072,
-    "controls": 0.5409,
-    "difficulty": 0.6161,
-    "gameplay": 0.1547,
-    "genre": 0.7572,
-    "graphics": 0.4968,
-    "language": 0.3653,
-    "licensing": 0.6543,
-    "mods": 0.2586,
-    "monetisation": 0.5769,
-    "multiplayer": 0.5028,
-    "offtopic": 0.4437,
-    "performance": 0.2542,
-    "policy": 0.5994,
-    "price": 0.2312,
-    "story": 0.5482,
-    "tutorial": 0.5468,
-    "updates": 0.5586,
-    "verdict": 0.172,
-    "vr": 0.164
+    "accessibility": 0.6607,
+    "atmosphere": 0.8404,
+    "audio": 0.3449,
+    "bugs": 0.4661,
+    "community": 0.2588,
+    "compatibility": 0.1971,
+    "content": 0.608,
+    "controls": 0.5578,
+    "difficulty": 0.6334,
+    "gameplay": 0.3466,
+    "genre": 0.7669,
+    "graphics": 0.4157,
+    "language": 0.3001,
+    "licensing": 0.687,
+    "mods": 0.2329,
+    "monetisation": 0.6538,
+    "multiplayer": 0.5619,
+    "offtopic": 0.5005,
+    "performance": 0.2266,
+    "policy": 0.6231,
+    "price": 0.2522,
+    "story": 0.5898,
+    "tutorial": 0.5924,
+    "updates": 0.5981,
+    "verdict": 0.1867,
+    "vr": 0.2379
   }
 }

@@ -298,7 +298,6 @@ pub(super) struct SizeOption {
     pub published: bool,
     pub needs: u64,
     pub runs_here: bool,
-    pub times: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -323,7 +322,6 @@ pub(super) fn reader_options(app: AppHandle) -> ReaderOptions {
 
     let card = steamgauge_core::card::largest();
     let reaches = steamgauge_core::model::REACHES_A_CARD;
-    let fastest = SIZES[0].processor_seconds;
     ReaderOptions {
         card: steamgauge_core::card::name(),
         card_bytes: card.map(|card| card.bytes),
@@ -349,7 +347,6 @@ pub(super) fn reader_options(app: AppHandle) -> ReaderOptions {
                     published,
                     needs: size.needs,
                     runs_here: super::work::runs_here(size, card, reaches),
-                    times: size.processor_seconds / fastest,
                 }
             })
             .collect(),
@@ -368,11 +365,11 @@ mod tests {
         let games = steamgauge_core::reader::AGREEMENT_GAMES;
         assert_eq!(
             reader_role(small),
-            format!("faster, 78% agreement at 80% coverage on {games} held-out games")
+            format!("faster, 79% agreement at 80% coverage on {games} held-out games")
         );
         assert_eq!(
             reader_role(standard),
-            format!("84% agreement at 80% coverage on {games} held-out games")
+            format!("85% agreement at 80% coverage on {games} held-out games")
         );
         assert_eq!(
             agreement_at_80(0.934, 12),

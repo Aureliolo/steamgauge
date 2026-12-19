@@ -175,6 +175,7 @@ class Credits:
     gold: dict[str, int] = field(default_factory=dict[str, int])
     labellers: dict[str, int] = field(default_factory=dict[str, int])
     names: dict[str, str] = field(default_factory=dict[str, str])
+    answers: list[str] = field(default_factory=list[str])
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,64 @@ class Counts:
     reviews: int = 0
     left_out: int = 0
     left_out_reviews: int = 0
+    languages: tuple[str, ...] = ()
+    held_out: tuple[int, ...] = ()
+
+
+SIZE_CATEGORIES = [
+    (1_000, "n<1K"),
+    (10_000, "1K<n<10K"),
+    (100_000, "10K<n<100K"),
+    (1_000_000, "100K<n<1M"),
+]
+DATA_FILES = [
+    "claims",
+    "second-labels",
+    "gold",
+    "acceptable",
+    "review-facts",
+    "review-text",
+]
+
+
+def size_category(count: int) -> str:
+    return next((name for limit, name in SIZE_CATEGORIES if count < limit), "1M<n<10M")
+
+
+def language_codes(steam_languages: set[str]) -> list[str]:
+    known = sizes.language_names()
+    return sorted({known[name][0].split("-")[0] for name in steam_languages if name in known})
+
+
+def answers_table(rows: list[Row], names: dict[str, str]) -> list[str]:
+    found: dict[str, Counter[str]] = {}
+    for row in rows:
+        found.setdefault(row["produced_by"], Counter())[row["language"]] += 1
+    shown = ["english", "russian"]
+    other = any(set(count) - set(shown) for count in found.values())
+    heads = [name.title() for name in shown] + (["Other"] if other else []) + ["Total"]
+    lines = ["| Who | " + " | ".join(heads) + " |", "|---" * (len(heads) + 1) + "|"]
+    for handle, count in sorted(found.items(), key=lambda pair: -pair[1].total()):
+        cells = [count[name] for name in shown]
+        if other:
+            cells.append(count.total() - sum(cells))
+        shown_cells = " | ".join(f"{cell:,}" for cell in [*cells, count.total()])
+        lines.append(f"| {names[handle]} | {shown_cells} |")
+    return lines
+
+
+def people_table() -> list[str]:
+    return [
+        "| Comparison | Language | Claims | Agreement |",
+        "|---|---|---|---|",
+        *(
+            f"| {sizes.agreement_label(row)} | {row['language']} | {row['claims']:,} | "
+            f"{row['agreement']:.1%}"
+            + (f" ({row['interval'][0]}% to {row['interval'][1]}%)" if row["interval"] else "")
+            + " |"
+            for row in sizes.people_agreement()
+        ),
+    ]
 
 
 def dataset_card(
@@ -227,6 +286,18 @@ def dataset_card(
         else []
     )
     people = gold
+    thanks = (
+        [
+            "Gold answers by "
+            + " and ".join(f"{names[handle]} ({count:,})" for handle, count in gold.items())
+            + ". Thank you.",
+            "",
+            *people_by.answers,
+            "",
+        ]
+        if gold
+        else []
+    )
     credited = [(f"{names[handle]} (`{handle}`", count) for handle, count in people.items()]
     answered = ", ".join(f"{name}, {count:,})" for name, count in credited)
     gold_file = (
@@ -244,8 +315,21 @@ def dataset_card(
             "license: cc-by-4.0",
             "task_categories:",
             "- text-classification",
+            f"size_categories:\n- {size_category(labels)}",
             "language:",
             "- multilingual",
+            *(f"- {code}" for code in found.languages),
+            "configs:",
+            *(
+                line
+                for name in DATA_FILES
+                for line in (
+                    f"- config_name: {name}",
+                    "  data_files:",
+                    "  - split: train",
+                    f"    path: {name}.jsonl",
+                )
+            ),
             "tags:",
             "- steam",
             "- game-reviews",
@@ -262,6 +346,7 @@ def dataset_card(
             "",
             "The dataset holds the text of each labelled review and no author information.",
             "",
+            *thanks,
             "## Files",
             "",
             "- `claims.jsonl`: one label per claim.",
@@ -295,7 +380,10 @@ def dataset_card(
             ),
             "| `ambiguous` | The category rules do not settle which subject the claim is about. |",
             "| `split_wrong` | The claim is cut in the wrong place. |",
-            "| `produced_by` | The model that wrote the label, or `a person`. |",
+            (
+                "| `produced_by` | The model that wrote the label. In `gold.jsonl`, the handle of "
+                "the person who answered. |"
+            ),
             (
                 "| `taxonomy` | The category sheet the label was written against, as a hash of "
                 "the sheet. Null where it was not recorded. |"
@@ -337,6 +425,27 @@ def dataset_card(
             "game's name" + (f": {by}." if by else "."),
             *twice,
             "",
+            "Labels agree with people about as often as two people agree with each other. On",
+            "claims a person answered blind, without seeing the label:",
+            "",
+            *people_table(),
+            "",
+            "A row can count fewer claims than were answered. Claims the exported data does not",
+            "hold are left out, and so are the claims the two labellers disagreed about, which are",
+            "scored apart.",
+            "",
+            *(
+                [
+                    "The games the SteamGauge readers are scored on, and never trained on, have",
+                    "these Steam app ids: " + ", ".join(str(game) for game in found.held_out) + ".",
+                    "",
+                ]
+                if found.held_out
+                else []
+            ),
+            "To have a review's text removed, open an issue in the",
+            "[SteamGauge repository](https://github.com/Aureliolo/steamgauge/issues).",
+            "",
             (
                 "The category sheet is [`taxonomy.rs`](https://github.com/Aureliolo/steamgauge/blob/"
                 "main/crates/steamgauge-core/src/taxonomy.rs) in the SteamGauge repository."
@@ -354,16 +463,20 @@ def dataset_card(
     )
 
 
+SEARCH_EXPORT = "https://github.com/Aureliolo/steamgauge/blob/main/training/export_search.py"
+WRITER_EXPORT = "https://github.com/Aureliolo/steamgauge/blob/main/training/export_writer.py"
+
+
 def search_card(name: str, base: str) -> str:
     encoder = name == "search-encoder"
     use = (
         [
             "- Returns `vector`: a normalised 1,024-dimension embedding per text, taken at the",
             "  last token.",
-            "- Searches are written as `Instruct: {instruction}\\nQuery: {query}`; the passages",
+            "- Searches are written as `Instruct: {instruction}\\nQuery: {query}`. The passages",
             "  searched are embedded as they are.",
-            "- `training/export_search.py` measures its cosine similarity to the original model",
-            "  on DirectML, over any claims it is given.",
+            f"- [`training/export_search.py`]({SEARCH_EXPORT}) measures its cosine similarity to",
+            "  the original model on DirectML, over any claims it is given.",
         ]
         if encoder
         else [
@@ -372,8 +485,8 @@ def search_card(name: str, base: str) -> str:
             "  layer are kept.",
             "- Input is the reranker's own prompt: system and user turns holding `<Instruct>`,",
             "  `<Query>` and `<Document>`, as on the original model's card.",
-            "- `training/export_search.py` measures how far its scores are from the original",
-            "  model's on DirectML, over any claims it is given.",
+            f"- [`training/export_search.py`]({SEARCH_EXPORT}) measures how far its scores are",
+            "  from the original model's on DirectML, over any claims it is given.",
         ]
     )
     return "\n".join(
@@ -434,13 +547,14 @@ def writer_card(base: str) -> str:
             "",
             "- `model.onnx` takes `input_ids` from `tokenizer.json`, `attention_mask`, and",
             "  `past_key_values.{layer}.key` and `.value` for each of its 36 layers, in single",
-            "  precision, 8 heads of 128; it returns `logits` and `present.{layer}.key` and",
+            "  precision, 8 heads of 128. It returns `logits` and `present.{layer}.key` and",
             "  `.value`, which are the next step's past. The weights are in `model.onnx.data`.",
             "- Input is the model's chat format. SteamGauge takes the likeliest token at every",
             "  step and stops at `<|im_end|>` or `<|endoftext|>`.",
             "- It is built for the processor's int4 kernels and runs on the processor. On",
-            "  DirectML it runs slower and its answers are not the model's.",
-            "- `training/export_writer.py` builds it and checks it against the original model:",
+            "  DirectML it runs slower and its output drifts from the original model's.",
+            f"- [`training/export_writer.py`]({WRITER_EXPORT}) builds it and checks it against the",
+            "  original model:",
             "  fed the original's own paragraph for a fixed brief, it has to pick the original's",
             "  next token at three places in four or more.",
             "",
@@ -687,6 +801,7 @@ def _stage_readers(
                 raise SystemExit(msg)
         record = json.loads((run / "run.json").read_text(encoding="utf-8"))
         card = staging / f"{repo}.md"
+        answers = answers_table(read_labels(Path(args.reference))[2], sizes.people_names())
         card.write_text(
             export.model_card(
                 run,
@@ -694,12 +809,14 @@ def _stage_readers(
                     "license": "apache-2.0",
                     "base_model": record["backbone"],
                     "pipeline_tag": "text-classification",
-                    "language": ["multilingual"],
+                    "language": ["multilingual", *export.answered_languages(run)],
+                    "library_name": "onnx",
                     "datasets": [f"{args.owner}/{DATASET}"],
                     "tags": ["onnx", "steam", "game-reviews", "aspect-based-sentiment-analysis"],
                 },
                 title=export.READER_NAME
                 + ("" if size["name"] == "standard" else f" ({size['name']})"),
+                answers=answers,
             ),
             encoding="utf-8",
         )
@@ -834,7 +951,7 @@ def main() -> None:
             raise SystemExit(msg)
         uploads[DATASET] = (
             "dataset",
-            stage_dataset(args.reference, args.reviews, staging, args.people),
+            stage_dataset(args.reference, args.reviews, staging, args.people, args.runs),
         )
 
     for repo, (kind, contents) in uploads.items():
@@ -870,8 +987,16 @@ def _check_rows(read: Labels, reviews: list[Row]) -> None:
         raise SystemExit(msg)
 
 
+def held_out_games(runs: str | None) -> tuple[int, ...]:
+    standard = next((size for size in sizes.load()["sizes"] if size["name"] == "standard"), None)
+    record = Path(runs or "") / (standard["run"] if standard else "") / "run.json"
+    if not runs or not record.is_file():
+        return ()
+    return tuple(sorted(json.loads(record.read_text(encoding="utf-8"))["games"]["test"]))
+
+
 def stage_dataset(
-    reference: str, reviews_file: str, staging: Path, people_file: str
+    reference: str, reviews_file: str, staging: Path, people_file: str, runs: str | None = None
 ) -> list[tuple[str, Path]]:
     read = read_labels(Path(reference))
     rows, again, gold, acceptable = read
@@ -917,12 +1042,15 @@ def stage_dataset(
                 reviews=len(reviews),
                 left_out=len(lost),
                 left_out_reviews=left_reviews,
+                languages=tuple(language_codes({row["language"] for row in reviews})),
+                held_out=held_out_games(runs),
             ),
             agreement(rows, again),
             labelled_by=Credits(
                 gold=dict(Counter(row["produced_by"] for row in gold).most_common()),
                 labellers=dict(Counter(row["produced_by"] for row in rows).most_common()),
                 names=names,
+                answers=answers_table(gold, names),
             ),
         ),
         encoding="utf-8",

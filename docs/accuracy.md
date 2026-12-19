@@ -14,13 +14,13 @@ sure enough and is scored on what it answers. The answers are in `reference/fron
 | The commonest subject | 100% | 5.9% | 0.004 |
 | TF-IDF bag of words | 48% | 75.5% | 0.508 |
 | Nearest subject over an untuned encoder | 3% | 83.3% | 0.450 |
-| The reader, standard (559M parameters) | 93% | 80.6% | 0.765 |
+| The reader, standard (559M parameters) | 93% | 80.0% | 0.766 |
 | Claude Opus 5, given the same sheet | 99.3% | 85.9% | 0.860 |
 
-On all 5,029 claims of the ten held-out games, which it never saw, the reader answers 91.6% and
-agrees on 81.5% of those (macro F1 0.707).
+On all 5,048 claims of the ten held-out games, which it never saw, the reader answers 90.9% and
+agrees on 82.0% of those (macro F1 0.716).
 
-A report prints a second figure for the standard reader: it agrees with the labels on 79.3% of the
+A report prints a second figure for the standard reader: it agrees with the labels on 79.4% of the
 claims it answers, out of fold over 59 games. Each game is scored by a reader trained without it.
 That figure is read from the reader's `reader.json`.
 
@@ -31,19 +31,14 @@ Claude Opus 5.5, so the model compared here wrote none of them.
 ## Each size
 
 <!-- reader sizes: rendered from reference/reader-sizes.json by training/sizes.py -->
-| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% coverage | GPU memory | One large game on the GPU | One small game on the CPU |
-|---|---|---|---|---|---|---|---|
-| small | 118M | 244 MB | 78.1% | 74.0% | 1.2 GB | 62 s | 36 s |
-| standard | 559M | 1.1 GB | 84.4% | 82.0% | 2.6 GB | 125 s | 285 s |
+| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% coverage |
+|---|---|---|---|---|
+| small | 277M | 564 MB | 79.0% | 74.5% |
+| standard | 559M | 1.1 GB | 84.7% | 81.3% |
 
 - **Accuracy at a coverage:** 457 claims from ten games held out of training, labelled under the
   current category sheet. Each reader answers the given share of claims it is most confident about,
-  scored on DirectML against `reference/frontier-key.json` (`frontier.py reader`).
-- **GPU memory and one large game on the GPU:** one read of game 920210 (117,664 claims) through the
-  desktop app on DirectML. The GPU was an otherwise idle NVIDIA GeForce RTX 4090. Memory is the peak
-  during the read minus what the GPU held before.
-- **One small game on the CPU:** 1,416 claims of game 1888930 on the CPU only, with loading counted.
-  The CPU was an AMD Ryzen 9 5950X with other work running.
+  and the figure is the share of those answers that agree with the labels.
 <!-- end of reader sizes -->
 
 ## Checked by a person
@@ -60,9 +55,9 @@ disagreed about. The 200th answer is left out of the figures.
 | The person and the labels, blind | 65.1% (58% to 72%) |
 | The person and the second labeller, blind | 63.9% |
 | The person and the labels on praise or complaint | 85.8% |
-| The reader names the person's subject, of 151 blind claims | **84.8%** (78% to 90%) |
-| The reader names a subject the person accepts | **98.6%** |
-| The same two, on the 46 claims the labellers disputed | 50.0% and 92.9% |
+| The reader names the person's subject, of 151 blind claims | **82.4%** (75% to 88%) |
+| The reader names a subject the person accepts | **94.1%** |
+| The same two, on the 46 claims the labellers disputed | 47.4% and 86.8% |
 
 A second person answered 300 English claims, blind. 129 of them are claims the first person
 answered too.
@@ -73,14 +68,15 @@ answered too.
 | The second person and the labels | 60.7% (55% to 66%) |
 | The second person and the second labeller | 61.7% |
 | The second person and the labels on praise or complaint | 86.0% |
+| The reader names the second person's subject, of 275 claims the labellers agreed on | **63.9%** (58% to 70%) |
 
 A claim can fairly sit under two subjects, so the person also judged whether the reader's
 subject, where it differed, would do as well.
 
 Two people name the same subject for 66.7% of English claims. That is the ceiling for a figure
-against one person. The reader's 84.8% against one person and 98.6% for a subject the person
-accepts sit beside it. `compare-labels --base gold/<one> --labels gold/<other> --language english`
-reproduces the 66.7%.
+against one person. The reader's 82.4% against the first person, 63.9% against the second and
+94.1% for a subject the first person accepts sit beside it.
+`compare-labels --base gold/<one> --labels gold/<other> --language english` reproduces the 66.7%.
 
 ### Russian
 
@@ -95,25 +91,27 @@ A second person answered 255 Russian claims, blind.
 
 ## In each language
 
-40,327 claims from games each reader never trained on, scored on every claim, including those it
+40,181 claims from games each reader never trained on, scored on every claim, including those it
 would decline. The last column keeps only the claims the labeller was sure of.
 
 | Language | Claims | Agreement | 95% interval | Labeller sure |
 |---|---|---|---|---|
-| English | 28,250 | 75.8% | 75.3 to 76.3 | 93.0% |
-| Turkish | 529 | 76.0% | 72.2 to 79.4 | 95.6% |
-| German | 1,604 | 75.2% | 73.0 to 77.2 | 92.0% |
-| Polish | 354 | 74.6% | 69.8 to 78.8 | 92.4% |
-| French | 1,089 | 74.2% | 71.5 to 76.7 | 89.4% |
-| Brazilian Portuguese | 868 | 73.5% | 70.5 to 76.3 | 91.7% |
-| **Russian** | **1,508** | **71.4%** | **69.1 to 73.6** | **92.1%** |
-| **Spanish** | **841** | **70.2%** | **67.0 to 73.1** | **87.4%** |
-| **Japanese** | **489** | **69.9%** | **65.7 to 73.8** | **84.5%** |
-| **Simplified Chinese** | **2,573** | **69.6%** | **67.8 to 71.3** | **89.6%** |
-| **Korean** | **518** | **65.3%** | **61.1 to 69.2** | **88.3%** |
+| English | 28,161 | 75.1% | 74.6 to 75.6 | 92.4% |
+| Polish | 355 | 75.5% | 70.8 to 79.7 | 93.0% |
+| Turkish | 519 | 74.8% | 70.8 to 78.3 | 95.5% |
+| German | 1,595 | 74.7% | 72.5 to 76.7 | 91.8% |
+| French | 1,085 | 73.6% | 70.9 to 76.2 | 89.7% |
+| Brazilian Portuguese | 866 | 73.2% | 70.2 to 76.1 | 90.3% |
+| **Russian** | **1,506** | **71.0%** | **68.7 to 73.3** | **92.7%** |
+| **Spanish** | **830** | **70.8%** | **67.7 to 73.8** | **86.7%** |
+| **Japanese** | **483** | **69.8%** | **65.5 to 73.7** | **84.2%** |
+| **Simplified Chinese** | **2,580** | **69.1%** | **67.3 to 70.8** | **89.1%** |
+| **Hungarian** | **101** | **65.3%** | **55.7 to 73.9** | **90.0%** |
+| **Korean** | **509** | **63.3%** | **59.0 to 67.3** | **85.0%** |
 
-The five in bold read below English, so the reader answers fewer claims in them to keep agreement
-at three in four. A language with fewer than 100 labelled claims declines every claim.
+The six in bold read below English, their 95% interval wholly under the English one, so the
+reader answers fewer claims in them to keep agreement at three in four.
+A language with fewer than 100 labelled claims declines every claim.
 
 ## How the labels are made
 
@@ -134,8 +132,9 @@ at three in four. A language with fewer than 100 labelled claims declines every 
 
 ## Limits
 
-- **Unfiled claims** are usually about 10.9%. A game that declines 1.2 times that and five points
-  more is flagged, with the languages behind it.
+- **Unfiled claims** are usually about 12.8% with the standard reader and 18.0% with the small
+  one. A game that declines 1.2 times that and five points more is flagged, with the languages
+  behind it.
 - **Mechanical splitting.** Rules split reviews into claims, and 9.1% of 30,414 random claims are
   cut where a labeller said they should not be.
 - **Ambiguity depends on the labeller.** Two labellers marked 27.4% and 43.9% of the same claims
