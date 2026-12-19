@@ -391,7 +391,7 @@ pub const SIZES: &[Size] = &[
     Size {
         name: "small",
         dir: "game-review-reader-small",
-        needs: mib(1_219),
+        needs: mib(2_378),
         agreement: 0.7896,
         published: Published {
             repository: "Aureliolo/game-review-reader-small",
@@ -404,7 +404,7 @@ pub const SIZES: &[Size] = &[
     Size {
         name: "standard",
         dir: "game-review-reader",
-        needs: mib(2_756),
+        needs: mib(2_481),
         agreement: 0.8470,
         published: Published {
             repository: "Aureliolo/game-review-reader",
