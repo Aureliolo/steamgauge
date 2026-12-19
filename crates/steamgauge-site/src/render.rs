@@ -401,7 +401,9 @@ mod tests {
     fn a_link_to_nothing_or_to_a_missing_heading_is_refused() {
         let refused = |text: &str| render(&site(), &page("docs/test.md"), text).is_err();
         assert!(refused("# T\n\n[a](nothing-here.md)\n"));
-        assert!(refused("# T\n\n[a](../.github/SECURITY.md#no-such-heading)\n"));
+        assert!(refused(
+            "# T\n\n[a](../.github/SECURITY.md#no-such-heading)\n"
+        ));
         assert!(refused("# T\n\n[a](../../outside.md)\n"));
     }
 
