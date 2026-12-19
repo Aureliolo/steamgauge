@@ -250,7 +250,7 @@ jobs:
             '```' \
             '' \
             'Windows and macOS warn on first launch, because no build carries an operating-system' \
-            'certificate. [SECURITY.md](https://github.com/Aureliolo/steamgauge/blob/main/SECURITY.md)' \
+            'certificate. [SECURITY.md](https://github.com/Aureliolo/steamgauge/blob/main/.github/SECURITY.md)' \
             'says why, and what to check instead:' \
             '' \
             '```bash' \

@@ -1,7 +1,7 @@
 # Contributing
 
 Before starting anything substantial, open an issue so the design is settled first. Read the
-section of [Architecture](docs/architecture.md) that names what you are changing.
+section of [Architecture](../docs/architecture.md) that names what you are changing.
 
 ## Working on it
 
@@ -43,7 +43,7 @@ git ls-files -z '*Dockerfile' | xargs -0 hadolint --failure-threshold style
 npx --prefix tools biome ci --error-on-warnings .                  # JavaScript, CSS, JSON: biome.jsonc
 git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.0 lint     # and `format --check`
 git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict       # .yamllint.yaml
-git ls-files '*.ps1' '*.psd1' | % { Invoke-ScriptAnalyzer $_ -Settings ./PSScriptAnalyzerSettings.psd1 }   # in pwsh
+git ls-files '*.ps1' '*.psd1' | % { Invoke-ScriptAnalyzer $_ -Settings ./tools/PSScriptAnalyzerSettings.psd1 }   # in pwsh
 ```
 
 - **No em dash** in any file, except the ONNX Runtime notices, which are Microsoft's text.
@@ -81,7 +81,7 @@ The words a person reads are held to plain prose by [Vale](https://vale.sh), wit
 
 ```sh
 node tools/app-check/check.mjs --pages pages
-vale README.md docs SECURITY.md training/README.md reference/README.md report.html pages
+vale README.md docs .github/SECURITY.md training/README.md reference/README.md report.html pages
 ```
 
 ## The release binary

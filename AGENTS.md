@@ -17,7 +17,7 @@ cargo clippy --locked --all-targets -- -D warnings   # not --all-features: cuda/
 cargo test --locked --workspace
 node --test tools/release/release.test.mjs
 bash tools/release/winget-submit-test.sh
-typos && git ls-files -z '*.sh' | xargs -0 shellcheck --enable=all   # CONTRIBUTING.md lists the other static gates
+typos && git ls-files -z '*.sh' | xargs -0 shellcheck --enable=all   # .github/CONTRIBUTING.md lists the other static gates
 cargo build --release -p steamgauge-app --features directml   # always; without it reads run on CPU
 bash -c "cd tools && npm ci --ignore-scripts"   # once: axe-core, which the browser checks below run on every page
 cargo run -p steamgauge-core --example sample-report && node tools/report-check/check.mjs sample-report.html

@@ -43,7 +43,7 @@ processor on Linux or without a card.
 ## The first launch
 
 The installers are not signed by Microsoft or Apple, so each system warns once.
-[SECURITY.md](../SECURITY.md#what-signing-does-and-does-not-tell-you) says what that means.
+[SECURITY.md](../.github/SECURITY.md#what-signing-does-and-does-not-tell-you) says what that means.
 
 - **Windows** shows "Windows protected your PC". Choose **More info**, then **Run anyway**.
 - **macOS** says it could not verify SteamGauge. Choose **Done**, then **Open Anyway** in System
@@ -54,13 +54,13 @@ The installers are not signed by Microsoft or Apple, so each system warns once.
 ## Checking a download
 
 Every file is listed in `SHA256SUMS` and carries signed build provenance.
-[SECURITY.md](../SECURITY.md#releases) has the commands that check both.
+[SECURITY.md](../.github/SECURITY.md#releases) has the commands that check both.
 
 ## Updating
 
 SteamGauge asks GitHub for a newer version when it opens and every six hours while it stays open.
 When one is out, the window offers **Update now**, which installs it only once its signature
-checks out. [SECURITY.md](../SECURITY.md#updates-from-the-window) lists the checks.
+checks out. [SECURITY.md](../.github/SECURITY.md#updates-from-the-window) lists the checks.
 `steamgauge update` does the same from a terminal.
 
 | Installed with | Updated by |

@@ -13,7 +13,7 @@
 [![Downloads](https://img.shields.io/github/downloads/Aureliolo/steamgauge/total?style=flat)](https://github.com/Aureliolo/steamgauge/releases)
 [![SLSA Build L3](https://img.shields.io/badge/SLSA-Build%20L3-2f6f4e?style=flat)](.github/release-process.md#slsa)
 [![SBOM SPDX](https://img.shields.io/badge/SBOM-SPDX-2f6f4e?style=flat)](.github/release-process.md#what-a-release-carries)
-[![Sigstore attested](https://img.shields.io/badge/Sigstore-attested-2f6f4e?style=flat)](SECURITY.md#releases)
+[![Sigstore attested](https://img.shields.io/badge/Sigstore-attested-2f6f4e?style=flat)](.github/SECURITY.md#releases)
 
 A desktop app that downloads every Steam review of a game and reads each one on your computer. It
 shows what players praise and criticise, how often, and the reviews behind every figure.

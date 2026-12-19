@@ -352,7 +352,7 @@ jobs:
           tar -xzf "${archive}" -C "${RUNNER_TEMP}/vale" vale
           echo "${RUNNER_TEMP}/vale" >> "${GITHUB_PATH}"
       - name: Check the words people read
-        run: vale README.md docs SECURITY.md training/README.md reference/README.md report.html one.html many.html pages
+        run: vale README.md docs .github/SECURITY.md training/README.md reference/README.md report.html one.html many.html pages
 
   # Advisories, yanked crates, licences and sources for both graphs: the product's, and the fuzz
   # harness's, which is a workspace of its own. The harness keeps no lock file; it builds on the
@@ -665,7 +665,7 @@ jobs:
       - name: Check
         run: npx --prefix tools biome ci --error-on-warnings .
 
-  # The PowerShell scripts, with PSScriptAnalyzer's optional rules on (PSScriptAnalyzerSettings.psd1).
+  # The PowerShell scripts, with PSScriptAnalyzer's optional rules on (tools/PSScriptAnalyzerSettings.psd1).
   powershell:
     name: powershell
     runs-on: ubuntu-24.04
@@ -702,7 +702,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $found = git ls-files '*.ps1' '*.psd1' | ForEach-Object {
-            Invoke-ScriptAnalyzer -Path $_ -Settings ./PSScriptAnalyzerSettings.psd1
+            Invoke-ScriptAnalyzer -Path $_ -Settings ./tools/PSScriptAnalyzerSettings.psd1
           }
           $found | Format-Table -AutoSize -Wrap | Out-String -Width 200
           if ($found) { throw "PSScriptAnalyzer found $(@($found).Count) problems." }
