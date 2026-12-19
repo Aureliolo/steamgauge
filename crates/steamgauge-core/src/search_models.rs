@@ -35,8 +35,8 @@ pub struct Model {
 pub const ENCODER: Model = Model {
     name: "search-encoder",
     repository: "Aureliolo/steamgauge-search-encoder",
-    revision: "16bca4a1475978f6caedd42043cfc2b9662d459e",
-    release: "v2",
+    revision: "69fe642c3585174c55ac2176da8381ac9353cef7",
+    release: "v3",
     hub: model::HUB,
     graph: Asset {
         remote: "model.onnx",
@@ -55,8 +55,8 @@ pub const ENCODER: Model = Model {
 pub const RERANKER: Model = Model {
     name: "search-reranker",
     repository: "Aureliolo/steamgauge-search-reranker",
-    revision: "501b54dfdea76af2b4b1a8ad2981514e54de7bc0",
-    release: "v2",
+    revision: "ace8133508b2c6721abec513a7cb37943877fb72",
+    release: "v3",
     hub: model::HUB,
     graph: Asset {
         remote: "model.onnx",

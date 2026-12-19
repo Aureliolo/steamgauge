@@ -48,8 +48,8 @@ pub struct WriterModel {
 pub const WRITER: WriterModel = WriterModel {
     name: "writer",
     repository: "Aureliolo/steamgauge-writer",
-    revision: "646f9254da44de3425ed8c0dd5edf14edb91a66f",
-    release: "v1",
+    revision: "0b17d23ba6a01412dbcc5d6510ce00e85e43f5c1",
+    release: "v3",
     hub: model::HUB,
     assets: [
         Asset {
