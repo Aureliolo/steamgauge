@@ -31,21 +31,14 @@ Claude Opus 5.5, so the model compared here wrote none of them.
 ## Each size
 
 <!-- reader sizes: rendered from reference/reader-sizes.json by training/sizes.py -->
-| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% coverage | Claims a second on a GPU | Claims a second on a CPU |
-|---|---|---|---|---|---|---|
-| small | 277M | 564 MB | 79.0% | 74.5% | pending | 12 |
-| standard | 559M | 1.1 GB | 84.7% | 81.3% | pending | 3.5 |
+| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% coverage |
+|---|---|---|---|---|
+| small | 277M | 564 MB | 79.0% | 74.5% |
+| standard | 559M | 1.1 GB | 84.7% | 81.3% |
 
 - **Accuracy at a coverage:** 457 claims from ten games held out of training, labelled under the
   current category sheet. Each reader answers the given share of claims it is most confident about,
-  and the figure is the share of those answers that agree with the labels. Scored on a graphics card
-  through DirectML.
-- **Claims a second on a GPU:** one read of game 920210 (117,664 claims) through the desktop app on
-  DirectML, on an otherwise idle NVIDIA GeForce RTX 4090. The rate is the claims over the seconds
-  the read took.
-- **Claims a second on a CPU:** 17,287 claims of game 296970 on the processor alone, with loading
-  counted, on an AMD Ryzen 9 5950X with other work running. The rate is the claims over the seconds
-  the read took.
+  and the figure is the share of those answers that agree with the labels.
 <!-- end of reader sizes -->
 
 ## Checked by a person

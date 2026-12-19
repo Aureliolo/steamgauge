@@ -59,7 +59,6 @@ language or all of them. The choice recounts from the same download.
 - **Search** finds and counts the reviews and claims that use a word or phrase. Words of four
   letters or more also find longer forms, so "stutter" finds "stuttering".
 - **Search by meaning** finds where reviewers said the same thing in other words or languages.
-  Preparing a game for it takes minutes on a graphics card and hours on the processor.
 - **Who wrote them** splits every figure by time played, Steam Deck, early access and a free copy.
   A kind of reviewer with fewer than 100 reviews shows no figure.
 - **Before and after an update** compares each subject over the 28 days before and after an

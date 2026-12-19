@@ -610,7 +610,7 @@ const PROBE = `(async function () {
   check('settings do not offer both readers', sizes.length === 2);
   check('the larger reader does not read 93.4% agreement at 80% coverage on 12 held-out games',
     /Standard reader[\\s\\S]*93\\.4% agreement at 80% coverage on 12 held-out games\\. Accuracy/.test($('#reader-sizes').textContent) &&
-    /Faster\\. A 244 MB download, the first time it reads\\. 79% agreement at 80% coverage on 12 held-out games\\. Accuracy/.test($('#reader-sizes').textContent));
+    /A 244 MB download, the first time it reads\\. 79% agreement at 80% coverage on 12 held-out games\\. Accuracy/.test($('#reader-sizes').textContent));
   check('each reader size in settings does not link to the accuracy page',
     document.querySelectorAll('#reader-sizes a.accuracy-link').length === 2 &&
     $('#reader-sizes a.accuracy-link').href === 'https://aureliolo.github.io/steamgauge/accuracy.html');

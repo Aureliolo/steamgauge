@@ -43,30 +43,6 @@ const CARDS: [Card; 3] = [
     },
 ];
 
-const READER_SIZES: &str = include_str!("../../../reference/reader-sizes.json");
-
-fn card_timing() -> (String, u64) {
-    let sizes: serde_json::Value =
-        serde_json::from_str(READER_SIZES).expect("reference/reader-sizes.json is JSON");
-    let card = sizes["measured"]["card"]
-        .as_str()
-        .expect("the sizes table says how the card was measured");
-    let claims = card
-        .split_once('(')
-        .and_then(|(_, rest)| rest.split_once(" claims)"))
-        .map(|(claims, _)| claims.to_owned())
-        .expect("the card measurement names its claims as `(N claims)`");
-    let seconds = sizes["sizes"]
-        .as_array()
-        .expect("the sizes table lists sizes")
-        .iter()
-        .filter(|size| size["ships"].as_bool() == Some(true))
-        .filter_map(|size| size["card_seconds"].as_u64())
-        .max()
-        .expect("a shipped size has a card timing");
-    (claims, seconds)
-}
-
 const VERSION: &str = "VERSION";
 
 const RELEASE: &str = "RELEASE";
@@ -126,16 +102,11 @@ fn filled(text: &str, version: &str) -> String {
 }
 
 fn in_the_window() -> [String; 3] {
-    let (claims, seconds) = card_timing();
     [
         "**Add a game** by its name, its store link or its app ID. Every review downloads in the \
          background."
             .to_owned(),
-        format!(
-            "**Read it.** The largest reader your graphics card holds files every claim. \
-             {claims} claims took {} s on an RTX 4090.",
-            thousands(seconds)
-        ),
+        "**Read it.** The largest reader your graphics card holds files every claim.".to_owned(),
         "**Open a subject** to see its praise, its complaints, the words each side uses, and the \
          reviews behind every figure."
             .to_owned(),
@@ -298,20 +269,6 @@ mod tests {
              steamgauge_9.8.7-1_amd64.deb"
         ));
         assert!(!page.contains(VERSION) && !page.contains(RELEASE));
-    }
-
-    #[test]
-    fn the_first_steps_quote_the_card_timing_the_sizes_table_measured() {
-        let (claims, seconds) = card_timing();
-        assert!(
-            claims.chars().all(|c| c.is_ascii_digit() || c == ','),
-            "{claims}"
-        );
-        assert!(seconds > 0);
-        assert!(
-            READER_SIZES.contains("RTX 4090"),
-            "the steps name the card measured"
-        );
     }
 
     #[test]

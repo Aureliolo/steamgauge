@@ -1399,7 +1399,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
           needs: 1_278_214_144,
           published: true,
           runs_here: true,
-          times: 1,
         },
         {
           agreement: 0.934,
@@ -1410,7 +1409,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
           needs: 4_294_967_296,
           published: true,
           runs_here: true,
-          times: 6.2,
         },
       ],
     }),

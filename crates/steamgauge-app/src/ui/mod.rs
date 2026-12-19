@@ -195,7 +195,6 @@ async fn art_bytes(app: &AppHandle, app_id: u32) -> Result<Vec<u8>, String> {
 struct ReaderChoice {
     name: &'static str,
     seconds: Option<f64>,
-    times: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -232,14 +231,12 @@ fn read_offer(
             .transpose()
             .map_err(text)?;
         let times = ReadingTimes::load(&dir);
-        let fastest = SIZES[0].processor_seconds;
         SIZES
             .iter()
             .map(|size| ReaderChoice {
                 name: size.name,
                 seconds: reviews
                     .and_then(|reviews| times.seconds(size, language.as_deref(), reviews)),
-                times: size.processor_seconds / fastest,
             })
             .collect()
     } else {

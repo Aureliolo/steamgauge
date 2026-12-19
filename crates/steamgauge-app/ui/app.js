@@ -962,7 +962,7 @@ function meaningAdvice(offer, prepareNow) {
     );
   }
   if (prepareNow) {
-    return 'Recommended here: this computer has a graphics card the app can use, so it takes minutes.';
+    return 'Recommended here: this computer has a graphics card the app can use.';
   }
   return (
     'Not recommended here: this computer has no graphics card the app can use, so it would ' +

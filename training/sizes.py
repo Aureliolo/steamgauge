@@ -31,8 +31,6 @@ BILLION = 1e9
 MILLION = 1e6
 THOUSAND = 1000
 MIB_IN_MB = 1.048576
-TEN = 10
-HUNDRED = 100
 
 
 class Agreement(TypedDict):
@@ -62,25 +60,15 @@ class Size(TypedDict):
     right_at_80: float | None
     right_at_90: float | None
     card_mib: int | None
-    card_seconds: float | None
-    processor_seconds: float | None
     people: list[Person]
 
 
 class Measured(TypedDict):
     frontier: str
-    card: str
-    processor: str
-
-
-class Timed(TypedDict):
-    card: int
-    processor: int
 
 
 class Sizes(TypedDict):
     measured: Measured
-    claims: Timed
     sizes: list[Size]
 
 
@@ -97,23 +85,14 @@ def _share(value: float | None) -> str:
     return "pending" if value is None else f"{value:.1%}"
 
 
-def _rate(claims: int, seconds: float | None) -> str:
-    if not seconds:
-        return "pending"
-    rate = claims / seconds
-    if rate >= HUNDRED:
-        return f"{round(rate, -1):,.0f}"
-    return f"{rate:.0f}" if rate >= TEN else f"{rate:.1f}"
-
-
 def table(sizes: Sizes) -> str:
     measured = sizes["measured"]
     rows = [
         (
             "| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% "
-            "coverage | Claims a second on a GPU | Claims a second on a CPU |"
+            "coverage |"
         ),
-        "|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|",
     ]
     for size in sizes["sizes"]:
         if not size["ships"]:
@@ -121,15 +100,9 @@ def table(sizes: Sizes) -> str:
         rows.append(
             f"| {size['name']} | {_parameters(size['parameters'])} "
             f"| {_download(size['download_mib'])} "
-            f"| {_share(size['right_at_80'])} | {_share(size['right_at_90'])} "
-            f"| {_rate(sizes['claims']['card'], size['card_seconds'])} "
-            f"| {_rate(sizes['claims']['processor'], size['processor_seconds'])} |"
+            f"| {_share(size['right_at_80'])} | {_share(size['right_at_90'])} |"
         )
-    notes = [
-        f"- **Accuracy at a coverage:** {measured['frontier']}",
-        f"- **Claims a second on a GPU:** {measured['card']}",
-        f"- **Claims a second on a CPU:** {measured['processor']}",
-    ]
+    notes = [f"- **Accuracy at a coverage:** {measured['frontier']}"]
     wrapped = [
         textwrap.fill(
             note,
@@ -146,10 +119,13 @@ def table(sizes: Sizes) -> str:
 def language_names() -> dict[str, tuple[str, str]]:
     source = HTML_RS.read_text(encoding="utf-8")
     block = source.split("const LANGUAGES: [", 1)[1].split("];", 1)[0]
-    return {
+    found = {
         steam: (code, name)
         for steam, code, name in re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', block)
     }
+    found["portuguese"] = (found["portuguese"][0], "Portuguese (Portugal)")
+    found["brazilian"] = (found["brazilian"][0], "Brazilian Portuguese")
+    return found
 
 
 def people_agreement() -> list[Agreement]:
