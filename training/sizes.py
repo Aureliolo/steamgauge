@@ -21,6 +21,7 @@ from typing import TypedDict, cast
 REPO = Path(__file__).resolve().parent.parent
 SIZES = REPO / "reference" / "reader-sizes.json"
 AGREEMENT = REPO / "reference" / "people-agreement.json"
+PEOPLE = REPO / "reference" / "people.json"
 HTML_RS = REPO / "crates" / "steamgauge-core" / "src" / "html.rs"
 PAGE = REPO / "docs" / "accuracy.md"
 OPENS = "<!-- reader sizes: rendered from reference/reader-sizes.json by training/sizes.py -->"
@@ -34,7 +35,8 @@ MIB_IN_MB = 1.048576
 
 
 class Agreement(TypedDict):
-    comparison: str
+    people: list[str]
+    against: str | None
     language: str
     claims: int
     agreement: float
@@ -126,6 +128,16 @@ def language_names() -> dict[str, tuple[str, str]]:
     found["portuguese"] = (found["portuguese"][0], "Portuguese (Portugal)")
     found["brazilian"] = (found["brazilian"][0], "Brazilian Portuguese")
     return found
+
+
+def people_names() -> dict[str, str]:
+    return cast("dict[str, str]", json.loads(PEOPLE.read_text(encoding="utf-8")))
+
+
+def agreement_label(row: Agreement) -> str:
+    names = people_names()
+    who = " and ".join(names[handle] for handle in row["people"])
+    return f"{who} and {row['against']}" if row["against"] else who
 
 
 def people_agreement() -> list[Agreement]:

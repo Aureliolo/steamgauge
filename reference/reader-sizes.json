@@ -15,7 +15,7 @@
       "card_mib": null,
       "people": [
         {
-          "who": "first person",
+          "who": "aureliolo",
           "language": "English",
           "claims": 151,
           "answered": 128,
@@ -26,7 +26,7 @@
           ]
         },
         {
-          "who": "second person",
+          "who": "pexp13",
           "language": "English",
           "claims": 275,
           "answered": 236,
@@ -37,7 +37,7 @@
           ]
         },
         {
-          "who": "second person",
+          "who": "pexp13",
           "language": "Russian",
           "claims": 255,
           "answered": 200,
@@ -61,7 +61,7 @@
       "card_mib": null,
       "people": [
         {
-          "who": "first person",
+          "who": "aureliolo",
           "language": "English",
           "claims": 151,
           "answered": 136,
@@ -72,7 +72,7 @@
           ]
         },
         {
-          "who": "second person",
+          "who": "pexp13",
           "language": "English",
           "claims": 275,
           "answered": 249,
@@ -83,7 +83,7 @@
           ]
         },
         {
-          "who": "second person",
+          "who": "pexp13",
           "language": "Russian",
           "claims": 255,
           "answered": 230,

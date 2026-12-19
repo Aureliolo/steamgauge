@@ -1,6 +1,9 @@
 [
   {
-    "comparison": "The first person and the labels",
+    "people": [
+      "aureliolo"
+    ],
+    "against": "the labels",
     "language": "English",
     "claims": 169,
     "agreement": 0.651,
@@ -10,7 +13,10 @@
     ]
   },
   {
-    "comparison": "The second person and the labels",
+    "people": [
+      "pexp13"
+    ],
+    "against": "the labels",
     "language": "English",
     "claims": 300,
     "agreement": 0.607,
@@ -20,7 +26,10 @@
     ]
   },
   {
-    "comparison": "The second person and the labels",
+    "people": [
+      "pexp13"
+    ],
+    "against": "the labels",
     "language": "Russian",
     "claims": 255,
     "agreement": 0.686,
@@ -30,7 +39,11 @@
     ]
   },
   {
-    "comparison": "The two people",
+    "people": [
+      "pexp13",
+      "aureliolo"
+    ],
+    "against": null,
     "language": "English",
     "claims": 129,
     "agreement": 0.667,

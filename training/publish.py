@@ -175,6 +175,7 @@ class Credits:
     gold: dict[str, int] = field(default_factory=dict[str, int])
     labellers: dict[str, int] = field(default_factory=dict[str, int])
     names: dict[str, str] = field(default_factory=dict[str, str])
+    answers: list[str] = field(default_factory=list[str])
 
 
 @dataclass(frozen=True)
@@ -213,12 +214,29 @@ def language_codes(steam_languages: set[str]) -> list[str]:
     return sorted({known[name][0].split("-")[0] for name in steam_languages if name in known})
 
 
+def answers_table(rows: list[Row], names: dict[str, str]) -> list[str]:
+    found: dict[str, Counter[str]] = {}
+    for row in rows:
+        found.setdefault(row["produced_by"], Counter())[row["language"]] += 1
+    shown = ["english", "russian"]
+    other = any(set(count) - set(shown) for count in found.values())
+    heads = [name.capitalize() for name in shown] + (["Other"] if other else []) + ["Total"]
+    lines = ["| Who | " + " | ".join(heads) + " |", "|---" * (len(heads) + 1) + "|"]
+    for handle, count in sorted(found.items(), key=lambda pair: -pair[1].total()):
+        cells = [count[name] for name in shown]
+        if other:
+            cells.append(count.total() - sum(cells))
+        shown_cells = " | ".join(f"{cell:,}" for cell in [*cells, count.total()])
+        lines.append(f"| {names[handle]} | {shown_cells} |")
+    return lines
+
+
 def people_table() -> list[str]:
     return [
         "| Comparison | Language | Claims | Agreement |",
         "|---|---|---|---|",
         *(
-            f"| {row['comparison']} | {row['language']} | {row['claims']:,} | "
+            f"| {sizes.agreement_label(row)} | {row['language']} | {row['claims']:,} | "
             f"{row['agreement']:.1%}"
             + (f" ({row['interval'][0]}% to {row['interval'][1]}%)" if row["interval"] else "")
             + " |"
@@ -268,6 +286,18 @@ def dataset_card(
         else []
     )
     people = gold
+    thanks = (
+        [
+            "Gold answers by "
+            + " and ".join(f"{names[handle]} ({count:,})" for handle, count in gold.items())
+            + ". Thank you.",
+            "",
+            *people_by.answers,
+            "",
+        ]
+        if gold
+        else []
+    )
     credited = [(f"{names[handle]} (`{handle}`", count) for handle, count in people.items()]
     answered = ", ".join(f"{name}, {count:,})" for name, count in credited)
     gold_file = (
@@ -316,6 +346,7 @@ def dataset_card(
             "",
             "The dataset holds the text of each labelled review and no author information.",
             "",
+            *thanks,
             "## Files",
             "",
             "- `claims.jsonl`: one label per claim.",
@@ -398,6 +429,10 @@ def dataset_card(
             "claims a person answered blind, without seeing the label:",
             "",
             *people_table(),
+            "",
+            "A row can count fewer claims than were answered. Claims the exported data does not",
+            "hold are left out, and so are the claims the two labellers disagreed about, which are",
+            "scored apart.",
             "",
             *(
                 [
@@ -766,6 +801,7 @@ def _stage_readers(
                 raise SystemExit(msg)
         record = json.loads((run / "run.json").read_text(encoding="utf-8"))
         card = staging / f"{repo}.md"
+        answers = answers_table(read_labels(Path(args.reference))[2], sizes.people_names())
         card.write_text(
             export.model_card(
                 run,
@@ -780,6 +816,7 @@ def _stage_readers(
                 },
                 title=export.READER_NAME
                 + ("" if size["name"] == "standard" else f" ({size['name']})"),
+                answers=answers,
             ),
             encoding="utf-8",
         )
@@ -1013,6 +1050,7 @@ def stage_dataset(
                 gold=dict(Counter(row["produced_by"] for row in gold).most_common()),
                 labellers=dict(Counter(row["produced_by"] for row in rows).most_common()),
                 names=names,
+                answers=answers_table(gold, names),
             ),
         ),
         encoding="utf-8",

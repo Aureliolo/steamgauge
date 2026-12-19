@@ -519,7 +519,8 @@ def _results(record: Record, reader: Record, run: Path) -> list[str]:
         low, high = person["interval"]
         share = f"{person['right'] / person['answered']:.1%} ({low}% to {high}%)"
         count = f"{person['answered']:,} answered of {person['claims']:,}"
-        label = f"Names the subject the {person['who']} chose, {person['language']}"
+        who = sizes.people_names()[person["who"]]
+        label = f"Names the subject {who} chose, {person['language']}"
         rows.append((label, share, count))
     return [
         "| Measure | Result | Claims |",
@@ -538,15 +539,17 @@ def _limits(record: Record, reader: Record) -> list[str]:
         record.get("test", record["validation"])["per_subject"].items(),
         key=lambda pair: pair[1]["f1"],
     )[:5]
-    pair = next(row for row in sizes.people_agreement() if row["comparison"] == "The two people")
+    pair = next(row for row in sizes.people_agreement() if row["against"] is None)
+    pair_names = sizes.agreement_label(pair)
     weak = [
         f"{name.replace('_', ' ')} ({'never right, ' if row['f1'] == 0 else ''}F1 {row['f1']:.0%})"
         for name, row in weakest
     ]
     return [
-        "The training labels were written by Claude models from a category sheet. Two people",
-        f"agree with each other on {pair['agreement']:.1%} of the {pair['claims']} claims both",
-        "answered, about two in three, so the rows against people are the figures to trust. The",
+        "The training labels were written by Claude models from a category sheet.",
+        f"{pair_names} agree with each other on {pair['agreement']:.1%} of the {pair['claims']}",
+        "claims both answered, about two in three, so the rows against people are the figures to",
+        "trust. The",
         f"[accuracy page]({ACCURACY_URL}) has the full comparison.",
         "",
         "The weakest subjects are " + ", ".join(weak) + ".",
@@ -554,7 +557,12 @@ def _limits(record: Record, reader: Record) -> list[str]:
     ]
 
 
-def model_card(run: Path, metadata: Record | None = None, title: str = READER_NAME) -> str:
+def model_card(
+    run: Path,
+    metadata: Record | None = None,
+    title: str = READER_NAME,
+    answers: list[str] | None = None,
+) -> str:
     record = json.loads((run / "run.json").read_text(encoding="utf-8"))
     reader = json.loads((run / "reader.json").read_text(encoding="utf-8"))
     subjects = reader["subjects"]
@@ -600,9 +608,13 @@ def model_card(run: Path, metadata: Record | None = None, title: str = READER_NA
             *_results(record, reader, run),
             "",
             "Held-out games are games the reader never trained on. Out of fold means every",
-            "game is scored by a reader trained without it. The first and second person are two",
-            "people who named the subject of claims without seeing a label.",
+            "game is scored by a reader trained without it. "
+            + " and ".join(sizes.people_names().values())
+            + " named the subject",
+            "of claims without seeing a label. A reader is scored only on claims in its list,",
+            "so answers on claims the list does not hold are left out.",
             "",
+            *([*answers, ""] if answers else []),
             *(
                 [
                     "## Sizes",

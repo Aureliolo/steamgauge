@@ -164,6 +164,25 @@ def test_the_card_credits_each_person_by_the_name_they_gave_beside_their_handle(
     assert "Bo Two (`two`, 580), Ann One (`one`, 200)" in card
 
 
+def test_the_card_thanks_the_gold_people_and_counts_their_answers_by_language() -> None:
+    names = {"one": "Ann One", "two": "Bo Two"}
+    gold = [
+        {"produced_by": "one", "language": "english"},
+        *({"produced_by": "two", "language": "english"} for _ in range(2)),
+        {"produced_by": "two", "language": "russian"},
+    ]
+    card = publish.dataset_card(
+        publish.Counts(1, 1),
+        {"claims": 0},
+        labelled_by=publish.Credits(
+            gold={"two": 3, "one": 1}, names=names, answers=publish.answers_table(gold, names)
+        ),
+    )
+    assert "Gold answers by Bo Two (3) and Ann One (1). Thank you." in card
+    assert "| Bo Two | 2 | 1 | 3 |" in card
+    assert "| Ann One | 1 | 0 | 1 |" in card
+
+
 def test_a_gold_labeller_with_no_name_to_credit_is_not_published(tmp_path: Path) -> None:
     claim = '"app_id": 7, "review_id": "r", "index": 0, "start": 0, "end": 4, "subject": "bugs"'
     game = tmp_path / "claims" / "7"
