@@ -1260,7 +1260,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       job: null,
       on_card: true,
       recommended: 'prepare',
-      seconds: 120,
+      seconds: null,
       status: 'none',
     }),
     new_http_token: () => {
@@ -1482,7 +1482,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     work: () => board,
     writer_offer: () => ({
       download_bytes: writing ? 0 : 2_664_279_746,
-      seconds: 60,
       write: writing,
     }),
   };

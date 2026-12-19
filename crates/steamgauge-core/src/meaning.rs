@@ -596,9 +596,6 @@ struct Taken {
 
 pub const TIMES_FILE: &str = "meaning-times.json";
 
-pub const PROCESSOR_SECONDS_PER_CLAIM: f64 = 0.118;
-pub const CARD_SECONDS_PER_CLAIM: f64 = 0.0087;
-
 impl Times {
     #[must_use]
     pub fn load(dir: &Path) -> Self {
@@ -641,13 +638,8 @@ impl Times {
         clippy::cast_precision_loss,
         reason = "claim counts are far below 2^53"
     )]
-    pub fn estimate(&self, on_card: bool, claims: u64) -> f64 {
-        let reference = if on_card {
-            CARD_SECONDS_PER_CLAIM
-        } else {
-            PROCESSOR_SECONDS_PER_CLAIM
-        };
-        self.per_claim(on_card).unwrap_or(reference) * claims as f64
+    pub fn estimate(&self, on_card: bool, claims: u64) -> Option<f64> {
+        Some(self.per_claim(on_card)? * claims as f64)
     }
 
     #[must_use]
@@ -967,9 +959,10 @@ mod tests {
     fn the_card_and_the_processor_keep_their_own_pace_and_it_is_kept_on_disk() {
         let dir = crate::tempdir::Dir::new();
         let mut times = Times::default();
-        assert!(
-            (times.estimate(false, 1_000) - PROCESSOR_SECONDS_PER_CLAIM * 1_000.0).abs() < 1e-9,
-            "a machine with no times of its own is given this project's"
+        assert_eq!(
+            times.estimate(false, 1_000),
+            None,
+            "a machine with no times of its own gets no estimate"
         );
         times.note(true, 10.0, 1_000);
         times.note(false, 50.0, 1_000);
@@ -980,7 +973,7 @@ mod tests {
             "both runs on the card, added"
         );
         assert_eq!(times.per_claim(false), Some(0.05));
-        assert!((times.estimate(true, 500) - 10.0).abs() < 1e-9);
+        assert!((times.estimate(true, 500).unwrap() - 10.0).abs() < 1e-9);
 
         times.save(dir.path()).unwrap();
         assert_eq!(Times::load(dir.path()), times);

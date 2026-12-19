@@ -885,7 +885,7 @@ fn meaning_on_card() -> bool {
 struct MeaningOffer {
     status: steamgauge_core::meaning::Status,
     on_card: bool,
-    seconds: f64,
+    seconds: Option<f64>,
     disk_bytes: u64,
     download_bytes: u64,
     every_game: bool,
@@ -945,7 +945,6 @@ fn choose_meaning(app: AppHandle, every_game: bool) -> Result<(), String> {
 struct WriterOffer {
     write: bool,
     download_bytes: u64,
-    seconds: f64,
 }
 
 #[tauri::command]
@@ -954,12 +953,11 @@ struct WriterOffer {
     reason = "tauri hands a command its arguments by value"
 )]
 fn writer_offer(app: AppHandle) -> WriterOffer {
-    use steamgauge_core::writer::{Choice, SECONDS, WRITER};
+    use steamgauge_core::writer::{Choice, WRITER};
 
     WriterOffer {
         write: Choice::load(&library_dir(&app)).write,
         download_bytes: WRITER.bytes_left(&steamgauge_core::model::default_cache_dir()),
-        seconds: SECONDS,
     }
 }
 

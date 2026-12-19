@@ -127,8 +127,6 @@ const POINTS_TOLD: usize = 8;
 
 const ALSO_TOLD: usize = 3;
 
-pub const SECONDS: f64 = 60.0;
-
 pub struct Writer {
     session: Session,
     tokenizer: Tokenizer,
