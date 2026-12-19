@@ -281,9 +281,6 @@ pub struct Size {
     /// The card memory it takes to read, in bytes: the peak over the largest held-out game,
     /// above what the card held before the read began.
     pub needs: u64,
-    /// Seconds one processor took over the same 1,416 claims for every size. Only the ratio between
-    /// sizes is used, to estimate a size not yet run on a machine from one that has been.
-    pub processor_seconds: f64,
     /// Agreement with the benchmark labels on the 80% of claims it is surest of, per
     /// `reference/reader-sizes.json`.
     pub agreement: f64,
@@ -395,8 +392,7 @@ pub const SIZES: &[Size] = &[
         name: "small",
         dir: "game-review-reader-small",
         needs: mib(1_219),
-        processor_seconds: 36.0,
-        agreement: 0.7814,
+        agreement: 0.7896,
         published: Published {
             repository: "Aureliolo/game-review-reader-small",
             revision: "cdaef258b8a2d848e131a5d355f676d11d8b34b4",
@@ -409,8 +405,7 @@ pub const SIZES: &[Size] = &[
         name: "standard",
         dir: "game-review-reader",
         needs: mib(2_756),
-        processor_seconds: 284.9,
-        agreement: 0.8443,
+        agreement: 0.8470,
         published: Published {
             repository: "Aureliolo/game-review-reader",
             revision: "c50298ecb7bc5dd5be74fe5af9f0a5a7daf9c696",

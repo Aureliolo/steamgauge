@@ -62,15 +62,8 @@ impl ReadingTimes {
         reason = "review counts are far below 2^53"
     )]
     pub fn seconds(&self, size: &Size, language: Option<&str>, reviews: u64) -> Option<f64> {
-        let per_review = |taken: &Taken| taken.seconds / taken.reviews as f64;
-        if let Some(taken) = self.find(size.name, language) {
-            return Some(per_review(taken) * reviews as f64);
-        }
-        crate::reader::SIZES.iter().find_map(|other| {
-            let taken = self.find(other.name, language)?;
-            let scale = size.processor_seconds / other.processor_seconds;
-            Some(per_review(taken) * scale * reviews as f64)
-        })
+        let taken = self.find(size.name, language)?;
+        Some(taken.seconds / taken.reviews as f64 * reviews as f64)
     }
 
     fn find(&self, reader: &str, language: Option<&str>) -> Option<&Taken> {
@@ -119,12 +112,11 @@ mod tests {
     }
 
     #[test]
-    fn a_size_not_yet_read_here_is_scaled_from_one_that_was() {
+    fn a_size_not_yet_read_here_has_no_estimate() {
         let mut times = ReadingTimes::default();
-        times.note(size("small"), None, 36.0, 1_000);
+        times.note(size("small"), None, 1_451.4, 1_000);
 
-        let standard = times.seconds(size("standard"), None, 1_000).unwrap();
-        assert!((standard - 284.9).abs() < 1e-9, "{standard}");
+        assert_eq!(times.seconds(size("standard"), None, 1_000), None);
     }
 
     #[test]

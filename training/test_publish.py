@@ -164,6 +164,25 @@ def test_the_card_credits_each_person_by_the_name_they_gave_beside_their_handle(
     assert "Bo Two (`two`, 580), Ann One (`one`, 200)" in card
 
 
+def test_the_card_thanks_the_gold_people_and_counts_their_answers_by_language() -> None:
+    names = {"one": "Ann One", "two": "Bo Two"}
+    gold = [
+        {"produced_by": "one", "language": "english"},
+        *({"produced_by": "two", "language": "english"} for _ in range(2)),
+        {"produced_by": "two", "language": "russian"},
+    ]
+    card = publish.dataset_card(
+        publish.Counts(1, 1),
+        {"claims": 0},
+        labelled_by=publish.Credits(
+            gold={"two": 3, "one": 1}, names=names, answers=publish.answers_table(gold, names)
+        ),
+    )
+    assert "Gold answers by Bo Two (3) and Ann One (1). Thank you." in card
+    assert "| Bo Two | 2 | 1 | 3 |" in card
+    assert "| Ann One | 1 | 0 | 1 |" in card
+
+
 def test_a_gold_labeller_with_no_name_to_credit_is_not_published(tmp_path: Path) -> None:
     claim = '"app_id": 7, "review_id": "r", "index": 0, "start": 0, "end": 4, "subject": "bugs"'
     game = tmp_path / "claims" / "7"
@@ -436,3 +455,19 @@ def test_a_review_whose_kept_text_does_not_match_its_fingerprint_stops_the_publi
 ) -> None:
     with pytest.raises(SystemExit, match="review r has no kept text that matches"):
         stage(tmp_path, [labelled("r")], [{"review_id": "r", "text_sha256": HASH}])
+
+
+def test_a_dataset_is_filed_by_how_many_claims_it_holds() -> None:
+    assert publish.size_category(48_788) == "10K<n<100K"
+    assert publish.size_category(999) == "n<1K"
+
+
+def test_the_card_names_the_configs_languages_and_held_out_games() -> None:
+    card = publish.dataset_card(
+        publish.Counts(10, 2, 3, languages=("en", "ru"), held_out=(7, 9)),
+        {"claims": 0},
+    )
+    assert "- config_name: gold" in card
+    assert "- ru" in card
+    assert "Steam app ids: 7, 9." in card
+    assert "open an issue" in card

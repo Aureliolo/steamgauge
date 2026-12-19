@@ -1,35 +1,99 @@
 {
   "measured": {
-    "frontier": "457 claims from ten games held out of training, labelled under the current category sheet. Each reader answers the given share of claims it is most confident about, scored on DirectML against `reference/frontier-key.json` (`frontier.py reader`).",
-    "card": "one read of game 920210 (117,664 claims) through the desktop app on DirectML. The GPU was an otherwise idle NVIDIA GeForce RTX 4090. Memory is the peak during the read minus what the GPU held before.",
-    "processor": "1,416 claims of game 1888930 on the CPU only, with loading counted. The CPU was an AMD Ryzen 9 5950X with other work running."
+    "frontier": "457 claims from ten games held out of training, labelled under the current category sheet. Each reader answers the given share of claims it is most confident about, and the figure is the share of those answers that agree with the labels."
   },
   "sizes": [
     {
       "name": "small",
       "ships": true,
-      "run": "e5small-pool-person-rules-s1",
-      "backbone": "intfloat/multilingual-e5-small",
-      "parameters": 117517085,
-      "download_mib": 233,
-      "right_at_80": 0.7814,
-      "right_at_90": 0.7397,
-      "card_mib": 1219,
-      "card_seconds": 62,
-      "processor_seconds": 36.0
+      "run": "e5base-pool-uncensored",
+      "backbone": "intfloat/multilingual-e5-base",
+      "parameters": 277475357,
+      "download_mib": 538,
+      "right_at_80": 0.7896,
+      "right_at_90": 0.7445,
+      "card_mib": null,
+      "people": [
+        {
+          "who": "aureliolo",
+          "language": "English",
+          "claims": 151,
+          "answered": 128,
+          "right": 104,
+          "interval": [
+            74,
+            87
+          ]
+        },
+        {
+          "who": "pexp13",
+          "language": "English",
+          "claims": 275,
+          "answered": 236,
+          "right": 158,
+          "interval": [
+            61,
+            73
+          ]
+        },
+        {
+          "who": "pexp13",
+          "language": "Russian",
+          "claims": 255,
+          "answered": 200,
+          "right": 143,
+          "interval": [
+            65,
+            77
+          ]
+        }
+      ]
     },
     {
       "name": "standard",
       "ships": true,
-      "run": "e5inst-pool-person-rules-s1",
+      "run": "e5inst-pool-uncensored",
       "backbone": "intfloat/multilingual-e5-large-instruct",
       "parameters": 558870557,
       "download_mib": 1075,
-      "right_at_80": 0.8443,
-      "right_at_90": 0.82,
-      "card_mib": 2686,
-      "card_seconds": 125,
-      "processor_seconds": 284.9
+      "right_at_80": 0.847,
+      "right_at_90": 0.8127,
+      "card_mib": null,
+      "people": [
+        {
+          "who": "aureliolo",
+          "language": "English",
+          "claims": 151,
+          "answered": 136,
+          "right": 112,
+          "interval": [
+            75,
+            88
+          ]
+        },
+        {
+          "who": "pexp13",
+          "language": "English",
+          "claims": 275,
+          "answered": 249,
+          "right": 159,
+          "interval": [
+            58,
+            70
+          ]
+        },
+        {
+          "who": "pexp13",
+          "language": "Russian",
+          "claims": 255,
+          "answered": 230,
+          "right": 162,
+          "interval": [
+            64,
+            76
+          ]
+        }
+      ]
     },
     {
       "name": "4B",
@@ -41,8 +105,7 @@
       "right_at_80": 0.8361,
       "right_at_90": 0.7981,
       "card_mib": 12851,
-      "card_seconds": 1399,
-      "processor_seconds": 2912.0
+      "people": []
     }
   ]
 }

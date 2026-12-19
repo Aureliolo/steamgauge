@@ -1260,7 +1260,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       job: null,
       on_card: true,
       recommended: 'prepare',
-      seconds: 120,
+      seconds: null,
       status: 'none',
     }),
     new_http_token: () => {
@@ -1391,7 +1391,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       recommended: 'standard',
       sizes: [
         {
-          agreement: 0.7814,
+          agreement: 0.7896,
           agreement_games: 12,
           bytes_left: 244_000_000,
           download_bytes: 244_000_000,
@@ -1399,7 +1399,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
           needs: 1_278_214_144,
           published: true,
           runs_here: true,
-          times: 1,
         },
         {
           agreement: 0.934,
@@ -1410,7 +1409,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
           needs: 4_294_967_296,
           published: true,
           runs_here: true,
-          times: 6.2,
         },
       ],
     }),
@@ -1484,7 +1482,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
     work: () => board,
     writer_offer: () => ({
       download_bytes: writing ? 0 : 2_664_279_746,
-      seconds: 60,
       write: writing,
     }),
   };

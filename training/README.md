@@ -106,7 +106,7 @@ Every run writes `runs/<id>/`, the only evidence a published figure has:
 ## What holds
 
 - **The encoders.** `multilingual-e5-large-instruct` for the standard reader and
-  `multilingual-e5-small` for the small one.
+  `multilingual-e5-base` for the small one.
 - **The teacher.** Both learn from `Qwen3-Embedding-4B` trained through rank-16 adapters, whose
   answers over the unlabelled pool are the distillation targets.
 - **The abstention lines** per subject and language are fitted on five folds of the games outside

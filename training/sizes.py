@@ -13,12 +13,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import textwrap
 from pathlib import Path
 from typing import TypedDict, cast
 
 REPO = Path(__file__).resolve().parent.parent
 SIZES = REPO / "reference" / "reader-sizes.json"
+AGREEMENT = REPO / "reference" / "people-agreement.json"
+PEOPLE = REPO / "reference" / "people.json"
+HTML_RS = REPO / "crates" / "steamgauge-core" / "src" / "html.rs"
 PAGE = REPO / "docs" / "accuracy.md"
 OPENS = "<!-- reader sizes: rendered from reference/reader-sizes.json by training/sizes.py -->"
 CLOSES = "<!-- end of reader sizes -->"
@@ -28,9 +32,24 @@ BILLION = 1e9
 MILLION = 1e6
 THOUSAND = 1000
 MIB_IN_MB = 1.048576
-KIB_IN_MIB = 1024
-SECONDS_PER_MINUTE = 60
-MINUTES_FROM = 600
+
+
+class Agreement(TypedDict):
+    people: list[str]
+    against: str | None
+    language: str
+    claims: int
+    agreement: float
+    interval: list[int] | None
+
+
+class Person(TypedDict):
+    who: str
+    language: str
+    claims: int
+    answered: int
+    right: int
+    interval: list[int]
 
 
 class Size(TypedDict):
@@ -43,14 +62,11 @@ class Size(TypedDict):
     right_at_80: float | None
     right_at_90: float | None
     card_mib: int | None
-    card_seconds: float | None
-    processor_seconds: float | None
+    people: list[Person]
 
 
 class Measured(TypedDict):
     frontier: str
-    card: str
-    processor: str
 
 
 class Sizes(TypedDict):
@@ -71,26 +87,14 @@ def _share(value: float | None) -> str:
     return "pending" if value is None else f"{value:.1%}"
 
 
-def _seconds(value: float | None) -> str:
-    if value is None:
-        return "pending"
-    if value >= MINUTES_FROM:
-        return f"{value / SECONDS_PER_MINUTE:.0f} min"
-    return f"{value:.0f} s"
-
-
-def _memory(mib: int | None) -> str:
-    return "pending" if mib is None else f"{mib / KIB_IN_MIB:.1f} GB"
-
-
 def table(sizes: Sizes) -> str:
     measured = sizes["measured"]
     rows = [
         (
             "| Reader | Parameters | Download | Accuracy at 80% coverage | Accuracy at 90% "
-            "coverage | GPU memory | One large game on the GPU | One small game on the CPU |"
+            "coverage |"
         ),
-        "|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|",
     ]
     for size in sizes["sizes"]:
         if not size["ships"]:
@@ -98,15 +102,9 @@ def table(sizes: Sizes) -> str:
         rows.append(
             f"| {size['name']} | {_parameters(size['parameters'])} "
             f"| {_download(size['download_mib'])} "
-            f"| {_share(size['right_at_80'])} | {_share(size['right_at_90'])} "
-            f"| {_memory(size['card_mib'])} | {_seconds(size['card_seconds'])} "
-            f"| {_seconds(size['processor_seconds'])} |"
+            f"| {_share(size['right_at_80'])} | {_share(size['right_at_90'])} |"
         )
-    notes = [
-        f"- **Accuracy at a coverage:** {measured['frontier']}",
-        f"- **GPU memory and one large game on the GPU:** {measured['card']}",
-        f"- **One small game on the CPU:** {measured['processor']}",
-    ]
+    notes = [f"- **Accuracy at a coverage:** {measured['frontier']}"]
     wrapped = [
         textwrap.fill(
             note,
@@ -118,6 +116,32 @@ def table(sizes: Sizes) -> str:
         for note in notes
     ]
     return "\n".join([*rows, "", *wrapped])
+
+
+def language_names() -> dict[str, tuple[str, str]]:
+    source = HTML_RS.read_text(encoding="utf-8")
+    block = source.split("const LANGUAGES: [", 1)[1].split("];", 1)[0]
+    found = {
+        steam: (code, name)
+        for steam, code, name in re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', block)
+    }
+    found["portuguese"] = (found["portuguese"][0], "Portuguese (Portugal)")
+    found["brazilian"] = (found["brazilian"][0], "Brazilian Portuguese")
+    return found
+
+
+def people_names() -> dict[str, str]:
+    return cast("dict[str, str]", json.loads(PEOPLE.read_text(encoding="utf-8")))
+
+
+def agreement_label(row: Agreement) -> str:
+    names = people_names()
+    who = " and ".join(names[handle] for handle in row["people"])
+    return f"{who} and {row['against']}" if row["against"] else who
+
+
+def people_agreement() -> list[Agreement]:
+    return cast("list[Agreement]", json.loads(AGREEMENT.read_text(encoding="utf-8")))
 
 
 def load(path: Path = SIZES) -> Sizes:

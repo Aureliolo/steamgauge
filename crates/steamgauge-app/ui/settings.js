@@ -11,7 +11,6 @@ function sizeAbout(option, lines) {
     return [lines.join(' ')];
   }
   const said = [
-    option.name === 'small' ? 'Faster.' : '',
     ...lines,
     `${share.format(option.agreement)} agreement at 80% coverage on ${option.agreement_games} held-out games.`,
   ];
@@ -61,9 +60,6 @@ function sizeCard(found, option) {
     lines.push(`Needs ${gib(option.needs)} of card memory, more than this card can spare.`);
   } else if (option.bytes_left > 0) {
     lines.push(`A ${size(option.bytes_left)} download, the first time it reads.`);
-  }
-  if (found.on_processor && option.times > 1.05) {
-    lines.push(`About ${Math.round(option.times)} times as long as the small reader.`);
   }
 
   const label = make(
