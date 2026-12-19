@@ -220,7 +220,7 @@ def answers_table(rows: list[Row], names: dict[str, str]) -> list[str]:
         found.setdefault(row["produced_by"], Counter())[row["language"]] += 1
     shown = ["english", "russian"]
     other = any(set(count) - set(shown) for count in found.values())
-    heads = [name.capitalize() for name in shown] + (["Other"] if other else []) + ["Total"]
+    heads = [name[:1].upper() + name[1:] for name in shown] + (["Other"] if other else []) + ["Total"]
     lines = ["| Who | " + " | ".join(heads) + " |", "|---" * (len(heads) + 1) + "|"]
     for handle, count in sorted(found.items(), key=lambda pair: -pair[1].total()):
         cells = [count[name] for name in shown]

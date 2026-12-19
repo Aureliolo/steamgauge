@@ -1083,7 +1083,7 @@ const PROBE = `(async function () {
   check('a game not prepared for search by meaning does not offer to find what its players say',
     shown('said-most') && !shown('said-sides') && shown('said-offer') &&
     /^Prepare this game$/.test($('#said-find').textContent.trim()) &&
-    /search it by meaning\. On this computer's graphics card, up to /.test($('#said-offer-note').textContent));
+    /search it by meaning\\. On this computer's graphics card, up to /.test($('#said-offer-note').textContent));
   $('#said-find').click();
   await pause();
   check('finding what players say does not queue the game\\'s preparation', called('queue').some(function (call) {
