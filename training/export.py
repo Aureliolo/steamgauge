@@ -41,6 +41,45 @@ if TYPE_CHECKING:
 
 HERE = Path(__file__).resolve().parent
 
+ACCURACY_URL = "https://github.com/Aureliolo/steamgauge/blob/main/docs/accuracy.md"
+
+EXAMPLE = """import json
+
+import numpy as np
+import onnxruntime
+from tokenizers import Tokenizer
+
+reader = json.load(open("reader.json"))
+tokenizer = Tokenizer.from_file("tokenizer.json")
+tokenizer.enable_truncation(max_length=reader["max_tokens"])
+session = onnxruntime.InferenceSession("model.onnx", providers=["CPUExecutionProvider"])
+
+
+def softmax(logits):
+    exp = np.exp(logits - logits.max())
+    return exp / exp.sum()
+
+
+def read(claim, review, language="english"):
+    encoded = tokenizer.encode(claim, review)
+    subject, polarity = session.run(
+        ["subject_logits", "polarity_logits"],
+        {
+            "input_ids": np.array([encoded.ids], dtype=np.int64),
+            "attention_mask": np.array([encoded.attention_mask], dtype=np.int64),
+        },
+    )
+    subjects = softmax(subject[0])
+    top = int(subjects.argmax())
+    line = reader["language_thresholds"].get(language)
+    if line is None or subjects[top] < max(line, reader["thresholds"][top]):
+        return None
+    return reader["subjects"][top], ["praise", "complaint", "neutral"][int(polarity[0].argmax())]
+
+
+review = "Great game overall. The framerate drops whenever a fight starts, but I recommend it."
+print(read("The framerate drops whenever a fight starts", review))"""
+
 DEFAULT_MAX_TOKENS = 128
 
 Record = dict[str, Any]
@@ -57,8 +96,6 @@ COPY_CHUNK = 64 * 1024 * 1024
 DIRECTML_ELEMENTS = 2**32
 
 MATRIX_DIMS = 2
-
-Z_95 = 1.959963985
 
 COIN_FACTOR = 2.0
 
@@ -397,21 +434,6 @@ def rule_fingerprint(
     return digest.hexdigest()[:16]
 
 
-def wilson_note(at_threshold: Record) -> str:
-    answered = at_threshold.get("answered", 0)
-    accuracy = at_threshold.get("accuracy")
-    if not answered or accuracy is None:
-        return ""
-    z = Z_95
-    n = float(answered)
-    denominator = 1.0 + z * z / n
-    centre = accuracy + z * z / (2.0 * n)
-    spread = z * ((accuracy * (1.0 - accuracy) / n + z * z / (4.0 * n * n)) ** 0.5)
-    low = max(0.0, (centre - spread) / denominator)
-    high = min(1.0, (centre + spread) / denominator)
-    return f" (95% interval {low:.3f} to {high:.3f}, {answered:,} claims)"
-
-
 BASE_LICENCES = {
     "intfloat/multilingual-e5-large-instruct": "MIT",
     "intfloat/multilingual-e5-small": "MIT",
@@ -430,23 +452,112 @@ def front_matter(fields: Record) -> list[str]:
     return [*out, "---", ""]
 
 
+def answered_languages(run: Path) -> list[str]:
+    reader = json.loads((run / "reader.json").read_text(encoding="utf-8"))
+    names = sizes.language_names()
+    lines: dict[str, float | None] = reader.get("language_thresholds") or {}
+    codes = {names[name][0].split("-")[0] for name, line in lines.items() if line is not None}
+    return sorted(codes)
+
+
+def _percent(value: float) -> str:
+    return f"{value:.1%}"
+
+
+def _results(record: Record, reader: Record, run: Path) -> list[str]:
+    held_out = record.get("test", record["validation"])
+    claims = f"{record['claims']['test']:,}"
+    rows = [
+        (
+            "Subject accuracy, held-out games, every claim answered",
+            _percent(held_out.get("accuracy", 0)),
+            claims,
+        ),
+        (
+            "Subject macro F1, held-out games, every claim answered",
+            _percent(held_out.get("macro_f1", 0)),
+            claims,
+        ),
+        (
+            "Polarity macro F1, held-out games, every claim answered",
+            _percent(held_out.get("polarity_macro_f1", 0)),
+            claims,
+        ),
+        (
+            "Calibration error, held-out games (lower is better)",
+            _percent(held_out.get("calibration_error", 0)),
+            claims,
+        ),
+        (
+            "Risk-coverage area, held-out games (lower is better)",
+            _percent(held_out.get("aurc", 0)),
+            claims,
+        ),
+    ]
+    shipped = reader.get("held_out")
+    if shipped:
+        total = f"{shipped['claims']:,}"
+        rows += [
+            (
+                "Share of claims answered, out of fold, with the thresholds",
+                f"{shipped['coverage']:.0%}",
+                total,
+            ),
+            (
+                "Subject accuracy, out of fold, with the thresholds",
+                _percent(shipped["accuracy"]),
+                total,
+            ),
+            (
+                "Subject macro F1, out of fold, with the thresholds",
+                _percent(shipped["macro_f1"]),
+                total,
+            ),
+        ]
+    size = next((one for one in sizes.load()["sizes"] if one["run"] == run.name), None)
+    for person in size["people"] if size else []:
+        low, high = person["interval"]
+        share = f"{person['right'] / person['answered']:.1%} ({low}% to {high}%)"
+        count = f"{person['answered']:,} answered of {person['claims']:,}"
+        label = f"Names the subject the {person['who']} chose, {person['language']}"
+        rows.append((label, share, count))
+    return [
+        "| Measure | Result | Claims |",
+        "|---|---|---|",
+        *(f"| {name} | {result} | {count} |" for name, result, count in rows),
+    ]
+
+
+def _limits(record: Record, reader: Record) -> list[str]:
+    names = sizes.language_names()
+    lines: dict[str, float | None] = reader.get("language_thresholds") or {}
+    silent = sorted(
+        names[name][1] for name, line in lines.items() if line is None and name in names
+    )
+    weakest = sorted(
+        record.get("test", record["validation"])["per_subject"].items(),
+        key=lambda pair: pair[1]["f1"],
+    )[:5]
+    pair = next(row for row in sizes.people_agreement() if row["comparison"] == "The two people")
+    weak = [
+        f"{name.replace('_', ' ')} ({'never right, ' if row['f1'] == 0 else ''}F1 {row['f1']:.0%})"
+        for name, row in weakest
+    ]
+    return [
+        "The training labels were written by Claude models from a category sheet. Two people",
+        f"agree with each other on {pair['agreement']:.1%} of the {pair['claims']} claims both",
+        "answered, about two in three, so the rows against people are the figures to trust. The",
+        f"[accuracy page]({ACCURACY_URL}) has the full comparison.",
+        "",
+        "The weakest subjects are " + ", ".join(weak) + ".",
+        *(["", "The reader gives no answers in " + ", ".join(silent) + "."] if silent else []),
+    ]
+
+
 def model_card(run: Path, metadata: Record | None = None, title: str = READER_NAME) -> str:
     record = json.loads((run / "run.json").read_text(encoding="utf-8"))
     reader = json.loads((run / "reader.json").read_text(encoding="utf-8"))
     subjects = reader["subjects"]
-    threshold = reader["threshold"]
-    by_language: dict[str, float | None] = reader.get("language_thresholds") or {}
-    metrics = record["validation"]
-    held_out = record.get("test", metrics)
-    at_threshold = held_out.get(
-        "at_validation_threshold",
-        {
-            "coverage": metrics.get("threshold_coverage", 0),
-            "accuracy": metrics.get("threshold_accuracy"),
-        },
-    )
-    weakest = sorted(held_out["per_subject"].items(), key=lambda pair: pair[1]["f1"])[:5]
-    silent = sorted(name for name, line in by_language.items() if line is None)
     base = record["backbone"]
     base_licence = BASE_LICENCES.get(base)
     marked = reader.get("headset_marker")
@@ -457,7 +568,7 @@ def model_card(run: Path, metadata: Record | None = None, title: str = READER_NA
             "",
             f"Classifies one claim from a Steam review: which of {len(subjects)} subjects it is",
             "about, and whether it is praise, a complaint or neutral. Fine-tuned from",
-            f"`{base}`, run `{run.name}`. Part of",
+            f"`{base}`. Part of",
             "[SteamGauge](https://github.com/Aureliolo/steamgauge).",
             "",
             "## Use",
@@ -486,38 +597,33 @@ def model_card(run: Path, metadata: Record | None = None, title: str = READER_NA
             "",
             "## Results",
             "",
-            f"On {record['claims']['test']:,} claims from games held out of training:",
+            *_results(record, reader, run),
             "",
-            (
-                f"- Subject accuracy {held_out.get('accuracy', 0):.3f}, macro F1 "
-                f"{held_out.get('macro_f1', 0):.3f}."
-            ),
-            f"- Polarity macro F1 {held_out.get('polarity_macro_f1', 0):.3f}.",
-            (
-                f"- Calibration error {held_out.get('calibration_error', 0):.3f}; area under the "
-                f"risk-coverage curve {held_out.get('aurc', 0):.3f}."
-            ),
+            "Held-out games are games the reader never trained on. Out of fold means every",
+            "game is scored by a reader trained without it. The first and second person are two",
+            "people who named the subject of claims without seeing a label.",
+            "",
             *(
                 [
-                    (
-                        f"- With its thresholds, out of fold over {shipped['claims']:,} claims of "
-                        f"{shipped['games']} games: answers {shipped['coverage']:.0%} of claims, "
-                        f"accuracy {shipped['accuracy']:.3f}, macro F1 {shipped['macro_f1']:.3f}."
-                    )
+                    "## Sizes",
+                    "",
+                    sizes.table(sizes.load()),
+                    "",
+                    f"What each figure was measured on is on the [accuracy page]({ACCURACY_URL}).",
+                    "",
                 ]
-                if (shipped := reader.get("held_out"))
-                else [
-                    f"- With one confidence threshold at {threshold:.2f}: answers "
-                    f"{at_threshold.get('coverage', 0):.0%} of claims, accuracy "
-                    f"{at_threshold.get('accuracy') or 0:.3f}" + wilson_note(at_threshold) + "."
-                ]
+                if sizes.SIZES.is_file()
+                else []
             ),
-            "- Lowest per-subject F1: "
-            + ", ".join(f"`{name}` {row['f1']:.2f}" for name, row in weakest)
-            + ".",
-            *(["- No answers in: " + ", ".join(silent) + "."] if silent else []),
+            "## How to run",
             "",
-            *(["## Sizes", "", sizes.table(sizes.load()), ""] if sizes.SIZES.is_file() else []),
+            "Needs `onnxruntime`, `tokenizers` and `numpy`. Run it from the folder holding the",
+            "files of this repository.",
+            "",
+            "```python",
+            EXAMPLE,
+            "```",
+            "",
             "## Training",
             "",
             f"{record['claims']['train']:,} labelled claims, "
@@ -537,8 +643,7 @@ def model_card(run: Path, metadata: Record | None = None, title: str = READER_NA
             "",
             "## Limits",
             "",
-            "The training labels were written by Claude models from a category sheet, and the",
-            "results above measure agreement with those labels.",
+            *_limits(record, reader),
             "",
             "## Licence",
             "",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import shutil
 from typing import TYPE_CHECKING
 
@@ -20,6 +21,7 @@ from transformers import (  # ruff: ignore[module-import-not-at-top-of-file] sam
 )
 
 from export import (  # ruff: ignore[module-import-not-at-top-of-file] same reason
+    EXAMPLE,
     WEIGHT_ALIGNMENT,
     crossed_the_line,
     full_precision_answers,
@@ -255,3 +257,7 @@ def test_claims_on_their_line_may_change_side_one_at_a_time_and_not_in_bulk() ->
         crossed_the_line(wanted, every, lines, 0.25)
     with pytest.raises(SystemExit, match="further than"):
         crossed_the_line(np.array([[4.0, 0.0]]), np.array([[0.1, 0.0]]), [0.6, 0.6], 0.01)
+
+
+def test_the_example_on_the_card_is_python() -> None:
+    ast.parse(EXAMPLE)

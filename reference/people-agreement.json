@@ -1,0 +1,39 @@
+[
+  {
+    "comparison": "The first person and the labels",
+    "language": "English",
+    "claims": 169,
+    "agreement": 0.651,
+    "interval": [
+      58,
+      72
+    ]
+  },
+  {
+    "comparison": "The second person and the labels",
+    "language": "English",
+    "claims": 300,
+    "agreement": 0.607,
+    "interval": [
+      55,
+      66
+    ]
+  },
+  {
+    "comparison": "The second person and the labels",
+    "language": "Russian",
+    "claims": 255,
+    "agreement": 0.686,
+    "interval": [
+      63,
+      74
+    ]
+  },
+  {
+    "comparison": "The two people",
+    "language": "English",
+    "claims": 129,
+    "agreement": 0.667,
+    "interval": null
+  }
+]

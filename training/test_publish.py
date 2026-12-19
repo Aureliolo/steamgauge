@@ -436,3 +436,19 @@ def test_a_review_whose_kept_text_does_not_match_its_fingerprint_stops_the_publi
 ) -> None:
     with pytest.raises(SystemExit, match="review r has no kept text that matches"):
         stage(tmp_path, [labelled("r")], [{"review_id": "r", "text_sha256": HASH}])
+
+
+def test_a_dataset_is_filed_by_how_many_claims_it_holds() -> None:
+    assert publish.size_category(48_788) == "10K<n<100K"
+    assert publish.size_category(999) == "n<1K"
+
+
+def test_the_card_names_the_configs_languages_and_held_out_games() -> None:
+    card = publish.dataset_card(
+        publish.Counts(10, 2, 3, languages=("en", "ru"), held_out=(7, 9)),
+        {"claims": 0},
+    )
+    assert "- config_name: gold" in card
+    assert "- ru" in card
+    assert "Steam app ids: 7, 9." in card
+    assert "open an issue" in card
