@@ -32,6 +32,8 @@ pub(super) enum Task {
     Recount { app_id: u32 },
     /// A read game made searchable by meaning.
     Prepare { app_id: u32 },
+    /// The writer's paragraph on what stands out in a prepared game.
+    Write { app_id: u32 },
     /// How many reviews each game has on Steam now, and whether newer models are published.
     Check,
     /// A report of these games, written as one page to `to`.
@@ -52,10 +54,11 @@ pub(super) enum Task {
 enum Lane {
     Network,
     Machine,
+    Writer,
     Files,
 }
 
-const LANES: [Lane; 3] = [Lane::Network, Lane::Machine, Lane::Files];
+const LANES: [Lane; 4] = [Lane::Network, Lane::Machine, Lane::Writer, Lane::Files];
 
 impl Task {
     const fn lane(&self) -> Lane {
@@ -64,6 +67,7 @@ impl Task {
                 Lane::Network
             }
             Self::Read { .. } | Self::Prepare { .. } => Lane::Machine,
+            Self::Write { .. } => Lane::Writer,
             Self::Export { .. } | Self::ExportData { .. } | Self::Recount { .. } => Lane::Files,
         }
     }
@@ -75,6 +79,7 @@ impl Task {
             | Self::Read { app_id, .. }
             | Self::Recount { app_id }
             | Self::Prepare { app_id }
+            | Self::Write { app_id }
             | Self::ExportData { app_id, .. } => std::slice::from_ref(app_id),
             Self::Export { app_ids, .. } => app_ids.as_slice(),
             Self::Check | Self::FetchModel { .. } => &[],
@@ -326,7 +331,9 @@ pub(super) struct Work {
     board: Arc<Mutex<Board>>,
     network: Arc<Notify>,
     machine: Arc<Notify>,
+    writer: Arc<Notify>,
     files: Arc<Notify>,
+    ahead: Mutex<Option<(u32, steamgauge_core::read::Ahead)>>,
 }
 
 fn store_names() -> std::sync::MutexGuard<'static, HashMap<u32, Option<String>>> {
@@ -382,6 +389,7 @@ impl Work {
         match lane {
             Lane::Network => &self.network,
             Lane::Machine => &self.machine,
+            Lane::Writer => &self.writer,
             Lane::Files => &self.files,
         }
     }
@@ -526,32 +534,7 @@ impl Work {
 
     fn take(&self, lane: Lane) -> Option<(u64, Task, Arc<AtomicBool>)> {
         let mut board = self.lock();
-        let busy: Vec<u32> = board
-            .jobs
-            .iter()
-            .filter(|job| job.state == State::Running)
-            .flat_map(|job| job.task.games().iter().copied())
-            .chain(board.held.iter().copied())
-            .collect();
-        let theirs = board
-            .jobs
-            .iter()
-            .any(|job| !job.background && matches!(job.state, State::Queued | State::Running));
-        let jobs = &board.jobs;
-        let at = (0..jobs.len()).find(|&at| {
-            let job = &jobs[at];
-            job.state == State::Queued
-                && job.task.lane() == lane
-                && !(job.background && theirs)
-                && job.task.games().iter().all(|game| {
-                    !busy.contains(game)
-                        && !jobs[..at].iter().any(|before| {
-                            before.state == State::Queued
-                                && before.task.games().contains(game)
-                                && (job.background || !before.background)
-                        })
-                })
-        })?;
+        let at = pick(&board, lane)?;
         let job = &mut board.jobs[at];
         job.state = State::Running;
         job.started = Some(now_unix());
@@ -615,6 +598,26 @@ impl Work {
         background
     }
 
+    fn next_read(&self) -> Option<(u32, Option<String>)> {
+        let board = self.lock();
+        let at = pick(&board, Lane::Machine)?;
+        match &board.jobs[at].task {
+            Task::Read { app_id, language } => Some((*app_id, language.clone())),
+            _ => None,
+        }
+    }
+
+    fn ahead_slot(&self) -> std::sync::MutexGuard<'_, Option<(u32, steamgauge_core::read::Ahead)>> {
+        self.ahead
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn ahead_for(&self, app_id: u32) -> Option<steamgauge_core::read::Ahead> {
+        let (game, ahead) = self.ahead_slot().take()?;
+        (game == app_id).then_some(ahead)
+    }
+
     fn ring(&self) {
         for lane in LANES {
             self.bell(lane).notify_one();
@@ -633,6 +636,37 @@ impl Work {
     }
 }
 
+fn pick(board: &Board, lane: Lane) -> Option<usize> {
+    let busy: Vec<u32> = board
+        .jobs
+        .iter()
+        .filter(|job| job.state == State::Running)
+        .flat_map(|job| job.task.games().iter().copied())
+        .chain(board.held.iter().copied())
+        .collect();
+    let theirs = board
+        .jobs
+        .iter()
+        .any(|job| !job.background && matches!(job.state, State::Queued | State::Running));
+    let jobs = &board.jobs;
+    (0..jobs.len())
+        .filter(|&at| {
+            let job = &jobs[at];
+            job.state == State::Queued
+                && job.task.lane() == lane
+                && !(job.background && theirs)
+                && job.task.games().iter().all(|game| {
+                    !busy.contains(game)
+                        && !jobs[..at].iter().any(|before| {
+                            before.state == State::Queued
+                                && before.task.games().contains(game)
+                                && (job.background || !before.background)
+                        })
+                })
+        })
+        .min_by_key(|&at| (matches!(jobs[at].task, Task::Prepare { .. }), at))
+}
+
 const fn stopped_note(task: &Task) -> &'static str {
     match task {
         Task::Download { .. } => {
@@ -642,6 +676,7 @@ const fn stopped_note(task: &Task) -> &'static str {
         Task::Read { .. } => "Stopped. The reading from before is kept as it was.",
         Task::Recount { .. } => "Stopped. The counts from before are kept as they were.",
         Task::Prepare { .. } => "Stopped. What was done is kept, and preparing again carries on.",
+        Task::Write { .. } => "Stopped. The paragraph from before is kept as it was.",
         Task::Check => "Stopped.",
         Task::Export { .. } => "Stopped before the report was saved.",
         Task::ExportData { .. } => "Stopped. Nothing was saved.",
@@ -671,6 +706,9 @@ pub(super) fn start(app: &AppHandle) {
         tauri::async_runtime::spawn(async move {
             loop {
                 let next = app.state::<Work>().take(lane);
+                if lane == Lane::Machine && !matches!(next, Some((_, Task::Read { .. }, _))) {
+                    app.state::<Work>().ahead_slot().take();
+                }
                 let Some((id, task, stop)) = next else {
                     let bell = Arc::clone(app.state::<Work>().bell(lane));
                     bell.notified().await;
@@ -707,6 +745,7 @@ async fn run(app: &AppHandle, id: u64, task: Task, stop: Arc<AtomicBool>) -> Res
             Task::Read { app_id, language } => read(&app, id, app_id, language, stop).await,
             Task::Recount { app_id } => recount(&app, id, app_id, stop).await,
             Task::Prepare { app_id } => prepare(&app, id, app_id, stop).await,
+            Task::Write { app_id } => write(&app, id, app_id, stop).await,
             Task::Check => check(&app, id).await,
             Task::Export { app_ids, to } => export(&app, id, (app_ids, to), stop).await,
             Task::ExportData { app_id, to } => export_data(&app, id, app_id, to, stop).await,
@@ -1210,6 +1249,7 @@ async fn read(
     unless_stopped(&stop, fetch_reader(app, id, size)).await?;
     know_the_game(app, id, app_id, &out_dir).await?;
     let options = read_options(&out_dir, language, settings.gpu_share, stop);
+    let ahead = app.state::<Work>().ahead_for(app_id);
     let telling = app.clone();
     tell(
         app,
@@ -1226,16 +1266,23 @@ async fn read(
         encoder.let_go();
         let mut held = reader.lock()?;
         let model = held.get(&model_dir, steamgauge_core::reader::ClaimReader::load)?;
-        let report = steamgauge_core::read::read_corpus(model, app_id, &options, |progress| {
-            tell(
-                &telling,
-                id,
-                "Reading every review",
-                Unit::Reviews,
-                float(progress.reviews_walked),
-                Some(capture),
-            );
-        })
+        let report = steamgauge_core::read::read_corpus_ahead(
+            model,
+            app_id,
+            &options,
+            ahead,
+            |starter| read_next_ahead(&telling, starter),
+            |progress| {
+                tell(
+                    &telling,
+                    id,
+                    "Reading every review",
+                    Unit::Reviews,
+                    float(progress.reviews_walked),
+                    Some(capture),
+                );
+            },
+        )
         .map_err(text)?;
         let snapshot =
             steamgauge_core::embed::latest_snapshot(&options.out_dir, app_id).map_err(text)?;
@@ -1264,6 +1311,22 @@ async fn read(
         ended.then.push(Task::Prepare { app_id });
     }
     Ok(ended)
+}
+
+fn read_next_ahead(app: &AppHandle, starter: &steamgauge_core::read::ReaderStarter) {
+    let work = app.state::<Work>();
+    let Some((app_id, language)) = work.next_read() else {
+        return;
+    };
+    let options = read_options(
+        &library_dir(app),
+        language,
+        Settings::load(app).gpu_share,
+        Arc::default(),
+    );
+    if let Ok(ahead) = starter.begin(app_id, &options) {
+        *work.ahead_slot() = Some((app_id, ahead));
+    }
 }
 
 fn answering_reader(lines: &str) -> Option<steamgauge_core::reader::Provenance> {
@@ -1403,12 +1466,31 @@ async fn prepare(
         );
         let found = themes::find(&snapshot, themes::Closeness::USED).map_err(text)?;
         found.save(&snapshot).map_err(text)?;
-        if !writing {
-            return Ok(Ended::said(
-                "Ready to search by meaning, with what players praise and complain about found.",
-            ));
+        let mut ended = Ended::said(
+            "Ready to search by meaning, with what players praise and complain about found.",
+        );
+        if writing {
+            ended.then.push(Task::Write { app_id });
         }
+        Ok(ended)
+    })
+    .await
+    .map_err(text)?
+}
 
+async fn write(
+    app: &AppHandle,
+    id: u64,
+    app_id: u32,
+    stop: Arc<AtomicBool>,
+) -> Result<Ended, String> {
+    let dir = library_dir(app);
+    let telling = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = steamgauge_core::embed::latest_snapshot(&dir, app_id).map_err(text)?;
+        let reading = super::read_report(&snapshot)?;
+        let found = steamgauge_core::themes::Themes::load(&snapshot)
+            .ok_or("this game is not prepared for search by meaning yet")?;
         let game = steamgauge_core::report::crawl_facts(&dir, app_id)
             .map_err(text)?
             .title();
@@ -1914,6 +1996,83 @@ mod tests {
         assert_eq!(job(&work, named).name, "Kept");
         assert_eq!(job(&work, other).name, "");
         assert_eq!(job(&work, library).name, "");
+    }
+
+    #[test]
+    fn reads_go_before_preparations_and_the_preparations_follow_in_order() {
+        let work = Work::default();
+        let first = put(&work, Task::Prepare { app_id: 7 }, false);
+        let second = put(&work, Task::Prepare { app_id: 9 }, false);
+        let read_one = put(&work, read(8), false);
+        let read_two = put(&work, read(10), false);
+        let mut order = Vec::new();
+        while let Some((id, _, _)) = work.take(Lane::Machine) {
+            order.push(id);
+            work.lock().jobs.iter_mut().for_each(|job| {
+                if job.id == id {
+                    job.state = State::Done;
+                }
+            });
+        }
+        assert_eq!(order, [read_one, read_two, first, second]);
+    }
+
+    #[test]
+    fn a_preparation_waits_for_a_read_of_its_game_ahead_of_it() {
+        let work = Work::default();
+        let read_first = put(&work, read(7), false);
+        put(&work, Task::Prepare { app_id: 7 }, false);
+        assert_eq!(
+            work.take(Lane::Machine).map(|(id, _, _)| id),
+            Some(read_first)
+        );
+        assert!(work.take(Lane::Machine).is_none());
+    }
+
+    #[test]
+    fn a_paragraph_is_written_on_a_lane_of_its_own_beside_the_machine() {
+        let work = Work::default();
+        put(&work, Task::Prepare { app_id: 7 }, false);
+        let paragraph = put(&work, Task::Write { app_id: 8 }, false);
+        let next = put(&work, read(9), false);
+        assert_eq!(
+            work.take(Lane::Writer).map(|(id, _, _)| id),
+            Some(paragraph)
+        );
+        assert_eq!(work.take(Lane::Machine).map(|(id, _, _)| id), Some(next));
+        assert!(work.take(Lane::Writer).is_none());
+    }
+
+    #[test]
+    fn a_game_being_written_about_is_not_prepared_again_until_it_is_done() {
+        let work = Work::default();
+        put(&work, Task::Write { app_id: 7 }, false);
+        let prepare = put(&work, Task::Prepare { app_id: 7 }, false);
+        let (writing, _, _) = work.take(Lane::Writer).unwrap();
+        assert!(work.take(Lane::Machine).is_none());
+        work.lock().jobs.iter_mut().for_each(|job| {
+            if job.id == writing {
+                job.state = State::Done;
+            }
+        });
+        assert_eq!(work.take(Lane::Machine).map(|(id, _, _)| id), Some(prepare));
+    }
+
+    #[test]
+    fn the_next_read_is_the_one_the_machine_takes_next_and_never_a_preparation() {
+        let work = Work::default();
+        put(&work, read(7), false);
+        put(&work, Task::Prepare { app_id: 8 }, false);
+        let (running, _, _) = work.take(Lane::Machine).unwrap();
+        assert_eq!(work.next_read(), None);
+        put(&work, read(9), false);
+        assert_eq!(work.next_read(), Some((9, None)));
+        work.lock().jobs.iter_mut().for_each(|job| {
+            if job.id == running {
+                job.state = State::Done;
+            }
+        });
+        assert_eq!(work.next_read(), Some((9, None)));
     }
 
     #[test]

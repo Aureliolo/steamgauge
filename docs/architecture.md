@@ -182,8 +182,12 @@ in thirty.
 - A page that reopens shows what it showed last, then refreshes.
 - It opens on a **cockpit** of what moved since the last look, which `last-seen.json` in the
   library keeps.
-- **Jobs run on three lanes**: downloads and updates, reads and preparations, and files. Each lane
-  runs one job at a time, and no job starts on a game another job is using or waiting for. A
+- **Jobs run on four lanes**: downloads and updates, reads and preparations, the writer's
+  paragraphs, and files. Each lane runs one job at a time, and no job starts on a game another job
+  is using or waiting for. On the reads and preparations lane a read that can start goes before a
+  preparation, so a run of reads keeps the reader on the card and the preparations then follow on
+  the search encoder. A preparation ends by queuing the paragraph as its own job, so the card goes
+  on while the processor writes. A
   report uses every game in its list. A Steam check or a model fetch uses no game, so no game holds
   it back. Removing a game's files holds the game as a job does.
 - A model's folder is fetched into by one fetch at a time, in the window or on the command line.
@@ -203,6 +207,9 @@ in thirty.
 - Stop drops a download, a Steam check and a model fetch where they stand. A fetch that does not
   finish leaves no half file, and the files it finished are kept.
 - A job is named as the store names its game, never by its number.
+- While a read is on the card, the next read the lane would take has its reviews loaded, its
+  claims split, its kept answers looked up and its batches tokenised on the processor, and it
+  takes that over when it starts. Its readings are those of a read on its own, to the byte.
 - The reader, the search encoder and the reranker are let go after two minutes unused. The card
   holds the reader or the encoder, never both. A fetch that downloads a search model lets go of
   the encoder and the reranker, so the next use loads the new files.

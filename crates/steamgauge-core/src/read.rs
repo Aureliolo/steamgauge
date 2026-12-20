@@ -27,9 +27,9 @@ use crate::{
     taxonomy::SHEET,
 };
 
-pub(crate) trait Model {
-    type Encoder: Send + Sync;
-    type Prepared: Send;
+pub(crate) trait Model: 'static {
+    type Encoder: Send + Sync + 'static;
+    type Prepared: Send + 'static;
 
     fn shared_encoder(&self) -> Arc<Self::Encoder>;
     fn prepare(encoder: &Self::Encoder, asked: &[Asked<'_>]) -> Result<Self::Prepared>;
@@ -340,6 +340,25 @@ pub fn read_corpus(
 }
 
 /// # Errors
+pub fn read_corpus_ahead(
+    model: &mut ClaimReader,
+    app_id: u32,
+    options: &ReadOptions,
+    ahead: Option<Ahead>,
+    then: impl FnOnce(&ReaderStarter),
+    on_progress: impl FnMut(ReadProgress),
+) -> Result<ReadReport> {
+    read_ahead(
+        model,
+        app_id,
+        options,
+        ahead.map(|ahead| ahead.0),
+        then,
+        on_progress,
+    )
+}
+
+/// # Errors
 pub fn finished_download(out_dir: &Path, app_id: u32) -> Result<crate::report::CrawlFacts> {
     crate::report::crawl_facts(out_dir, app_id).map_err(|error| {
         if let Error::NoClassifications { path } = &error {
@@ -355,44 +374,43 @@ pub fn finished_download(out_dir: &Path, app_id: u32) -> Result<crate::report::C
     })
 }
 
-fn read_with(
-    model: &mut impl Model,
+fn read_with<M: Model>(
+    model: &mut M,
     app_id: u32,
     options: &ReadOptions,
+    on_progress: impl FnMut(ReadProgress),
+) -> Result<ReadReport> {
+    read_ahead(model, app_id, options, None, |_| {}, on_progress)
+}
+
+fn read_ahead<M: Model>(
+    model: &mut M,
+    app_id: u32,
+    options: &ReadOptions,
+    ahead: Option<Walker<M>>,
+    then: impl FnOnce(&Starter<M::Encoder>),
     mut on_progress: impl FnMut(ReadProgress),
 ) -> Result<ReadReport> {
     let _writing = crate::lock_file::writing_in(&options.out_dir.join(format!("appid={app_id}")))?;
     let started = Instant::now();
-    let snapshot = crate::embed::latest_snapshot(&options.out_dir, app_id)?;
-    let captured = finished_download(&options.out_dir, app_id)?;
-
-    let context = model.model_provenance().context;
-    let headset_only = if model.model_provenance().headset_marker {
-        crate::facts::Facts::load(&options.out_dir.join(format!("appid={app_id}")))
-            .ok_or_else(|| {
-                Error::Refused(format!(
-                    "app {app_id}: this reader is told whether a game is played only in a \
-                     headset, and nobody has asked the store about this one; \
-                     `steamgauge store-facts {app_id}` does"
-                ))
-            })?
-            .headset_only
-    } else {
-        false
+    let source = Starter {
+        encoder: model.shared_encoder(),
+        provenance: model.model_provenance().clone(),
     };
+    let prelude = Prelude::of(&source.provenance, app_id, &options.out_dir)?;
+    let key = WalkKey::of(app_id, options, &source.provenance);
+    let walker = match ahead {
+        Some(walker) if walker.key == key && walker.prelude == prelude => walker,
+        _ => source.walker::<M>(prelude.clone(), key, options),
+    };
+    let snapshot = prelude.snapshot.clone();
     let partial = crate::whole_file::beside(&snapshot.join("readings.parquet"));
-    let kept = if options.afresh {
-        None
-    } else {
-        kept_answers(&snapshot, model.model_provenance(), options.depth, context)
-    };
     let (counted, (forward_passes, kept)) = match read_and_count(
         model,
         app_id,
-        (&snapshot, &partial),
+        &partial,
         options,
-        (context, headset_only),
-        kept.as_ref(),
+        (walker, Lookahead::new(&source, then)),
         &mut on_progress,
     ) {
         Ok(read) => {
@@ -421,8 +439,8 @@ fn read_with(
         read_by_rule: model.model_provenance().lines_fingerprint.clone(),
         usual_declined: model.model_provenance().usual_declined,
         held_out: model.model_provenance().held_out,
-        context,
-        captured_unix: captured.changed_unix(),
+        context: prelude.context,
+        captured_unix: prelude.captured_unix,
         read_unix: crate::report::now_unix(),
         ..counted
     })
@@ -822,27 +840,267 @@ fn spans_in(depth: Depth, text: &str) -> Vec<(u32, u32)> {
         .collect()
 }
 
-fn read_and_count(
-    model: &mut impl Model,
+#[derive(Clone, PartialEq)]
+struct Prelude {
+    snapshot: PathBuf,
+    captured_unix: i64,
+    context: bool,
+    headset_only: bool,
+}
+
+impl Prelude {
+    fn of(provenance: &Provenance, app_id: u32, out_dir: &Path) -> Result<Self> {
+        let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
+        let captured = finished_download(out_dir, app_id)?;
+        let headset_only = if provenance.headset_marker {
+            crate::facts::Facts::load(&out_dir.join(format!("appid={app_id}")))
+                .ok_or_else(|| {
+                    Error::Refused(format!(
+                        "app {app_id}: this reader is told whether a game is played only in a \
+                         headset, and nobody has asked the store about this one; \
+                         `steamgauge store-facts {app_id}` does"
+                    ))
+                })?
+                .headset_only
+        } else {
+            false
+        };
+        Ok(Self {
+            snapshot,
+            captured_unix: captured.changed_unix(),
+            context: provenance.context,
+            headset_only,
+        })
+    }
+}
+
+#[derive(PartialEq)]
+struct WalkKey {
     app_id: u32,
-    (snapshot, readings): (&Path, &Path),
-    options: &ReadOptions,
-    (context, headset_only): (bool, bool),
-    kept: Option<&Kept>,
-    on_progress: &mut impl FnMut(ReadProgress),
-) -> Result<(ReadReport, (u64, u64))> {
-    let mut answers: HashMap<[u8; 32], Reading> = HashMap::new();
-    let mut window: Vec<Queued> = Vec::with_capacity(LENGTH_WINDOW);
-    let (mut asked, mut reused) = (0_u64, 0_u64);
-    let mut pending: Vec<Pending> = Vec::new();
-    let mut counting = Counting::new(readings, options.top_helpful)?;
+    language: Option<String>,
+    depth: Depth,
+    afresh: bool,
+    batch_size: usize,
+    run_id: String,
+    lines_fingerprint: String,
+}
+
+impl WalkKey {
+    fn of(app_id: u32, options: &ReadOptions, provenance: &Provenance) -> Self {
+        Self {
+            app_id,
+            language: options.language.clone(),
+            depth: options.depth,
+            afresh: options.afresh,
+            batch_size: options.batch_size,
+            run_id: provenance.run_id.clone(),
+            lines_fingerprint: provenance.lines_fingerprint.clone(),
+        }
+    }
+}
+
+struct Chunk<M: Model> {
+    window: Vec<Queued>,
+    batches: Vec<M::Prepared>,
+    reused: Vec<([u8; 32], Reading)>,
+    pending: Vec<Pending>,
+    languages: HashMap<String, u64>,
+    totals: Option<(u64, u64)>,
+}
+
+pub(crate) struct Walker<M: Model> {
+    receive: std::sync::mpsc::Receiver<Result<Chunk<M>>>,
+    cancel: Arc<AtomicBool>,
+    walked: Arc<AtomicBool>,
+    prelude: Prelude,
+    key: WalkKey,
+}
+
+impl<M: Model> Drop for Walker<M> {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+pub struct Starter<E> {
+    encoder: Arc<E>,
+    provenance: Provenance,
+}
+
+pub type ReaderStarter = Starter<crate::reader::Encoder>;
+
+pub struct Ahead(Walker<ClaimReader>);
+
+impl<E> std::fmt::Debug for Starter<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Starter").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for Ahead {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ahead").finish_non_exhaustive()
+    }
+}
+
+impl ReaderStarter {
+    /// # Errors
+    ///
+    /// Fails as a read of the game would before its first review is looked at.
+    pub fn begin(&self, app_id: u32, options: &ReadOptions) -> Result<Ahead> {
+        self.begin_with::<ClaimReader>(app_id, options).map(Ahead)
+    }
+}
+
+impl<E: Send + Sync + 'static> Starter<E> {
+    fn begin_with<M: Model<Encoder = E>>(
+        &self,
+        app_id: u32,
+        options: &ReadOptions,
+    ) -> Result<Walker<M>> {
+        let prelude = Prelude::of(&self.provenance, app_id, &options.out_dir)?;
+        let key = WalkKey::of(app_id, options, &self.provenance);
+        Ok(self.walker(prelude, key, options))
+    }
+
+    fn walker<M: Model<Encoder = E>>(
+        &self,
+        prelude: Prelude,
+        key: WalkKey,
+        options: &ReadOptions,
+    ) -> Walker<M> {
+        let (send, receive) = std::sync::mpsc::sync_channel::<Result<Chunk<M>>>(1);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let walked = Arc::new(AtomicBool::new(false));
+        let job = Walk {
+            encoder: Arc::clone(&self.encoder),
+            provenance: self.provenance.clone(),
+            prelude: prelude.clone(),
+            options: options.clone(),
+            cancel: Arc::clone(&cancel),
+            walked: Arc::clone(&walked),
+        };
+        std::thread::spawn(move || {
+            if let Err(error) = walk::<M>(&job, &send) {
+                job.walked.store(true, Ordering::Release);
+                let _ = send.send(Err(error));
+            }
+        });
+        Walker {
+            receive,
+            cancel,
+            walked,
+            prelude,
+            key,
+        }
+    }
+}
+
+type Then<'a, E> = Box<dyn FnOnce(&Starter<E>) + 'a>;
+
+struct Lookahead<'a, E> {
+    starter: &'a Starter<E>,
+    then: Option<Then<'a, E>>,
+}
+
+impl<'a, E> Lookahead<'a, E> {
+    fn new(starter: &'a Starter<E>, then: impl FnOnce(&Starter<E>) + 'a) -> Self {
+        Self {
+            starter,
+            then: Some(Box::new(then)),
+        }
+    }
+
+    fn poll(&mut self, walked: &AtomicBool) {
+        if walked.load(Ordering::Acquire)
+            && let Some(then) = self.then.take()
+        {
+            then(self.starter);
+        }
+    }
+}
+
+struct Walk<E> {
+    encoder: Arc<E>,
+    provenance: Provenance,
+    prelude: Prelude,
+    options: ReadOptions,
+    cancel: Arc<AtomicBool>,
+    walked: Arc<AtomicBool>,
+}
+
+struct Gathered {
+    window: Vec<Queued>,
+    pending: Vec<Pending>,
+    reused: Vec<([u8; 32], Reading)>,
+    languages: HashMap<String, u64>,
+    seen: std::collections::HashSet<[u8; 32]>,
+    asked: u64,
+    kept: u64,
+}
+
+impl Gathered {
+    fn hand_over<M: Model>(
+        &mut self,
+        job: &Walk<M::Encoder>,
+        send: &std::sync::mpsc::SyncSender<Result<Chunk<M>>>,
+        last: bool,
+    ) -> Result<()> {
+        let mut window = std::mem::take(&mut self.window);
+        window.sort_unstable_by_key(|queued| queued.claim.len() + queued.review.len());
+        let mut batches = Vec::new();
+        for chunk in window.chunks(job.options.batch_size.max(1)) {
+            let asked: Vec<Asked<'_>> = chunk.iter().map(Queued::asked).collect();
+            batches.push(M::prepare(&job.encoder, &asked)?);
+        }
+        let chunk = Chunk {
+            window,
+            batches,
+            reused: std::mem::take(&mut self.reused),
+            pending: std::mem::take(&mut self.pending),
+            languages: std::mem::take(&mut self.languages),
+            totals: last.then_some((self.asked, self.kept)),
+        };
+        if last {
+            job.walked.store(true, Ordering::Release);
+        }
+        send.send(Ok(chunk)).map_err(|_gone| Error::Stopped)
+    }
+}
+
+fn walk<M: Model>(
+    job: &Walk<M::Encoder>,
+    send: &std::sync::mpsc::SyncSender<Result<Chunk<M>>>,
+) -> Result<()> {
+    let Prelude {
+        snapshot,
+        context,
+        headset_only,
+        ..
+    } = &job.prelude;
+    let (context, headset_only) = (*context, *headset_only);
+    let options = &job.options;
+    let earlier = if options.afresh {
+        None
+    } else {
+        kept_answers(snapshot, &job.provenance, options.depth, context)
+    };
     let nothing: Arc<str> = Arc::from("");
+    let mut gathered = Gathered {
+        window: Vec::with_capacity(LENGTH_WINDOW),
+        pending: Vec::new(),
+        reused: Vec::new(),
+        languages: HashMap::new(),
+        seen: std::collections::HashSet::new(),
+        asked: 0,
+        kept: 0,
+    };
 
     crate::capture::for_each_row(snapshot, |row, text| {
-        if options.stop.load(Ordering::Relaxed) {
+        if options.stop.load(Ordering::Relaxed) || job.cancel.load(Ordering::Relaxed) {
             return Err(Error::Stopped);
         }
-        counting.note_corpus(&row);
+        *gathered.languages.entry(row.language.clone()).or_default() += 1;
         if options
             .language
             .as_ref()
@@ -865,8 +1123,9 @@ fn read_and_count(
         let language: Arc<str> = Arc::from(row.language.as_str());
         let origin = spans_in(options.depth, text);
         let text_key = text_key(text);
-        let kept_here =
-            kept.and_then(|kept| kept_for(kept, &row.recommendationid, text_key, &origin));
+        let kept_here = earlier
+            .as_ref()
+            .and_then(|kept| kept_for(kept, &row.recommendationid, text_key, &origin));
         let mut spans = Vec::with_capacity(claims.len());
         let mut at = 0;
         for (index, claim) in claims.iter().enumerate() {
@@ -874,21 +1133,20 @@ fn read_and_count(
             at += claim.len() + 1;
             spans.push((starts, starts + claim.len()));
             let key = key(context, &fingerprint, index, claim, &language);
-            if answers.contains_key(&key) {
+            if !gathered.seen.insert(key) {
                 continue;
             }
-            let earlier = kept_here.and_then(|readings| {
+            let answered = kept_here.and_then(|readings| {
                 let span = origin.get(index)?;
                 readings.iter().find(|(at, _)| at == span)
             });
-            if let Some((_, reading)) = earlier {
-                answers.insert(key, *reading);
-                reused += 1;
+            if let Some((_, reading)) = answered {
+                gathered.reused.push((key, *reading));
+                gathered.kept += 1;
                 continue;
             }
-            answers.insert(key, Reading::default());
-            asked += 1;
-            window.push(Queued {
+            gathered.asked += 1;
+            gathered.window.push(Queued {
                 key,
                 claim: claim.to_string(),
                 review: Arc::clone(&review),
@@ -896,12 +1154,11 @@ fn read_and_count(
                 language: Arc::clone(&language),
                 headset_only,
             });
-            if window.len() >= LENGTH_WINDOW {
-                drain(model, options, &mut window, &mut answers)?;
-                settle(&mut pending, &mut counting, context, &answers, on_progress)?;
+            if gathered.window.len() >= LENGTH_WINDOW {
+                gathered.hand_over(job, send, false)?;
             }
         }
-        pending.push(Pending {
+        gathered.pending.push(Pending {
             row,
             text: joined,
             text_key,
@@ -909,18 +1166,53 @@ fn read_and_count(
             at: origin,
             fingerprint,
         });
-        if pending.len() >= PENDING_CAP {
-            drain(model, options, &mut window, &mut answers)?;
-            settle(&mut pending, &mut counting, context, &answers, on_progress)?;
+        if gathered.pending.len() >= PENDING_CAP {
+            gathered.hand_over(job, send, false)?;
         }
         Ok(())
     })?;
+    gathered.hand_over(job, send, true)
+}
 
-    drain(model, options, &mut window, &mut answers)?;
-    settle(&mut pending, &mut counting, context, &answers, on_progress)?;
+fn read_and_count<M: Model>(
+    model: &mut M,
+    app_id: u32,
+    readings: &Path,
+    options: &ReadOptions,
+    (walker, mut lookahead): (Walker<M>, Lookahead<'_, M::Encoder>),
+    on_progress: &mut impl FnMut(ReadProgress),
+) -> Result<(ReadReport, (u64, u64))> {
+    let mut answers: HashMap<[u8; 32], Reading> = HashMap::new();
+    let mut counting = Counting::new(readings, options.top_helpful)?;
+    let context = walker.prelude.context;
+
+    let totals = loop {
+        lookahead.poll(&walker.walked);
+        if options.stop.load(Ordering::Relaxed) {
+            return Err(Error::Stopped);
+        }
+        let mut chunk = walker.receive.recv().map_err(|error| {
+            Error::Tokenizer(format!("the reviews being walked were lost: {error}"))
+        })??;
+        counting.note_corpus_languages(std::mem::take(&mut chunk.languages));
+        answers.extend(chunk.reused.drain(..));
+        drain(model, options, &mut chunk, &mut answers, || {
+            lookahead.poll(&walker.walked);
+        })?;
+        settle(
+            &mut chunk.pending,
+            &mut counting,
+            context,
+            &answers,
+            on_progress,
+        )?;
+        if let Some(totals) = chunk.totals {
+            break totals;
+        }
+    };
     Ok((
         counting.finish(app_id, options, model.model_provenance())?,
-        (asked, reused),
+        totals,
     ))
 }
 
@@ -947,43 +1239,25 @@ const LENGTH_WINDOW: usize = 16_384;
 fn drain<M: Model>(
     model: &mut M,
     options: &ReadOptions,
-    window: &mut Vec<Queued>,
+    chunk: &mut Chunk<M>,
     answers: &mut HashMap<[u8; 32], Reading>,
+    mut between: impl FnMut(),
 ) -> Result<()> {
-    if window.is_empty() {
-        return Ok(());
-    }
-    window.sort_unstable_by_key(|queued| queued.claim.len() + queued.review.len());
     let size = options.batch_size.max(1);
-    let encoder = model.shared_encoder();
-    let queued: &[Queued] = window;
-
-    std::thread::scope(|scope| -> Result<()> {
-        let (send, receive) = std::sync::mpsc::sync_channel::<Result<M::Prepared>>(1);
-        scope.spawn(move || {
-            for chunk in queued.chunks(size) {
-                let asked: Vec<Asked<'_>> = chunk.iter().map(Queued::asked).collect();
-                if send.send(M::prepare(&encoder, &asked)).is_err() {
-                    return;
-                }
-            }
-        });
-
-        for chunk in queued.chunks(size) {
-            let prepared = receive.recv().map_err(|error| {
-                Error::Tokenizer(format!("the batch being tokenised was lost: {error}"))
-            })??;
-            let started = Instant::now();
-            let readings = model.run_prepared(prepared)?;
-            std::thread::sleep(rest_for(started.elapsed(), options.card_share));
-            for (queued, reading) in chunk.iter().zip(readings) {
-                answers.insert(queued.key, reading);
-            }
+    let batches = std::mem::take(&mut chunk.batches);
+    for (queued, prepared) in chunk.window.chunks(size).zip(batches) {
+        if options.stop.load(Ordering::Relaxed) {
+            return Err(Error::Stopped);
         }
-        Ok(())
-    })?;
-
-    window.clear();
+        between();
+        let started = Instant::now();
+        let readings = model.run_prepared(prepared)?;
+        std::thread::sleep(rest_for(started.elapsed(), options.card_share));
+        for (queued, reading) in queued.iter().zip(readings) {
+            answers.insert(queued.key, reading);
+        }
+    }
+    chunk.window.clear();
     Ok(())
 }
 
@@ -1108,6 +1382,17 @@ impl Counting {
     fn note_corpus(&mut self, row: &crate::capture::Row) {
         self.corpus_reviews += 1;
         *self.languages.entry(row.language.clone()).or_default() += 1;
+    }
+
+    #[expect(
+        clippy::iter_over_hash_type,
+        reason = "adding up counts, so the order does not matter"
+    )]
+    fn note_corpus_languages(&mut self, languages: HashMap<String, u64>) {
+        for (language, count) in languages {
+            self.corpus_reviews += count;
+            *self.languages.entry(language).or_default() += count;
+        }
     }
 
     fn by_month_and_writer(
@@ -1648,6 +1933,69 @@ pub(crate) mod tests {
             .save(&snapshot.join("reading.json"))
             .unwrap();
         snapshot
+    }
+
+    fn saved_reading(snapshot: &Path) -> (serde_json::Value, Vec<u8>) {
+        let mut report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(snapshot.join("reading.json")).unwrap()).unwrap();
+        report.as_object_mut().unwrap().remove("read_unix");
+        (
+            report,
+            std::fs::read(snapshot.join("readings.parquet")).unwrap(),
+        )
+    }
+
+    #[test]
+    fn two_games_read_back_to_back_read_as_each_does_alone() {
+        let out = crate::tempdir::Dir::new();
+        let (alone, together) = (out.path().join("alone"), out.path().join("together"));
+        for app_id in [1, 2] {
+            corpus_of(&alone, app_id);
+            corpus_of(&together, app_id);
+            let report =
+                read_with(&mut Table::new(false), app_id, &options(&alone), |_| {}).unwrap();
+            report
+                .save(&latest_in(&alone, app_id).join("reading.json"))
+                .unwrap();
+        }
+
+        let mut model = Table::new(false);
+        let next = std::cell::RefCell::new(None);
+        let calls = std::cell::Cell::new(0);
+        let first = read_ahead(
+            &mut model,
+            1,
+            &options(&together),
+            None,
+            |starter| {
+                calls.set(calls.get() + 1);
+                *next.borrow_mut() =
+                    Some(starter.begin_with::<Table>(2, &options(&together)).unwrap());
+            },
+            |_| {},
+        )
+        .unwrap();
+        first
+            .save(&latest_in(&together, 1).join("reading.json"))
+            .unwrap();
+        assert_eq!(calls.get(), 1);
+        let ahead = next.borrow_mut().take();
+        assert!(ahead.is_some());
+        let second = read_ahead(&mut model, 2, &options(&together), ahead, |_| {}, |_| {}).unwrap();
+        second
+            .save(&latest_in(&together, 2).join("reading.json"))
+            .unwrap();
+
+        for app_id in [1, 2] {
+            assert_eq!(
+                saved_reading(&latest_in(&alone, app_id)),
+                saved_reading(&latest_in(&together, app_id)),
+            );
+        }
+    }
+
+    fn latest_in(out: &Path, app_id: u32) -> PathBuf {
+        crate::embed::latest_snapshot(out, app_id).unwrap()
     }
 
     pub(crate) fn corpus_of(out: &Path, app_id: u32) -> PathBuf {
