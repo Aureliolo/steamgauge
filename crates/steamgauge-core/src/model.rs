@@ -593,6 +593,28 @@ mod tests {
     use super::*;
     use crate::stand_in;
 
+    #[test]
+    fn settling_notes_every_unnoted_file_of_its_pinned_length() {
+        let cache = crate::tempdir::Dir::new();
+        let writer = crate::writer::WRITER.dir(cache.path());
+        let encoder = crate::search_models::ENCODER.dir(cache.path());
+        for (dir, name, bytes) in [
+            (&writer, "model.onnx", 385_800),
+            (&encoder, "tokenizer.json", 11_423_971),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::File::create(dir.join(name))
+                .unwrap()
+                .set_len(bytes)
+                .unwrap();
+        }
+        settle_notes(cache.path());
+        for (dir, name) in [(&writer, "model.onnx"), (&encoder, "tokenizer.json")] {
+            let noted = std::fs::read_to_string(dir.join(format!("{name}.sha256"))).unwrap();
+            assert_eq!(noted, sha256_file(&dir.join(name)).unwrap());
+        }
+    }
+
     const EVERY_ENCODER: [Encoder; 4] = [
         Encoder::E5Small,
         Encoder::E5Base,
