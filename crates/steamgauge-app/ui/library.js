@@ -181,6 +181,9 @@ function setUpLibrary({ openGame, openFinder, compare }) {
   });
 
   async function load() {
+    if (rows.length > 0) {
+      draw();
+    }
     try {
       [rows, { groups }] = await Promise.all([invoke('games'), invoke('groups')]);
     } catch (failure) {

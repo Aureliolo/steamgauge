@@ -910,25 +910,19 @@ fn entries() -> Vec<Entry> {
             "update_state",
             Looks,
             "Where an update of SteamGauge stands, or what keeps this copy from updating itself.",
-            |app, Nothing {}| {
-                off_thread(move || update::update_state(app.state::<update::Updating>()))
-            },
+            |app, Nothing {}| off_thread(move || update::update_state(app)),
         ),
         tool(
             "update_now",
             Changes,
             "Updates SteamGauge to the newest release once its build provenance verifies, then restarts it. The next call reaches the new version.",
-            |app, Nothing {}| {
-                off_thread(move || update::update_now(app.clone(), app.state::<update::Updating>()))
-            },
+            |app, Nothing {}| off_thread(move || update::update_now(app)),
         ),
         tool(
             "show_update_file",
             Changes,
             "Opens the system's file manager at a verified update the app could not install, so the person can install it by hand.",
-            |app, Nothing {}| {
-                off_thread_trying(move || update::show_update_file(app.state::<update::Updating>()))
-            },
+            |app, Nothing {}| off_thread_trying(move || update::show_update_file(app)),
         ),
         tool(
             "show",

@@ -1,6 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Once, OnceLock},
 };
 
 use tauri::{AppHandle, Manager as _};
@@ -8,18 +8,46 @@ use tauri::{AppHandle, Manager as _};
 use super::settings::{self, Settings};
 
 static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
+static FORMAT: Once = Once::new();
+
+const MARKER: &str = "current-format-version";
+
+pub(super) fn library_path(app: &AppHandle) -> PathBuf {
+    LIBRARY.get_or_init(|| bring(app)).clone()
+}
 
 pub(super) fn library_dir(app: &AppHandle) -> PathBuf {
-    LIBRARY.get_or_init(|| bring(app)).clone()
+    let library = library_path(app);
+    FORMAT.call_once(|| {
+        bring_once_per_version(&library, env!("CARGO_PKG_VERSION"), |library| {
+            steamgauge_core::current_format::bring_library(library)
+                .is_ok_and(|brought| brought.failed.is_empty())
+        });
+    });
+    library
+}
+
+pub(super) fn bring_in_background(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        library_dir(&app);
+        then(&app);
+    });
+}
+
+fn bring_once_per_version(library: &Path, version: &str, bring: impl FnOnce(&Path) -> bool) {
+    let marker = library.join(MARKER);
+    let done = std::fs::read_to_string(&marker).is_ok_and(|held| held.trim() == version);
+    if !done && library.is_dir() && bring(library) {
+        let _ = steamgauge_core::whole_file::write(&marker, version.as_bytes());
+    }
 }
 
 fn bring(app: &AppHandle) -> PathBuf {
     if let Some(file) = settings::file(app) {
         bring_settings(&file);
     }
-    let library = place_library(app);
-    let _ = steamgauge_core::current_format::bring_library(&library);
-    library
+    place_library(app)
 }
 
 // Local app data, since the roaming folder travels with a roaming profile. An app opened from a
@@ -94,6 +122,32 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn the_library_is_brought_to_the_current_format_once_per_version() {
+        let scratch = Scratch::new("format-once");
+        let mut runs = 0;
+        for version in ["1.0.0", "1.0.0", "1.0.0", "1.0.1"] {
+            bring_once_per_version(&scratch.0, version, |_| {
+                runs += 1;
+                true
+            });
+        }
+        assert_eq!(runs, 2);
+    }
+
+    #[test]
+    fn a_library_that_could_not_be_brought_is_tried_again_at_the_next_start() {
+        let scratch = Scratch::new("format-failed");
+        let mut runs = 0;
+        for _ in 0..2 {
+            bring_once_per_version(&scratch.0, "1.0.0", |_| {
+                runs += 1;
+                false
+            });
+        }
+        assert_eq!(runs, 2);
     }
 
     #[test]

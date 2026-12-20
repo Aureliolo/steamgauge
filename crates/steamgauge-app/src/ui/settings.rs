@@ -91,7 +91,7 @@ pub(super) fn file(app: &AppHandle) -> Option<PathBuf> {
 
 impl Settings {
     pub(super) fn load(app: &AppHandle) -> Self {
-        super::library_dir(app);
+        super::current_format::library_path(app);
         file(app)
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
@@ -188,7 +188,7 @@ fn clients_in(folders: &crate::clients::Folders, launch: &crate::clients::Launch
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -203,7 +203,7 @@ pub(super) fn connect_client(app: AppHandle, client: String) -> Result<Shown, St
     Ok(settings(app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -217,7 +217,7 @@ pub(super) fn disconnect_client(app: AppHandle, client: String) -> Result<Shown,
     Ok(settings(app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -238,13 +238,13 @@ pub(super) fn settings(app: AppHandle) -> Shown {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn new_http_token(app: AppHandle) -> Result<Shown, String> {
     super::mcp_http::new_token(&app)?;
     Ok(settings(app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn save_settings(
     app: AppHandle,
     settings: Settings,
@@ -312,7 +312,7 @@ pub(super) struct ReaderOptions {
     pub free_bytes: Option<u64>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"

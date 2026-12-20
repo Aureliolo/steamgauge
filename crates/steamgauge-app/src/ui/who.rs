@@ -47,7 +47,7 @@ fn month_out(month: &who::SegmentMonth) -> MonthOut {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"

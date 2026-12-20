@@ -73,10 +73,11 @@ exclude_re = [
   # can build either, so their mutants run untested. What such a function decides is kept in a
   # function a test can call, as `Board::end` holds the end of a job for `Work::finish`, and that
   # stays mutated. A new function taking the handle joins its file's line here.
-  'src[/\\]ui[/\\]cockpit\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(check_when_due|compare|export_report|games|group_reading|groups|keep_up_to_date|machine|overview|overview_of|queue_reads|queue_updates|Releases::load|Releases::save|releases_file|rows|save_groups)( ->| with|$)',
-  'src[/\\]ui[/\\]current_format\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bring|library_dir|place_library)( ->| with|$)',
+  'src[/\\]ui[/\\]cockpit\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(check_when_due|compare|export_report|games|group_reading|groups|keep_up_to_date|machine|overview|overview_of|queue_reads|queue_updates|Releases::load|Releases::save|releases_file|rows|rows_of|save_groups)( ->| with|$)',
+  'src[/\\]ui[/\\]current_format\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bring|bring_in_background|library_dir|place_library)( ->| with|$)',
   'src[/\\]ui[/\\]data_export\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(export_data)( ->| with|$)',
   'src[/\\]ui[/\\]game_updates\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(before_after|game_updates)( ->| with|$)',
+  'src[/\\]ui[/\\]library_facts\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(refresh_game|warm)( ->| with|$)',
   'src[/\\]ui[/\\]mcp\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bring_forward|listen|new|serve|start)( ->| with|$)',
   'src[/\\]ui[/\\]mcp_http\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(follow|local_data|new_token|reach|serve)( ->| with|$)',
   'src[/\\]ui[/\\]mod\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(art|art_bytes|choose_meaning|choose_writer|claims_behind|induced|library|look_up|meaning_offer|read_offer|reading|search_by_meaning|search_game|writer_offer)( ->| with|$)',

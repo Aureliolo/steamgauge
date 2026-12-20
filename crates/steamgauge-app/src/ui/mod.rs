@@ -3,6 +3,7 @@ mod current_format;
 mod data_export;
 mod game_updates;
 mod kept;
+mod library_facts;
 mod mcp;
 mod mcp_http;
 mod newer;
@@ -71,54 +72,28 @@ struct Found {
     held: bool,
 }
 
-fn stage_of(dir: &Path, app_id: u32) -> &'static str {
-    let Ok(snapshot) = embed::latest_snapshot(dir, app_id) else {
-        return "crawled";
-    };
-    if snapshot.join("reading.json").exists() {
-        "read"
-    } else if snapshot.join("embeddings.parquet").exists() {
-        "embedded"
-    } else {
-        "crawled"
-    }
-}
-
 fn shelf(dir: &Path) -> Shelf {
-    let mut games = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let Some(app_id) = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.strip_prefix("appid="))
-                .and_then(|digits| digits.parse::<u32>().ok())
-            else {
-                continue;
-            };
-            let Ok(facts) = report::crawl_facts(dir, app_id) else {
-                continue;
-            };
-            games.push(Game {
-                app_id,
-                name: facts.title(),
-                reviews: facts.rows_unique,
-                valve_total: facts.valve_total_reviews,
-                coverage: facts.coverage,
-                verdict: facts.review_score_desc.clone(),
-                snapshot: facts.snapshot_unix,
-                stage: stage_of(dir, app_id),
-            });
-        }
-    }
-    games.sort_by_key(|game| game.name.to_lowercase());
+    let games = library_facts::library(dir)
+        .games
+        .iter()
+        .map(|facts| Game {
+            app_id: facts.app_id,
+            name: facts.name.clone(),
+            reviews: facts.crawl.rows_unique,
+            valve_total: facts.crawl.valve_total_reviews,
+            coverage: facts.crawl.coverage,
+            verdict: facts.crawl.review_score_desc.clone(),
+            snapshot: facts.crawl.snapshot_unix,
+            stage: facts.stage,
+        })
+        .collect();
     Shelf {
         path: dir.display().to_string(),
         games,
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -206,7 +181,7 @@ struct ReadOffer {
     choices: Vec<ReaderChoice>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -451,7 +426,7 @@ fn read_report(snapshot: &Path) -> Result<steamgauge_core::read::ReadReport, Str
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -547,7 +522,7 @@ struct InducedOut {
     reviews: Vec<Quoted>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -893,7 +868,7 @@ struct MeaningOffer {
     recommended: &'static str,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -930,7 +905,7 @@ fn meaning_offer(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -947,7 +922,7 @@ struct WriterOffer {
     download_bytes: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -961,7 +936,7 @@ fn writer_offer(app: AppHandle) -> WriterOffer {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -1237,9 +1212,12 @@ pub(crate) fn run() -> anyhow::Result<()> {
             mcp::start(app.handle());
             mcp_http::follow(app.handle());
             update::tidy(app.handle());
-            since::remember(app.handle());
+            current_format::bring_in_background(app.handle(), |app| {
+                since::remember(app);
+                library_facts::warm(app);
+                cockpit::check_when_due(app);
+            });
             work::start(app.handle());
-            cockpit::check_when_due(app.handle());
             newer::remember_opening(app.handle());
             newer::check_on_opening(app.handle());
             let open = app.handle().clone();
@@ -1337,8 +1315,8 @@ mod tests {
 
     use super::{
         ART_RETRY, Members, Narrowed, Searching, claims_under, claims_using, evidence, measured,
-        measurement, now_unix, said_most, search_models_are_here, share_of, stage_of, subject_row,
-        text, theme_members, words_found,
+        measurement, now_unix, said_most, search_models_are_here, share_of, subject_row, text,
+        theme_members, words_found,
     };
 
     #[test]
@@ -1373,25 +1351,45 @@ mod tests {
         assert_eq!(ART_RETRY, Duration::from_hours(7 * 24));
     }
 
+    const READ_ONLY_MEMORY: [&str; 1] = ["work"];
+
+    const STILL_ON_THE_WINDOW_THREAD: [&str; 4] =
+        ["queue", "stop_job", "clear_finished", "open_report"];
+
     #[test]
-    fn a_game_is_as_far_along_as_the_files_it_holds() {
-        let dir = Dir::new();
-        let snapshot = |app_id: u32| {
-            let snapshot = dir.path().join(format!("appid={app_id}/snapshot=5"));
-            std::fs::create_dir_all(&snapshot).unwrap();
-            std::fs::write(snapshot.join("shard-0000.parquet"), b"x").unwrap();
-            snapshot
-        };
-        assert_eq!(stage_of(dir.path(), 1), "crawled");
-        let crawled = snapshot(2);
-        assert_eq!(stage_of(dir.path(), 2), "crawled");
-        std::fs::write(crawled.join("embeddings.parquet"), b"x").unwrap();
-        assert_eq!(stage_of(dir.path(), 2), "embedded");
-        std::fs::write(crawled.join("reading.json"), b"{}").unwrap();
-        assert_eq!(stage_of(dir.path(), 2), "read");
-        let read = snapshot(3);
-        std::fs::write(read.join("reading.json"), b"{}").unwrap();
-        assert_eq!(stage_of(dir.path(), 3), "read");
+    fn no_command_runs_on_the_window_thread_unless_it_reads_only_memory() {
+        let mut on_the_window = Vec::new();
+        for entry in
+            std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui")).unwrap()
+        {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<&str> = source.lines().collect();
+            for (at, line) in lines.iter().enumerate() {
+                if line.trim() != "#[tauri::command]" {
+                    continue;
+                }
+                let declaration = lines[at..]
+                    .iter()
+                    .find(|line| line.contains("fn "))
+                    .unwrap();
+                let name = declaration
+                    .split("fn ")
+                    .nth(1)
+                    .and_then(|rest| rest.split('(').next())
+                    .unwrap();
+                if !declaration.contains("async fn")
+                    && !READ_ONLY_MEMORY.contains(&name)
+                    && !STILL_ON_THE_WINDOW_THREAD.contains(&name)
+                {
+                    on_the_window.push(name.to_owned());
+                }
+            }
+        }
+        assert!(on_the_window.is_empty(), "{on_the_window:?}");
     }
 
     #[test]
