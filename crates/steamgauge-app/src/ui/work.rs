@@ -1729,50 +1729,49 @@ pub(super) fn work(work: tauri::State<'_, Work>) -> Vec<Job> {
     work.jobs()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn queue(app: AppHandle, work: tauri::State<'_, Work>, tasks: Vec<Task>) -> Vec<u64> {
+pub(super) fn queue(app: AppHandle, tasks: Vec<Task>) -> Vec<u64> {
+    let work = app.state::<Work>();
     tasks
         .into_iter()
         .map(|task| work.queue(&app, task, None))
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn stop_job(app: AppHandle, work: tauri::State<'_, Work>, id: u64) {
+pub(super) fn stop_job(app: AppHandle, id: u64) {
+    let work = app.state::<Work>();
     work.stop(id);
     work.send(&app, true);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn clear_finished(app: AppHandle, work: tauri::State<'_, Work>) {
-    work.clear(&app);
+pub(super) fn clear_finished(app: AppHandle) {
+    app.state::<Work>().clear(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn open_report(
-    app: AppHandle,
-    work: tauri::State<'_, Work>,
-    id: u64,
-) -> Result<(), String> {
+pub(super) fn open_report(app: AppHandle, id: u64) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt as _;
 
-    let path = work
+    let path = app
+        .state::<Work>()
         .saved(id)
         .ok_or("that report is not one this app saved, or it is not finished")?;
     app.opener()

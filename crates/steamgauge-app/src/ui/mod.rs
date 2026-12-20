@@ -1356,9 +1356,6 @@ mod tests {
 
     const READ_ONLY_MEMORY: [&str; 1] = ["work"];
 
-    const STILL_ON_THE_WINDOW_THREAD: [&str; 4] =
-        ["queue", "stop_job", "clear_finished", "open_report"];
-
     #[test]
     fn no_command_runs_on_the_window_thread_unless_it_reads_only_memory() {
         let mut on_the_window = Vec::new();
@@ -1384,10 +1381,7 @@ mod tests {
                     .nth(1)
                     .and_then(|rest| rest.split('(').next())
                     .unwrap();
-                if !declaration.contains("async fn")
-                    && !READ_ONLY_MEMORY.contains(&name)
-                    && !STILL_ON_THE_WINDOW_THREAD.contains(&name)
-                {
+                if !declaration.contains("async fn") && !READ_ONLY_MEMORY.contains(&name) {
                     on_the_window.push(name.to_owned());
                 }
             }
