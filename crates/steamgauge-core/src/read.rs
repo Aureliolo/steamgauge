@@ -1994,6 +1994,73 @@ pub(crate) mod tests {
         }
     }
 
+    fn read_after_a_walk_begun_for(
+        walked: (bool, fn(&Path) -> ReadOptions),
+        read: (bool, fn(&Path) -> ReadOptions),
+    ) {
+        let out = crate::tempdir::Dir::new();
+        let (alone, together) = (out.path().join("alone"), out.path().join("together"));
+        corpus_of(&alone, 1);
+        read_with(&mut Table::new(read.0), 1, &read.1(&alone), |_| {})
+            .unwrap()
+            .save(&latest_in(&alone, 1).join("reading.json"))
+            .unwrap();
+
+        for app_id in [1, 2] {
+            corpus_of(&together, app_id);
+        }
+        let next = std::cell::RefCell::new(None);
+        read_ahead(
+            &mut Table::new(walked.0),
+            2,
+            &walked.1(&together),
+            None,
+            |starter| {
+                *next.borrow_mut() = Some(
+                    starter
+                        .begin_with::<Table>(1, &walked.1(&together))
+                        .unwrap(),
+                );
+            },
+            |_| {},
+        )
+        .unwrap();
+        let ahead = next.borrow_mut().take();
+        assert!(ahead.is_some());
+        read_ahead(
+            &mut Table::new(read.0),
+            1,
+            &read.1(&together),
+            ahead,
+            |_| {},
+            |_| {},
+        )
+        .unwrap()
+        .save(&latest_in(&together, 1).join("reading.json"))
+        .unwrap();
+
+        assert_eq!(
+            saved_reading(&latest_in(&alone, 1)),
+            saved_reading(&latest_in(&together, 1)),
+        );
+    }
+
+    #[test]
+    fn a_walk_begun_with_other_options_is_walked_again() {
+        read_after_a_walk_begun_for(
+            (false, options),
+            (false, |out| ReadOptions {
+                language: Some("english".to_owned()),
+                ..options(out)
+            }),
+        );
+    }
+
+    #[test]
+    fn a_walk_begun_by_a_reader_of_another_kind_is_walked_again() {
+        read_after_a_walk_begun_for((false, options), (true, options));
+    }
+
     fn latest_in(out: &Path, app_id: u32) -> PathBuf {
         crate::embed::latest_snapshot(out, app_id).unwrap()
     }
