@@ -359,12 +359,14 @@ const fn active(job: &Job) -> bool {
 
 fn model_busy(jobs: &[Job], key: &str) -> Option<String> {
     let mut active_jobs = jobs.iter().filter(|job| active(job));
-    if active_jobs
-        .clone()
-        .any(|job| matches!(job.task, Task::Read { .. } | Task::Prepare { .. }))
-    {
+    if active_jobs.clone().any(|job| {
+        matches!(
+            job.task,
+            Task::Read { .. } | Task::Prepare { .. } | Task::Write { .. }
+        )
+    }) {
         return Some(
-            "A read or a preparation is running or waiting. Models are removed once it is done."
+            "A read, a preparation or a paragraph is running or waiting. Models are removed once it is done."
                 .to_owned(),
         );
     }
@@ -1017,8 +1019,7 @@ mod tests {
         };
         let fetch_sentence =
             "A fetch of this model is waiting or running. Models are removed once it is done.";
-        let read_sentence =
-            "A read or a preparation is running or waiting. Models are removed once it is done.";
+        let read_sentence = "A read, a preparation or a paragraph is running or waiting. Models are removed once it is done.";
         for (state, busy) in [
             (State::Queued, true),
             (State::Running, true),
@@ -1035,7 +1036,11 @@ mod tests {
             assert_eq!(model_busy(&jobs, "small"), None, "{state:?} other model");
         }
 
-        for task in [read(), Task::Prepare { app_id: 7 }] {
+        for task in [
+            read(),
+            Task::Prepare { app_id: 7 },
+            Task::Write { app_id: 7 },
+        ] {
             let state = if matches!(task, Task::Read { .. }) {
                 State::Queued
             } else {

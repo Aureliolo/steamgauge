@@ -58,6 +58,8 @@ function taskName(task) {
       return 'Count again';
     case 'prepare':
       return 'Prepare for search by meaning';
+    case 'write':
+      return 'Write what stands out';
     case 'check':
       return 'Check against Steam';
     case 'export':
