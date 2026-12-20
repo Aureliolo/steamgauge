@@ -743,7 +743,7 @@ it('the changelog splits on what reaches the download', () => {
     false,
   );
   assert.equal(
-    shipsInDownload(['CONTRIBUTING.md', '.github/workflows/ci.yml', 'training/Cargo.lock']),
+    shipsInDownload(['.github/CONTRIBUTING.md', '.github/workflows/ci.yml', 'training/Cargo.lock']),
     false,
   );
 });

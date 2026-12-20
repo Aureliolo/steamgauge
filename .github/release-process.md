@@ -109,7 +109,7 @@ dry run before it merges. A missing permission stops the whole run, and only a r
   signing key anywhere.
 - `steamgauge-X.Y.Z.provenance.sigstore.json`, the provenance alone, which the app's update reads.
 
-[SECURITY.md](../SECURITY.md#releases) has the commands that verify a release.
+[SECURITY.md](SECURITY.md#releases) has the commands that verify a release.
 
 ## SLSA
 

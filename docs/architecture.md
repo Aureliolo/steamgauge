@@ -227,7 +227,7 @@ in thirty.
 ## Updates and releases
 
 - **No signing key exists**, and every signature is Sigstore's, keyless and tied to the release
-  workflow. [SECURITY.md](../SECURITY.md#updates-from-the-window) lists what Update now checks.
+  workflow. [SECURITY.md](../.github/SECURITY.md#updates-from-the-window) lists what Update now checks.
 - The app reads GitHub's `releases/latest` redirect without following it. `newer-version.json`
   keeps when it last asked and what GitHub named.
 - What each release changes is the "In what you download" section of its notes, fetched only

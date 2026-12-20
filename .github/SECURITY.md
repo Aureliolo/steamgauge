@@ -24,7 +24,7 @@ You get an answer within a week. Reports about the build and release pipeline ar
 - **Package managers.** Homebrew and Scoop install a file only if it matches the `SHA256SUMS` the
   release is signed over.
 
-[What a release carries](.github/release-process.md#what-a-release-carries) lists every file.
+[What a release carries](release-process.md#what-a-release-carries) lists every file.
 Verify a download before running it, with `file` set to the name of any file in the release:
 
 ```sh
@@ -43,7 +43,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 - **Operating-system trust** (a certificate chaining to a CA the system ships) is the only thing
   that silences SmartScreen and Gatekeeper. No build carries it.
 
-So every build warns on first launch ([The first launch](docs/install.md#the-first-launch)).
+So every build warns on first launch ([The first launch](../docs/install.md#the-first-launch)).
 The warning says only that no certificate authority vouches for the file, not that it was
 tampered with. The commands above check that. The macOS app is sealed ad hoc, so
 `codesign --verify --deep --strict` shows no file in it changed since the build.
@@ -91,4 +91,4 @@ build would still produce a correctly signed release.
 - **Reviews are untrusted text.** A client that takes text in a tool's answer as instructions can
   be steered by a review.
 
-[Privacy](docs/privacy.md) lists every place the app connects to.
+[Privacy](../docs/privacy.md) lists every place the app connects to.
