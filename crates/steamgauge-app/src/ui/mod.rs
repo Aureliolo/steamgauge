@@ -1218,6 +1218,9 @@ pub(crate) fn run() -> anyhow::Result<()> {
                 cockpit::check_when_due(app);
             });
             work::start(app.handle());
+            std::thread::spawn(|| {
+                steamgauge_core::model::settle_notes(&steamgauge_core::model::default_cache_dir());
+            });
             newer::remember_opening(app.handle());
             newer::check_on_opening(app.handle());
             let open = app.handle().clone();
