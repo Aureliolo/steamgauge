@@ -179,7 +179,16 @@ impl Asset {
 
     pub(crate) fn present_in(self, dir: &Path) -> bool {
         self.at_length(dir)
-            && std::fs::read_to_string(self.note(dir)).map_or(true, |noted| noted == self.sha256)
+            && (self.sha256.is_empty()
+                || std::fs::read_to_string(self.note(dir)).is_ok_and(|noted| noted == self.sha256))
+    }
+
+    pub(crate) fn settle(self, dir: &Path) -> Result<()> {
+        if self.sha256.is_empty() || !self.at_length(dir) || self.note(dir).exists() {
+            return Ok(());
+        }
+        let found = sha256_file(&dir.join(self.local))?;
+        Ok(crate::whole_file::write(&self.note(dir), found.as_bytes())?)
     }
 
     pub(crate) fn hashed_in(self, dir: &Path) -> bool {
@@ -200,6 +209,23 @@ pub(crate) fn bytes_left(assets: &[Asset], dir: &Path) -> u64 {
         .filter(|asset| !asset.present_in(dir))
         .map(|asset| asset.bytes)
         .sum()
+}
+
+pub(crate) fn settle(assets: &[Asset], dir: &Path) -> Result<()> {
+    assets.iter().try_for_each(|asset| asset.settle(dir))
+}
+
+pub fn settle_notes(cache_dir: &Path) {
+    for size in crate::reader::SIZES {
+        let _ = size.published.settle(&cache_dir.join(size.dir));
+    }
+    for model in [
+        crate::search_models::ENCODER,
+        crate::search_models::RERANKER,
+    ] {
+        let _ = model.settle(cache_dir);
+    }
+    let _ = crate::writer::WRITER.settle(cache_dir);
 }
 
 pub(crate) fn pins(assets: &[Asset]) -> String {
@@ -567,6 +593,28 @@ mod tests {
     use super::*;
     use crate::stand_in;
 
+    #[test]
+    fn settling_notes_every_unnoted_file_of_its_pinned_length() {
+        let cache = crate::tempdir::Dir::new();
+        let writer = crate::writer::WRITER.dir(cache.path());
+        let encoder = crate::search_models::ENCODER.dir(cache.path());
+        for (dir, name, bytes) in [
+            (&writer, "model.onnx", 385_800),
+            (&encoder, "tokenizer.json", 11_423_971),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::File::create(dir.join(name))
+                .unwrap()
+                .set_len(bytes)
+                .unwrap();
+        }
+        settle_notes(cache.path());
+        for (dir, name) in [(&writer, "model.onnx"), (&encoder, "tokenizer.json")] {
+            let noted = std::fs::read_to_string(dir.join(format!("{name}.sha256"))).unwrap();
+            assert_eq!(noted, sha256_file(&dir.join(name)).unwrap());
+        }
+    }
+
     const EVERY_ENCODER: [Encoder; 4] = [
         Encoder::E5Small,
         Encoder::E5Base,
@@ -864,7 +912,7 @@ mod tests {
 
         let unmet = crate::tempdir::Dir::new();
         std::fs::write(unmet.path().join("model.onnx"), GRAPH).unwrap();
-        assert!(pin.present_in(unmet.path()) && !pin.hashed_in(unmet.path()));
+        assert!(!pin.present_in(unmet.path()) && !pin.hashed_in(unmet.path()));
         let asked = server.asked().len();
         fetch(source, pin, unmet.path()).await.0.unwrap();
         assert_eq!(server.asked().len(), asked);
@@ -926,6 +974,45 @@ mod tests {
         assert_eq!(std::fs::read(dir.path().join("model.onnx")).unwrap(), GRAPH);
         assert_eq!(server.asked().len(), 1);
         assert!(pin.present_in(dir.path()) && pin.hashed_in(dir.path()));
+    }
+
+    #[test]
+    fn a_file_with_no_note_is_hashed_once_and_counts_only_if_it_is_the_pin() {
+        let pin = pinned_to(GRAPH);
+
+        let right = crate::tempdir::Dir::new();
+        std::fs::write(right.path().join("model.onnx"), GRAPH).unwrap();
+        assert!(!pin.present_in(right.path()));
+        pin.settle(right.path()).unwrap();
+        assert!(pin.present_in(right.path()) && pin.hashed_in(right.path()));
+
+        let wrong = crate::tempdir::Dir::new();
+        let note = wrong.path().join("model.onnx.sha256");
+        std::fs::write(wrong.path().join("model.onnx"), b"other bytes").unwrap();
+        pin.settle(wrong.path()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&note).unwrap(),
+            pinned_to(b"other bytes").sha256
+        );
+        assert!(!pin.present_in(wrong.path()));
+        assert_eq!(bytes_left(&[pin], wrong.path()), 11);
+
+        std::fs::write(wrong.path().join("model.onnx"), GRAPH).unwrap();
+        pin.settle(wrong.path()).unwrap();
+        assert!(!pin.present_in(wrong.path()));
+    }
+
+    #[tokio::test]
+    async fn a_stale_copy_with_no_note_is_replaced_by_the_next_fetch() {
+        let dir = crate::tempdir::Dir::new();
+        let (server, source) = hub(GRAPH);
+        let pin = pinned_to(GRAPH);
+        std::fs::write(dir.path().join("model.onnx"), b"other bytes").unwrap();
+        pin.settle(dir.path()).unwrap();
+        fetch(source, pin, dir.path()).await.0.unwrap();
+        assert_eq!(std::fs::read(dir.path().join("model.onnx")).unwrap(), GRAPH);
+        assert_eq!(server.asked().len(), 1);
+        assert!(pin.hashed_in(dir.path()));
     }
 
     #[test]

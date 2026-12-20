@@ -194,7 +194,19 @@ pub(super) struct Row {
 }
 
 fn reader_run(settings: &Settings) -> Option<String> {
-    run_in(&work::reader_here(settings).home())
+    let size = work::reader_here(settings);
+    run_of(
+        size,
+        &size.home(),
+        &steamgauge_core::model::default_cache_dir(),
+    )
+}
+
+fn run_of(size: &steamgauge_core::reader::Size, home: &Path, cache: &Path) -> Option<String> {
+    if size.published.is_pinned() && home == cache.join(size.dir) {
+        return Some(size.published.run_id.to_owned());
+    }
+    run_in(home)
 }
 
 fn run_in(home: &Path) -> Option<String> {
@@ -1032,6 +1044,22 @@ mod tests {
         .unwrap();
         assert_eq!(run_in(&dir).as_deref(), Some("run-7"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_app_folders_reader_is_compared_by_the_pinned_run_and_another_folders_by_its_own() {
+        let size = &steamgauge_core::reader::SIZES[0];
+        let cache = scratch("run-of");
+        let own = cache.join(size.dir);
+        std::fs::create_dir_all(&own).unwrap();
+        assert_eq!(
+            run_of(size, &own, &cache).as_deref(),
+            Some(size.published.run_id)
+        );
+        let elsewhere = cache.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        assert_eq!(run_of(size, &elsewhere, &cache), None);
+        let _ = std::fs::remove_dir_all(cache);
     }
 
     #[test]

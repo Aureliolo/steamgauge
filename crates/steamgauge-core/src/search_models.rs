@@ -102,6 +102,10 @@ impl Model {
         model::bytes_left(&[self.tokenizer, self.graph], &self.dir(cache_dir))
     }
 
+    pub(crate) fn settle(self, cache_dir: &Path) -> Result<()> {
+        model::settle(&[self.tokenizer, self.graph], &self.dir(cache_dir))
+    }
+
     #[must_use]
     pub fn fetched(self, cache_dir: &Path) -> bool {
         let dir = self.dir(cache_dir);

@@ -397,6 +397,7 @@ pub const SIZES: &[Size] = &[
             repository: "Aureliolo/game-review-reader-small",
             revision: "0ae14518871c5aec95f50bac417400775401ccbf",
             release: "v3",
+            run_id: "e5base-pool-uncensored",
             hub: crate::model::HUB,
             files: &SMALL_FILES,
         },
@@ -410,6 +411,7 @@ pub const SIZES: &[Size] = &[
             repository: "Aureliolo/game-review-reader",
             revision: "437af49fbc2bf2e5be33d500d9941c117ce705b9",
             release: "v3",
+            run_id: "e5inst-pool-uncensored",
             hub: crate::model::HUB,
             files: &STANDARD_FILES,
         },
@@ -455,6 +457,9 @@ pub struct Published {
     /// The release tag that commit carries, to name it to a person. The commit is what is fetched,
     /// since a tag can be moved.
     pub release: &'static str,
+    /// The `run_id` in that commit's `reader.json`, which a game's reading is compared with
+    /// before the commit is fetched.
+    pub run_id: &'static str,
     /// The Hub's origin: [`crate::model::HUB`] everywhere but a test.
     pub hub: &'static str,
     files: &'static [crate::model::Asset],
@@ -493,6 +498,10 @@ impl Published {
             })
             .map(|file| file.bytes)
             .sum()
+    }
+
+    pub(crate) fn settle(&self, dir: &Path) -> Result<()> {
+        crate::model::settle(self.files, dir)
     }
 
     /// The whole download, whatever is already here.
@@ -1611,6 +1620,7 @@ pub(crate) mod tests {
             repository: "someone/game-review-reader",
             revision,
             release: "v1",
+            run_id: "run-1",
             files: files.leak(),
         }
     }
@@ -1866,6 +1876,7 @@ pub(crate) mod tests {
                 repository: "someone/game-review-reader",
                 revision: COMMIT,
                 release: "v1",
+                run_id: "run-1",
                 files: files.leak(),
             },
             ..SIZES[0]
@@ -1957,10 +1968,13 @@ pub(crate) mod tests {
         };
 
         write(&folder, "model.onnx", CONTENTS[0]);
+        assert_eq!(size.state_in(&folder, &cache), (false, 32));
+        size.published.settle(&folder).unwrap();
         assert_eq!(size.state_in(&folder, &cache), (false, 23));
 
         write(&folder, "tokenizer.json", CONTENTS[1]);
         write(&folder, "reader.json", CONTENTS[2]);
+        size.published.settle(&folder).unwrap();
         assert_eq!(size.state_in(&folder, &cache), (true, 0));
 
         write(&folder, "reader.json", b"THE RECORD");
@@ -1988,8 +2002,25 @@ pub(crate) mod tests {
         std::fs::remove_file(own.join("model.onnx")).unwrap();
         write(&own, "tokenizer.json", CONTENTS[1]);
         write(&own, "reader.json", CONTENTS[2]);
+        size.published.settle(&own).unwrap();
+        size.published.settle(&without_graph).unwrap();
         assert_eq!(size.state_in(&own, &cache), (false, 9));
         assert_eq!(size.state_in(&without_graph, &cache), (false, 9));
+    }
+
+    #[test]
+    fn a_stale_graph_counts_its_whole_download() {
+        let hub = hub_with_contents();
+        let size = published_on(&hub, CONTENTS, true);
+        let root = crate::tempdir::Dir::new();
+        let cache = root.path().join("cache");
+        let folder = cache.join(size.dir);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("model.onnx"), b"the stale").unwrap();
+        std::fs::write(folder.join("tokenizer.json"), CONTENTS[1]).unwrap();
+        std::fs::write(folder.join("reader.json"), CONTENTS[2]).unwrap();
+        size.published.settle(&folder).unwrap();
+        assert_eq!(size.state_in(&folder, &cache), (false, 9));
     }
 
     #[test]

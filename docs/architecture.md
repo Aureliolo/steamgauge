@@ -191,7 +191,12 @@ in thirty.
   the same turn and leaves `fetch.lock`.
 - A fetch notes the hash it found beside each model file, as `model.onnx.sha256`. A file whose
   note names another hash is of another release and is fetched when first needed. A preparation
-  fetches until every file's note names its pin.
+  fetches until every file's note names its pin. A file of the pinned length with no note
+  (fetched before notes existed) counts as missing until it is hashed once, off the window's
+  thread, when the app opens: the note then names its pin or the hash found, and a mismatch is
+  fetched in full.
+- A game's reading is current when it was read by the pinned reader's `run_id`, which the build
+  holds beside the pins, so a new build lists older readings before its reader is fetched.
 - The reader in the app's model folder follows the build's pins, in the folder named for its
   size. A copy with a file missing, or of another release, is fetched when first needed. A
   reader anywhere else is never fetched over.
