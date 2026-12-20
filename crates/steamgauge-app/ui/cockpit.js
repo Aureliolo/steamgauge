@@ -94,6 +94,9 @@ function setUpCockpit({ openGame, openSubject }) {
 
   async function load() {
     drawWork(jobs());
+    if (overview) {
+      draw(overview, { openGame, openSubject });
+    }
     try {
       overview = await invoke('overview');
     } catch (failure) {

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _};
 
 use super::{
-    library_dir, read_report,
+    library_dir, library_facts, read_report,
     settings::{Settings, UpdateWhen},
     text, work,
 };
@@ -190,7 +190,7 @@ pub(super) struct Row {
     pub recent: Option<steamgauge_core::moves::Recent>,
     pub groups: Vec<String>,
     #[serde(skip)]
-    pub report: Option<steamgauge_core::read::ReadReport>,
+    pub report: Option<std::sync::Arc<steamgauge_core::read::ReadReport>>,
 }
 
 fn reader_run(settings: &Settings) -> Option<String> {
@@ -212,35 +212,39 @@ fn share(part: u64, whole: u64) -> Option<f64> {
 }
 
 pub(super) fn rows(app: &AppHandle) -> Vec<Row> {
+    rows_of(app, &library_facts::library(&library_dir(app)))
+}
+
+fn rows_of(app: &AppHandle, library: &library_facts::Library) -> Vec<Row> {
     let dir = library_dir(app);
     let settings = Settings::load(app);
     let current = reader_run(&settings);
     let totals = SteamTotals::load(&dir);
     let groups = Groups::load(&dir);
-    super::shelf(&dir)
+    library
         .games
-        .into_iter()
-        .filter_map(|game| {
-            let facts = steamgauge_core::report::crawl_facts(&dir, game.app_id).ok()?;
-            let reading = steamgauge_core::embed::latest_snapshot(&dir, game.app_id)
-                .ok()
-                .and_then(|snapshot| read_report(&snapshot).ok());
-            Some(Row {
-                app_id: game.app_id,
-                name: game.name,
-                reviews: game.reviews,
-                valve_total: game.valve_total,
-                coverage: game.coverage,
-                verdict: game.verdict,
-                recommended: share(facts.valve_total_positive, facts.valve_total_reviews),
-                downloaded: facts.snapshot_unix,
-                updated: facts.swept_unix,
+        .iter()
+        .map(|facts| {
+            let reading = facts.reading.as_deref();
+            Row {
+                app_id: facts.app_id,
+                name: facts.name.clone(),
+                reviews: facts.crawl.rows_unique,
+                valve_total: facts.crawl.valve_total_reviews,
+                coverage: facts.crawl.coverage,
+                verdict: facts.crawl.review_score_desc.clone(),
+                recommended: share(
+                    facts.crawl.valve_total_positive,
+                    facts.crawl.valve_total_reviews,
+                ),
+                downloaded: facts.crawl.snapshot_unix,
+                updated: facts.crawl.swept_unix,
                 new_on_steam: totals
                     .games
-                    .get(&game.app_id)
-                    .map(|now| now.saturating_sub(facts.valve_total_reviews)),
-                recent: reading.as_ref().and_then(steamgauge_core::moves::recent),
-                read: reading.as_ref().map(|reading| Read {
+                    .get(&facts.app_id)
+                    .map(|now| now.saturating_sub(facts.crawl.valve_total_reviews)),
+                recent: facts.recent.clone(),
+                read: reading.map(|reading| Read {
                     current: current.as_deref() == Some(reading.read_with.as_str()),
                     reader: reading.reader.clone(),
                     recommended: share(reading.positive, reading.reviews),
@@ -248,14 +252,14 @@ pub(super) fn rows(app: &AppHandle) -> Vec<Row> {
                     reviews: reading.reviews,
                     claims: reading.claims,
                 }),
-                report: reading,
+                report: facts.reading.clone(),
                 groups: groups
                     .groups
                     .iter()
-                    .filter(|group| group.app_ids.contains(&game.app_id))
+                    .filter(|group| group.app_ids.contains(&facts.app_id))
                     .map(|group| group.name.clone())
                     .collect(),
-            })
+            }
         })
         .collect()
 }
@@ -267,7 +271,7 @@ pub(super) async fn games(app: AppHandle) -> Result<Vec<Row>, String> {
         .map_err(text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -276,7 +280,7 @@ pub(super) fn groups(app: AppHandle) -> Groups {
     Groups::load(&library_dir(&app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -447,8 +451,8 @@ pub(super) struct Overview {
 const MOVES_SHOWN: usize = 12;
 
 fn overview_of(app: &AppHandle) -> Overview {
-    let dir = library_dir(app);
-    let rows = rows(app);
+    let library = library_facts::library(&library_dir(app));
+    let rows = rows_of(app, &library);
     let named = |row: &Row| Named {
         app_id: row.app_id,
         name: row.name.clone(),
@@ -513,8 +517,8 @@ fn overview_of(app: &AppHandle) -> Overview {
             .iter()
             .filter_map(|row| row.read.as_ref().map(|read| read.claims))
             .sum(),
-        disk_bytes: super::storage::bytes_under(&dir),
-        library: dir.display().to_string(),
+        disk_bytes: library.bytes,
+        library: library_dir(app).display().to_string(),
         not_read: rows
             .iter()
             .filter(|row| row.read.is_none())
@@ -526,7 +530,7 @@ fn overview_of(app: &AppHandle) -> Overview {
             .map(named)
             .collect(),
         new_on_steam,
-        checked: SteamTotals::load(&dir).checked,
+        checked: SteamTotals::load(&library_dir(app)).checked,
         moves,
         recommended,
         since: super::since::lately(app, &rows),
@@ -589,7 +593,7 @@ pub(super) fn keep_up_to_date(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -601,16 +605,20 @@ pub(super) fn queue_reads(app: AppHandle, app_ids: Vec<u32>) -> Vec<u64> {
     app_ids
         .into_iter()
         .map(|app_id| {
-            let language = steamgauge_core::embed::latest_snapshot(&dir, app_id)
-                .ok()
-                .and_then(|snapshot| read_report(&snapshot).ok())
-                .map_or_else(|| first.clone(), |reading| reading.language);
+            let language = library_facts::game(&dir, app_id)
+                .and_then(|facts| {
+                    facts
+                        .reading
+                        .as_ref()
+                        .map(|reading| reading.language.clone())
+                })
+                .unwrap_or_else(|| first.clone());
             work.queue(&app, work::Task::Read { app_id, language }, None)
         })
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"

@@ -53,23 +53,22 @@ impl Updating {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn update_state(updating: tauri::State<'_, Updating>) -> Progress {
-    updating.current().unwrap_or_else(|| Progress::Idle {
-        why: updater::installed().err(),
-    })
+pub(super) fn update_state(app: AppHandle) -> Progress {
+    app.state::<Updating>()
+        .current()
+        .unwrap_or_else(|| Progress::Idle {
+            why: updater::installed().err(),
+        })
 }
 
-#[tauri::command]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "tauri hands a command its arguments by value"
-)]
-pub(super) fn update_now(app: AppHandle, updating: tauri::State<'_, Updating>) {
+#[tauri::command(async)]
+pub(super) fn update_now(app: AppHandle) {
+    let updating = app.state::<Updating>();
     {
         let mut now = updating
             .now
@@ -107,13 +106,14 @@ pub(super) fn update_now(app: AppHandle, updating: tauri::State<'_, Updating>) {
     });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn show_update_file(updating: tauri::State<'_, Updating>) -> Result<(), String> {
-    let file = updating
+pub(super) fn show_update_file(app: AppHandle) -> Result<(), String> {
+    let file = app
+        .state::<Updating>()
         .file
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

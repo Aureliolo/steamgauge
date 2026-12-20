@@ -606,6 +606,9 @@ impl Work {
         let (game, background) = self.lock().end(id, ended, now_unix());
         self.send(app, true);
         if ended.is_ok() {
+            if let Some(app_id) = game {
+                super::library_facts::refresh_game(app, app_id);
+            }
             let _ = app.emit("library", game);
         }
         self.ring();

@@ -9,7 +9,7 @@ use steamgauge_core::{
 };
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
-use super::{cockpit::Row, library_dir, now_unix, read_report, settings::Settings, text};
+use super::{cockpit::Row, library_dir, library_facts, now_unix, settings::Settings, text};
 
 #[derive(Default)]
 pub(super) struct Baseline(Mutex<Option<LastSeen>>);
@@ -25,11 +25,6 @@ fn baseline(app: &AppHandle) -> LastSeen {
     let mut held = state.0.lock().unwrap_or_else(PoisonError::into_inner);
     held.get_or_insert_with(|| LastSeen::load(&library_dir(app)))
         .clone()
-}
-
-fn reading_of(dir: &std::path::Path, app_id: u32) -> Option<ReadReport> {
-    let snapshot = steamgauge_core::embed::latest_snapshot(dir, app_id).ok()?;
-    read_report(&snapshot).ok()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -90,7 +85,7 @@ pub(super) fn lately(app: &AppHandle, rows: &[Row]) -> Lately {
                     row.app_id,
                     row.name.as_str(),
                     row.reviews,
-                    row.report.as_ref(),
+                    row.report.as_deref(),
                 )
             }),
         ),
@@ -103,17 +98,19 @@ pub(super) async fn looked(app: AppHandle, app_id: Option<u32>) -> Result<(), St
         remember(&app);
         let dir = library_dir(&app);
         let at = now_unix();
-        let seen = |app_id: u32, held: u64| Seen::of(at, held, reading_of(&dir, app_id).as_ref());
+        let seen = |facts: &library_facts::Facts| {
+            Seen::of(at, facts.crawl.rows_unique, facts.reading.as_deref())
+        };
         let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut looks = LastSeen::load(&dir);
         if let Some(app_id) = app_id {
-            let facts = steamgauge_core::report::crawl_facts(&dir, app_id).map_err(text)?;
-            looks.page_seen(app_id, seen(app_id, facts.rows_unique));
+            let facts = library_facts::game(&dir, app_id).ok_or_else(|| missing(app_id))?;
+            looks.page_seen(app_id, seen(&facts));
         } else {
-            let games = super::shelf(&dir)
+            let games = library_facts::library(&dir)
                 .games
-                .into_iter()
-                .map(|game| (game.app_id, seen(game.app_id, game.reviews)))
+                .iter()
+                .map(|facts| (facts.app_id, seen(facts)))
                 .collect();
             looks.cockpit_seen(Look { at, games });
         }
@@ -132,15 +129,19 @@ pub(super) async fn since_last_look(app: AppHandle, app_id: u32) -> Result<Optio
             return Ok(None);
         };
         let dir = library_dir(&app);
-        let facts = steamgauge_core::report::crawl_facts(&dir, app_id).map_err(text)?;
+        let facts = library_facts::game(&dir, app_id).ok_or_else(|| missing(app_id))?;
         Ok(Some(since::since(
             seen,
-            facts.rows_unique,
-            reading_of(&dir, app_id).as_ref(),
+            facts.crawl.rows_unique,
+            facts.reading.as_deref(),
         )))
     })
     .await
     .map_err(text)?
+}
+
+fn missing(app_id: u32) -> String {
+    format!("app {app_id} is not in the library")
 }
 
 pub(super) fn forget(dir: &std::path::Path, app_id: u32) -> Result<(), String> {
@@ -201,10 +202,10 @@ pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let dir = library_dir(&app);
-        let Ok(facts) = steamgauge_core::report::crawl_facts(&dir, app_id) else {
+        let Some(facts) = library_facts::game(&dir, app_id) else {
             return;
         };
-        let Some(reading) = reading_of(&dir, app_id) else {
+        let Some(reading) = facts.reading.clone() else {
             return;
         };
         let (moved, read) = {
@@ -213,7 +214,7 @@ pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
             let Some(seen) = looks.latest(app_id).cloned() else {
                 return;
             };
-            let found = since::since(&seen, facts.rows_unique, Some(&reading));
+            let found = since::since(&seen, facts.crawl.rows_unique, Some(&reading));
             let Some(moved) = found.moves.into_iter().find(|moved| {
                 let side = match moved.side {
                     Side::Praise => "praise",
@@ -228,7 +229,7 @@ pub(super) fn after_background_read(app: &AppHandle, app_id: u32) {
             }
             (moved, found.read_new)
         };
-        let (title, body) = words(&facts.title(), &moved, read);
+        let (title, body) = words(&facts.name, &moved, read);
         notify(&app, app_id, &title, &body);
     });
 }
@@ -428,6 +429,17 @@ mod tests {
             serde_json::to_vec(&reading).unwrap(),
         )
         .unwrap();
+        std::fs::write(
+            snapshot.join("crawl.json"),
+            serde_json::json!({
+                "app_id": app_id, "name": "Seven", "review_score_desc": "Positive",
+                "rows_unique": reviews, "valve_total_reviews": reviews,
+                "valve_total_positive": 0, "valve_total_negative": 0,
+                "snapshot_unix": 100, "shards": 1,
+            })
+            .to_string(),
+        )
+        .unwrap();
         library
     }
 
@@ -435,10 +447,11 @@ mod tests {
     fn a_games_latest_reading_is_the_one_found_for_it() {
         let library = library_with_a_reading(7, 5);
         assert_eq!(
-            reading_of(library.path(), 7).map(|reading| reading.reviews),
+            library_facts::game(library.path(), 7)
+                .and_then(|facts| facts.reading.as_ref().map(|reading| reading.reviews)),
             Some(5)
         );
-        assert!(reading_of(library.path(), 8).is_none());
+        assert!(library_facts::game(library.path(), 8).is_none());
     }
 
     #[test]

@@ -52,7 +52,7 @@ fn ask_in_background(app: &AppHandle, dir: PathBuf) {
     });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -275,7 +275,7 @@ fn verified(app: &AppHandle) -> Option<Verified> {
 }
 
 /// # Errors
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -290,7 +290,7 @@ pub(super) fn open_notices(app: AppHandle) -> Result<(), String> {
         .map_err(super::text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
@@ -332,7 +332,7 @@ pub(super) fn remember_opening(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"

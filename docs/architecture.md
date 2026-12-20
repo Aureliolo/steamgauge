@@ -167,6 +167,19 @@ in thirty.
 
 ## The window
 
+- **No command touches the disk or the network on the window's thread.** A command is async, or
+  marked `#[tauri::command(async)]`, and a test fails on any other that is not named as reading
+  only memory.
+- **The library's per-game facts are held in memory**: what the shelf, the cockpit, the "since"
+  lines and the storage total need from a game's `crawl.json` and `reading.json`, and its bytes
+  on disk. They load once in the background when the window opens. A later call reads again only a
+  game whose latest snapshot, or whose `crawl.json`, `embeddings.parquet` or `reading.json`
+  modified time, changed, so a change from the command line shows while the window is open. A
+  finished job refreshes its game at once.
+- **The library is brought to the current format once per app version**, in the background. The
+  library's `current-format-version` file records the version it last ran for. A command that
+  needs the library waits for it off the window's thread.
+- A page that reopens shows what it showed last, then refreshes.
 - It opens on a **cockpit** of what moved since the last look, which `last-seen.json` in the
   library keeps.
 - **Jobs run on three lanes**: downloads and updates, reads and preparations, and files. Each lane

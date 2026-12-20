@@ -81,6 +81,9 @@ function setUpSettings() {
   el('settings-form').addEventListener('change', save);
 
   async function load() {
+    if (shown && options) {
+      draw();
+    }
     try {
       [shown, options] = await Promise.all([invoke('settings'), invoke('reader_options')]);
     } catch (failure) {
