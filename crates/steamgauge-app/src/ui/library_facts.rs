@@ -42,7 +42,6 @@ struct Entry {
 
 #[derive(Debug, Default)]
 struct Held {
-    dir: PathBuf,
     entries: HashMap<u32, Entry>,
     root_bytes: u64,
     #[cfg(test)]
@@ -162,15 +161,6 @@ fn listing(dir: &Path) -> (HashSet<u32>, u64) {
 }
 
 impl Held {
-    fn follow(&mut self, dir: &Path) {
-        if self.dir != dir {
-            *self = Self {
-                dir: dir.to_owned(),
-                ..Self::default()
-            };
-        }
-    }
-
     #[cfg(test)]
     const fn count(&mut self, loaded: usize) {
         self.loads += loaded;
@@ -183,7 +173,6 @@ impl Held {
     }
 
     fn refresh(&mut self, dir: &Path) -> Library {
-        self.follow(dir);
         let (ids, root_bytes) = listing(dir);
         self.root_bytes = root_bytes;
         self.entries.retain(|app_id, _| ids.contains(app_id));
@@ -211,7 +200,6 @@ impl Held {
     }
 
     fn refresh_one(&mut self, dir: &Path, app_id: u32) -> Option<Arc<Facts>> {
-        self.follow(dir);
         let stamp = stamp_of(dir, app_id);
         if self
             .entries

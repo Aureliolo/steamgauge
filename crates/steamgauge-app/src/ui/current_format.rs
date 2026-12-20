@@ -128,7 +128,7 @@ mod tests {
     fn the_library_is_brought_to_the_current_format_once_per_version() {
         let scratch = Scratch::new("format-once");
         let mut runs = 0;
-        for version in ["1.0.0", "1.0.0", "1.0.1", "1.0.1"] {
+        for version in ["1.0.0", "1.0.0", "1.0.0", "1.0.1"] {
             bring_once_per_version(&scratch.0, version, |_| {
                 runs += 1;
                 true

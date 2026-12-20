@@ -265,6 +265,11 @@ fn open_game(app: &AppHandle, app_id: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_not_in_the_library_is_named_by_its_id() {
+        assert_eq!(missing(7), "app 7 is not in the library");
+    }
     use std::collections::BTreeMap;
     use steamgauge_core::moves::Shift;
 
