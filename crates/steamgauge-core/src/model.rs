@@ -215,9 +215,6 @@ pub(crate) fn settle(assets: &[Asset], dir: &Path) -> Result<()> {
     assets.iter().try_for_each(|asset| asset.settle(dir))
 }
 
-/// Notes the hash of every pinned file left with no note.
-///
-/// It hashes whole files, so it never runs on the window's thread.
 pub fn settle_notes(cache_dir: &Path) {
     for size in crate::reader::SIZES {
         let _ = size.published.settle(&cache_dir.join(size.dir));
