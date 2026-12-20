@@ -746,9 +746,7 @@ fn entries() -> Vec<Entry> {
             "queue",
             Changes,
             "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports to a given path. Returns their ids at once. `work` shows how they go.",
-            |app, Tasks { tasks }| {
-                off_thread(move || work::queue(app.clone(), app.state::<work::Work>(), tasks))
-            },
+            |app, Tasks { tasks }| off_thread(move || work::queue(app.clone(), tasks)),
         ),
         tool(
             "queue_reads",
@@ -766,27 +764,19 @@ fn entries() -> Vec<Entry> {
             "stop_job",
             Changes,
             "Stops a job, or takes it off the board if it has not started.",
-            |app, OneJob { id }| {
-                off_thread(move || work::stop_job(app.clone(), app.state::<work::Work>(), id))
-            },
+            |app, OneJob { id }| off_thread(move || work::stop_job(app.clone(), id)),
         ),
         tool(
             "clear_finished",
             Changes,
             "Takes every finished job off the board.",
-            |app, Nothing {}| {
-                off_thread(move || work::clear_finished(app.clone(), app.state::<work::Work>()))
-            },
+            |app, Nothing {}| off_thread(move || work::clear_finished(app)),
         ),
         tool(
             "open_report",
             Changes,
             "Opens a finished report job's page in the person's browser.",
-            |app, OneJob { id }| {
-                off_thread_trying(move || {
-                    work::open_report(app.clone(), app.state::<work::Work>(), id)
-                })
-            },
+            |app, OneJob { id }| off_thread_trying(move || work::open_report(app.clone(), id)),
         ),
         tool(
             "export_data",
