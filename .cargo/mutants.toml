@@ -87,7 +87,7 @@ exclude_re = [
   'src[/\\]ui[/\\]storage\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(free_room|measure|remove_model|storage)( ->| with|$)',
   'src[/\\]ui[/\\]update\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(folders|set|show_update_file|tidy|update|update_now|update_state)( ->| with|$)',
   'src[/\\]ui[/\\]who\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(who_wrote)( ->| with|$)',
-  'src[/\\]ui[/\\]work\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bar|check|clear|clear_finished|download|export|export_data|fetch_for_prepare|fetch_model|fetch_reader|finish|know_the_game|let_go_of_search_models|name_from_store|name_of|Work::note|open_report|prepare|progress|queue|queue_as|queue_background|read|recount|run|send|start|steam|stop_job|tell|update|work|write_paragraph)( ->| with|$)',
+  'src[/\\]ui[/\\]work\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bar|check|clear|clear_finished|download|export|export_data|fetch_for_prepare|fetch_model|fetch_reader|finish|know_the_game|let_go_of_search_models|name_from_store|name_of|Work::note|open_report|prepare|progress|queue|queue_as|queue_background|read|read_next_ahead|recount|run|send|start|steam|stop_job|tell|update|work|write|write_paragraph)( ->| with|$)',
   # What the machine and the network answer, which a test cannot stand in for. The release
   # check asks the Hub's own address for each repository's newest release, and the reader on
   # this computer is where `size.home()` puts it, so a test sees whatever this machine holds.
