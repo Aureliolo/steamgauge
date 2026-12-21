@@ -1,0 +1,13 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "SteamGauge: local AI analysis of every Steam review of a game",
+  "description": "Reads every Steam review of a game on your own computer, in every language, with a local model. It shows what players praise and criticise, how often, and the reviews behind every figure. A desktop app for Windows, macOS and Linux, a command line, and an MCP server that lets Claude, Cursor, VS Code, Codex, Gemini CLI and other AI assistants find, download, read and compare games.",
+  "folders": ["docs"],
+  "rules": [
+    "Name a game by its Steam app id. The find_games tool looks one up by name.",
+    "Add SteamGauge to an assistant with `steamgauge connect <assistant>`, for example `steamgauge connect claude-code`.",
+    "The MCP server answers only while the SteamGauge window is open. When a tool says it is not open, ask the person to open it.",
+    "Downloads, reads, updates and exports are jobs: `queue` starts one and returns at once, `work` shows where each stands. A game can be read only after its download finishes.",
+    "On Windows, `steamgauge` prints only into a pipe or a file. In PowerShell, end each command with `| Out-Host`."
+  ]
+}
