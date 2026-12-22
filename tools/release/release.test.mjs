@@ -8,7 +8,13 @@ import { checkedCode } from './checked.mjs';
 import { answered } from './github.mjs';
 import { createRef, refState, resetRef } from './github-ref.mjs';
 import { lockSubset, parseCrates } from './lock-subset.mjs';
-import { previousRelease, pullRequestNumber, renderNotes, shipsInDownload } from './notes.mjs';
+import {
+  previousRelease,
+  pullRequestNumber,
+  renderNotes,
+  shippedChanges,
+  shipsInDownload,
+} from './notes.mjs';
 import {
   CPP_RUNTIME,
   checkNotices,
@@ -787,6 +793,34 @@ it('the notes list each side under its own heading and link the range', () => {
       '',
     ].join('\n'),
   );
+});
+
+it('winget is given the changes in the download alone, without authors or links', () => {
+  const notes = renderNotes(
+    [
+      { author: 'a', ships: true, title: 'Reads in the background', url: 'https://h/1' },
+      { author: null, ships: true, title: 'Opens at once', url: 'https://h/2' },
+      { author: 'b', ships: false, title: 'A training run', url: 'https://h/3' },
+    ],
+    'o/r',
+    'v0.1.0',
+    'v0.2.0',
+  );
+  assert.equal(
+    shippedChanges(`## Download\n\n* An installer in https://h/0\n\n${notes}`),
+    '- Reads in the background\n- Opens at once',
+  );
+});
+
+it('winget is given no more notes than its manifests hold', () => {
+  const entries = Array.from({ length: 200 }, (_, index) => ({
+    author: 'a',
+    ships: true,
+    title: 'x'.repeat(97),
+    url: `https://h/${index}`,
+  }));
+  const changes = shippedChanges(renderNotes(entries, 'o/r', 'v0.1.0', 'v0.2.0'));
+  assert.equal(changes.length, 9999);
 });
 
 it('the first release says so, rather than listing the whole history', () => {

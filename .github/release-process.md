@@ -168,6 +168,7 @@ gh workflow run winget.yml --repo Aureliolo/steamgauge --ref vX.Y.Z -f submit=tr
 ```
 
 Each run writes the manifests from the published release and tests them with the pinned winget.
+They carry its date and, as release notes, the changes it lists under "In what you download".
 Only the second checks the setup program against the release and opens the pull request with
 `tools/release/winget-submit.sh`. A further dispatch for the same version finds the open pull
 request and opens no second one.
