@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import process from 'node:process';
 
 import { answered, askGitHub, fromEnvironment, isMain, pause } from './github.mjs';
@@ -22,6 +23,11 @@ const NEVER_SHIPPED = /^crates\/[^/]+\/(?:examples|tests|benches)\//u;
 const PULL_REQUEST_SUFFIX = /\(#(?<number>\d+)\)\s*$/u;
 
 const THE_RELEASE_ITSELF = 'release';
+
+const IN_THE_DOWNLOAD = 'In what you download';
+const LISTED_CHANGE = /^\* (?<title>.+?)(?: by @\S+)? in https:\/\/\S+$/u;
+const LINE_BREAK = /\r?\n/u;
+const WINGET_NOTES_LIMIT = 10_000;
 
 function shipsInDownload(files) {
   return files.some(
@@ -53,7 +59,7 @@ function renderNotes(entries, repository, from, to) {
   }
   const lines = ["## What's Changed", ''];
   const sections = [
-    ['In what you download', true],
+    [IN_THE_DOWNLOAD, true],
     ['Repository only: training, reference data, tools, CI and docs', false],
   ];
   for (const [heading, ships] of sections) {
@@ -76,6 +82,30 @@ function renderNotes(entries, repository, from, to) {
   }
   lines.push(`**Full Changelog**: https://github.com/${repository}/compare/${from}...${to}`);
   return `${lines.join('\n')}\n`;
+}
+
+function shippedChanges(body) {
+  const lines = body.split(LINE_BREAK);
+  const start = lines.indexOf(`### ${IN_THE_DOWNLOAD}`);
+  let changes = '';
+  if (start === -1) {
+    return changes;
+  }
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('#')) {
+      break;
+    }
+    const title = LISTED_CHANGE.exec(line)?.groups.title;
+    if (title === undefined) {
+      continue;
+    }
+    const longer = changes === '' ? `- ${title}` : `${changes}\n- ${title}`;
+    if (longer.length > WINGET_NOTES_LIMIT) {
+      break;
+    }
+    changes = longer;
+  }
+  return changes;
 }
 
 function git(...args) {
@@ -103,9 +133,15 @@ async function releaseTags(ask, repository) {
 }
 
 async function main() {
+  if (process.argv[2] === 'shipped') {
+    process.stdout.write(shippedChanges(readFileSync(0, 'utf8')));
+    return;
+  }
   const [tag, commit = tag] = process.argv.slice(2);
   if (tag === undefined || !tag.startsWith('v') || parseVersion(tag.slice(1)) === null) {
-    throw new Error('Usage: node tools/release/notes.mjs v<version> [<commit>]');
+    throw new Error(
+      'Usage: node tools/release/notes.mjs v<version> [<commit>], or shipped < <release body>',
+    );
   }
   const { repository, token } = fromEnvironment();
   const ask = askGitHub(token);
@@ -183,4 +219,4 @@ if (isMain(import.meta.url)) {
   }
 }
 
-export { previousRelease, pullRequestNumber, renderNotes, shipsInDownload };
+export { previousRelease, pullRequestNumber, renderNotes, shippedChanges, shipsInDownload };

@@ -3,20 +3,22 @@
 # release's SHA256SUMS. Whoever calls this has already checked that file against the release's
 # attestation, so every hash below is one the release is signed over.
 #
-#   tools/release/package-managers.sh <version> <SHA256SUMS> <folder to write into>
+#   tools/release/package-managers.sh <version> <SHA256SUMS> <folder to write into> [<release.json>]
 #
-# It writes <folder>/Casks/steamgauge.rb, <folder>/bucket/steamgauge.json, and the three
-# manifests winget takes in <folder>/winget.
+# It writes <folder>/Casks/steamgauge.rb and <folder>/bucket/steamgauge.json. Given the published
+# release, as `gh release view --json body,publishedAt` prints it, it also writes the three
+# manifests winget takes in <folder>/winget, which carry the release's date and changes.
 # shellcheck disable=SC2311 # macOS bash 3.2 has no inherit_errexit, so the substitutions cannot opt in.
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-  echo "usage: $0 <version> <SHA256SUMS> <folder to write into>" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "usage: $0 <version> <SHA256SUMS> <folder to write into> [<release.json>]" >&2
   exit 2
 fi
 version="$1"
 sums="$2"
 out="$3"
+release="${4:-}"
 
 # The release gate refuses anything else, and the manifests below put the version into URLs.
 if [[ ! "${version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -53,7 +55,7 @@ setup_hash="$(hash_of "${setup}")"
 short="Finds out what players of a game think, from every Steam review."
 long="SteamGauge downloads a game's Steam reviews, reads every claim in them with a model on your own machine, and shows what players praise and criticise, with the reviews behind every figure."
 
-mkdir -p "${out}/Casks" "${out}/bucket" "${out}/winget"
+mkdir -p "${out}/Casks" "${out}/bucket"
 
 # A cask rather than a formula: what ships for macOS is an app in a disk image, which a formula
 # cannot install. The command reaches PATH through a script that runs the program inside the app
@@ -138,6 +140,22 @@ jq -n \
     }}}
   }' > "${out}/bucket/steamgauge.json"
 
+if [[ -z "${release}" ]]; then
+  exit 0
+fi
+
+released="$(jq -er '.publishedAt[:10]' "${release}")"
+if [[ ! "${released}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  echo "${release} does not say when the release was published." >&2
+  exit 1
+fi
+changes="$(jq -er .body "${release}" | node "$(dirname "${BASH_SOURCE[0]}")/notes.mjs" shipped)"
+notes=""
+if [[ -n "${changes}" ]]; then
+  notes=$'ReleaseNotes: |-\n  '"${changes//$'\n'/$'\n'  }"$'\n'
+fi
+mkdir -p "${out}/winget"
+
 # Written whole rather than raised with `wingetcreate update`, so every field is this script's
 # and none is carried over from whatever the last version in winget-pkgs said. The product code
 # is the key Tauri's setup program writes its uninstall entry under, its product name, and the
@@ -168,6 +186,7 @@ InstallerType: nullsoft
 Scope: user
 UpgradeBehavior: install
 ProductCode: SteamGauge
+ReleaseDate: ${released}
 AppsAndFeaturesEntries:
 - DisplayName: SteamGauge
   Publisher: Aurelio Amoroso
@@ -203,7 +222,7 @@ Tags:
 - games
 - steam
 - reviews
-ReleaseNotesUrl: ${repository}/releases/tag/v${version}
+${notes}ReleaseNotesUrl: ${repository}/releases/tag/v${version}
 ManifestType: defaultLocale
 ManifestVersion: ${manifest_version}
 LOCALE

@@ -12,6 +12,7 @@ on:
       - Casks/**
       - bucket/**
       - tools/release/package-managers.sh
+      - tools/release/notes.mjs
       - .github/workflows/package-managers.yml
       - .github/workflows/release.yml
       - .github/workflows/release-build.yml
@@ -99,7 +100,8 @@ jobs:
             diff -u released/Casks/steamgauge.rb Casks/steamgauge.rb
             diff -u released/bucket/steamgauge.json bucket/steamgauge.json
           fi
-          bash tools/release/package-managers.sh "${version}" release/SHA256SUMS written
+          gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json body,publishedAt > release.json
+          bash tools/release/package-managers.sh "${version}" release/SHA256SUMS written release.json
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload what this branch writes

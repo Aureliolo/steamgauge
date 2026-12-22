@@ -69,7 +69,8 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-build.yml" \
             --source-ref "${GITHUB_REF}" --deny-self-hosted-runners
-          bash tools/release/package-managers.sh "${version}" release/SHA256SUMS package-managers
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json body,publishedAt > release.json
+          bash tools/release/package-managers.sh "${version}" release/SHA256SUMS package-managers release.json
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       # The bucket file is kept because the winget test reads the version from it.
