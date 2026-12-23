@@ -74,7 +74,7 @@ exclude_re = [
   # function a test can call, as `Board::end` holds the end of a job for `Work::finish`, and that
   # stays mutated. A new function taking the handle joins its file's line here.
   'src[/\\]ui[/\\]cockpit\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(check_when_due|compare|export_report|games|group_reading|groups|keep_up_to_date|machine|overview|overview_of|queue_reads|queue_updates|Releases::load|Releases::save|releases_file|rows|rows_of|save_groups)( ->| with|$)',
-  'src[/\\]ui[/\\]current_format\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bring|bring_in_background|library_dir|place_library)( ->| with|$)',
+  'src[/\\]ui[/\\]current_format\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(bring|bring_in_background|library_dir|library_path|place_library)( ->| with|$)',
   'src[/\\]ui[/\\]data_export\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(export_data)( ->| with|$)',
   'src[/\\]ui[/\\]game_updates\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(before_after|game_updates)( ->| with|$)',
   'src[/\\]ui[/\\]library_facts\.rs:\d+:\d+: .*\b(in|replace) (\w+::)?(refresh_game|warm)( ->| with|$)',
