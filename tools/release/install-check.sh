@@ -295,12 +295,19 @@ case "${target}" in
     }
     # Nothing but the stand-in may hold the program, so a write refused here is not the setup's to
     # answer for. Either way, what held it is named.
+    # Windows can keep a program busy for a moment after its last process ends, with no holder left.
     mark() {
+      local waited=0
       holders "${program}"
-      if ! printf 'marked' >> "${program}"; then
-        echo "The installed program could not be marked." >&2
-        exit 1
-      fi
+      until printf 'marked' >> "${program}"; do
+        if [[ "${waited}" -ge 30 ]]; then
+          echo "The installed program could not be marked within 30 seconds." >&2
+          holders "${program}" >&2
+          exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+      done
     }
     mark
     hold "${program}" 10
