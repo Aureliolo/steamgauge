@@ -26,7 +26,7 @@ node tools/app-check/check.mjs [--shots <folder outside the tree>]   # the windo
 cargo run -p steamgauge-site -- write   # after changing a command, its help, an MCP tool or a client
 cargo run -p steamgauge-site -- build --out site --shots <shots> --report <sample report> && node tools/site-check/check.mjs site
 r="ruff@$(sed -n 's/.*pipx run ruff==\([0-9.]*\) check.*/\1/p' .github/workflows/ci.yml)"; uvx "$r" check training && uvx "$r" format --check training   # the ruff ci.yml pins; the venv's is another
-bash -c "cd training && uvx ty@1.0.0 check --python .venv ."   # every rule an error, against the venv
+t="ty@$(sed -n 's/.*pipx run ty==\([0-9.]*\) check.*/\1/p' .github/workflows/ci.yml)"; (cd training && uvx "$t" check --python .venv .)   # every rule an error, against the venv, on the ty ci.yml pins
 bash -c "cd training && .venv/Scripts/python -m pytest -q"   # from inside training/, never by path
 ```
 
