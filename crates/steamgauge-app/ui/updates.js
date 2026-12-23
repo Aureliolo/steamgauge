@@ -86,7 +86,7 @@ function drawChoices() {
   const select = el('update-choice');
   select.replaceChildren(make('option', null, 'Choose an update'));
   select.firstChild.value = '';
-  for (const update of [...listed.updates].reverse()) {
+  for (const update of listed.updates.toReversed()) {
     const option = make('option', null, `${dated(update.posted)}: ${update.title}`);
     option.value = update.gid;
     select.append(option);
