@@ -430,7 +430,7 @@ jobs:
 
       - name: Act as the packaging App
         id: opener
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.PACKAGING_APP_CLIENT_ID }}
           private-key: ${{ secrets.PACKAGING_APP_KEY }}
@@ -456,7 +456,7 @@ jobs:
       - name: Act as the packaging App again
         id: merger
         if: steps.first.outputs.state == 'clean' || steps.first.outputs.state == 'behind'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.PACKAGING_APP_CLIENT_ID }}
           private-key: ${{ secrets.PACKAGING_APP_KEY }}
@@ -485,7 +485,7 @@ jobs:
       - name: Act as the packaging App once more
         id: last
         if: steps.second.outputs.state == 'clean'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.PACKAGING_APP_CLIENT_ID }}
           private-key: ${{ secrets.PACKAGING_APP_KEY }}
