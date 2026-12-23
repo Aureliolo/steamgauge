@@ -40,7 +40,7 @@ test = true
 [dependencies]
 arrow = "=60.2.0"
 csv = "=1.4.0"
-jieba-rs = "=0.12.0"
+jieba-rs = "=0.12.1"
 ndarray = "=0.17.2"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-31", "ndarray", "std", "tracing"] }
 parquet = "=60.2.0"
@@ -56,9 +56,9 @@ sha2 = "=0.11.3"
 # root comes through TUF over the client this crate makes, so no TLS of Sigstore's own is built;
 # its signature checks run on aws-lc.
 sigstore-verify = { version = "=0.18.0", default-features = false, features = ["aws-lc-rs", "tuf"], optional = true }
-thiserror = "=2.0.21"
+thiserror = "=2.0.24"
 tokenizers = { version = "=0.23.2", default-features = false, features = ["onig"] }
-tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
@@ -68,8 +68,8 @@ steamgauge-stand-ins.workspace = true
 # place with a rename, which on macOS exchanges the two bundles in one step.
 [target."cfg(unix)".dependencies]
 flate2 = { version = "=1.1.11", optional = true }
-rustix = { version = "=1.1.6", features = ["fs"], optional = true }
-tar = { version = "=0.4.46", default-features = false, optional = true }
+rustix = { version = "=1.1.7", features = ["fs"], optional = true }
+tar = { version = "=0.4.47", default-features = false, optional = true }
 
 [target."cfg(windows)".dependencies]
 winreg = "=0.56.0"

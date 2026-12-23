@@ -487,8 +487,8 @@ jobs:
       - name: Install syft
         env:
           # renovate: datasource=github-release-attachments depName=anchore/syft versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          SYFT_TAG: v1.57.2
-          SYFT_SHA256: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+          SYFT_TAG: v1.58.0
+          SYFT_SHA256: 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/syft_${SYFT_TAG#v}_linux_amd64.tar.gz"
@@ -609,7 +609,7 @@ jobs:
       # The .deb is linted on Debian and the .rpm linted and installed on Fedora, each pinned by
       # digest so the check is the same each run.
       # renovate: datasource=docker depName=debian
-      DEBIAN_IMAGE: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+      DEBIAN_IMAGE: debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
       # renovate: datasource=docker depName=fedora
       FEDORA_IMAGE: fedora:46@sha256:78bb31de333664aa76c4bf54306791cd294c0bd4fbcfc4346e2286261de544c4
 

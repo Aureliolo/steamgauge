@@ -17,10 +17,10 @@ cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --workspace
 cargo test --locked --workspace
-pipx run ruff==0.17.7 check training && pipx run ruff==0.17.7 format --check training
+pipx run ruff==0.17.8 check training && pipx run ruff==0.17.8 format --check training
 bash -c "cd training && python -m pytest -q"
 bash -c "cd training && pipx run pyright==1.1.414 --pythonpath .venv/Scripts/python.exe ."
-bash -c "cd training && pipx run ty==1.4.0 check --python .venv ."
+bash -c "cd training && pipx run ty==1.5.0 check --python .venv ."
 node --test tools/release/release.test.mjs
 bash tools/release/winget-submit-test.sh
 ```
@@ -41,7 +41,7 @@ npx markdownlint-cli2                                              # .markdownli
 git ls-files -z '*.sh' | xargs -0 shellcheck --enable=all
 git ls-files -z '*Dockerfile' | xargs -0 hadolint --failure-threshold style
 npx --prefix tools biome ci --error-on-warnings .                  # JavaScript, CSS, JSON: biome.jsonc
-git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.0 lint     # and `format --check`
+git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.2 lint     # and `format --check`
 git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict       # .yamllint.yaml
 git ls-files '*.ps1' '*.psd1' | % { Invoke-ScriptAnalyzer $_ -Settings ./tools/PSScriptAnalyzerSettings.psd1 }   # in pwsh
 ```

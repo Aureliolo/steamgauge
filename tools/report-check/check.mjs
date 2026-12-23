@@ -513,25 +513,27 @@ const ON_PAPER = `(function () {
   return wrong;
 })()`;
 
+const HEAD = /<head\b[^>]*>/iu;
+
+// A content security policy stops the scripts: switching scripting off in the browser would leave
+// the debugger unable to ask the page anything.
+async function withoutScripts(path) {
+  const markup = await readFile(path, 'utf8');
+  if (!HEAD.test(markup)) {
+    throw new Error(`${path} has no <head> to hold the policy that turns its script off`);
+  }
+  return markup.replace(
+    HEAD,
+    (opened) => `${opened}<meta http-equiv="Content-Security-Policy" content="script-src 'none'">`,
+  );
+}
+
 const file = resolve(process.argv[2] ?? 'sample-report.html');
 const page = pathToFileURL(file).href;
 const scratch = await mkdtemp(join(tmpdir(), 'steamgauge-report-page-'));
 
-// A content security policy stops the scripts: switching scripting off in the browser would leave
-// the debugger unable to ask the page anything.
 const mute = join(scratch, 'without-scripting.html');
-const markup = await readFile(file, 'utf8');
-const head = /<head\b[^>]*>/iu;
-if (!head.test(markup)) {
-  throw new Error(`${file} has no <head> to hold the policy that turns its script off`);
-}
-await writeFile(
-  mute,
-  markup.replace(
-    head,
-    (opened) => `${opened}<meta http-equiv="Content-Security-Policy" content="script-src 'none'">`,
-  ),
-);
+await writeFile(mute, await withoutScripts(file));
 const chrome = await open(page, { prefix: 'steamgauge-report-check-' });
 
 let failed = true;

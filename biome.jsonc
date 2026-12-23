@@ -91,8 +91,8 @@
         "rules": {
           "nursery": {
             "noExcessiveStatementsPerFunction": "off", // a statement count says nothing about cohesion
-            "noArrayForEach": "off", // indexed forEach on a list reads better than a for-of over entries()
             "noDanglingUnderscore": "off", // Tauri names its bridge globalThis.__TAURI__
+            "noExcessiveNestedCalls": "off", // elements are built by nesting make() calls as the page nests them
             "noDynamicDelete": "off", // a computed name is deleted from a copy of the environment
             "noFloatingPromises": "off", // handlers start work that reports its own failures, and a void on each would add nothing
             "noMapSpread": "off", // spreading a mapped array into a call or literal is the shortest form here
@@ -106,6 +106,7 @@
             "noUnsafeReturn": "off", // plain JavaScript has no types to be unsafe in
             "noUnusedClasses": "off", // classes are used from the scripts and from HTML written by Rust
             "noUselessAssignment": "off", // a value set before a try is what its catch leaves in place
+            "useAsyncPromiseFunction": "off", // useAwait refuses the async that this demands of a function handing on a promise
             "useAtomicUpdates": "off", // each of these awaits before it assigns a variable only its own call reads
             "useBlockStatementOverIife": "off", // a script-level function keeps its names out of the page
             "usePackageJsonCpu": "off", // the checks run on every CPU the app supports
