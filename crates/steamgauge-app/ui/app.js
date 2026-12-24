@@ -608,10 +608,16 @@ function drawParagraph(found) {
   el('in-short').hidden = written === '';
   el('in-short-note').hidden = written === '';
   el('write-offer').hidden = true;
+  offering = null;
   if (found.themes !== null && found.paragraph === null) {
     drawWriteOffer(found.app_id);
   }
 }
+
+let offering = null;
+
+const beingWritten = (appId) =>
+  jobsFor(appId).some((job) => active(job) && ['prepare', 'write'].includes(job.task.kind));
 
 async function drawWriteOffer(appId) {
   let offer;
@@ -621,9 +627,6 @@ async function drawWriteOffer(appId) {
     return;
   }
   if (appId !== chosen) {
-    return;
-  }
-  if (jobsFor(appId).some((job) => active(job) && job.task.kind === 'prepare')) {
     return;
   }
   const where = "on this computer's processor";
@@ -646,7 +649,8 @@ async function drawWriteOffer(appId) {
     }
     queue({ app_id: appId, kind: 'prepare' });
   };
-  el('write-offer').hidden = false;
+  offering = appId;
+  el('write-offer').hidden = beingWritten(appId);
 }
 
 const SAID_FIRST = 6;
@@ -1273,6 +1277,9 @@ el('search-form').addEventListener('submit', (event) => {
 });
 
 onWork(() => {
+  if (offering !== null && offering === chosen) {
+    el('write-offer').hidden = beingWritten(offering);
+  }
   if (showing() === 'game') {
     drawGameJobs();
   }
