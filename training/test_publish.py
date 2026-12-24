@@ -471,3 +471,15 @@ def test_the_card_names_the_configs_languages_and_held_out_games() -> None:
     assert "- ru" in card
     assert "Steam app ids: 7, 9." in card
     assert "open an issue" in card
+
+
+def test_every_reference_label_names_the_draw_it_sits_in() -> None:
+    reference = publish.REPO / "reference" / "claims"
+    wrong = [
+        f"{path.relative_to(reference)}: {row['subset']}"
+        for draw in ("", *publish.TEACHING_SETS)
+        for path in reference.glob(f"*/{draw}/labels.json")
+        for row in json.loads(path.read_text(encoding="utf-8"))
+        if row["subset"] != (draw or "random")
+    ]
+    assert not wrong, f"{len(wrong)} labels, such as {wrong[:3]}"
