@@ -46,18 +46,34 @@ pub(crate) struct Verified {
 
 impl Verified {
     #[must_use]
-    pub(crate) fn load(path: &Path) -> Option<Self> {
+    pub(crate) fn of(path: &Path, version: &str) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let Record { newest, running } = serde_json::from_slice(&bytes).ok()?;
+        [Some(newest), running]
+            .into_iter()
+            .flatten()
+            .find(|kept| kept.version == version)
     }
 
     /// # Errors
-    pub(crate) fn save(&self, path: &Path) -> std::io::Result<()> {
+    pub(crate) fn save(self, path: &Path, running: &str) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        steamgauge_core::whole_file::write(path, &serde_json::to_vec_pretty(self)?)
+        let record = Record {
+            running: Self::of(path, running),
+            newest: self,
+        };
+        steamgauge_core::whole_file::write(path, &serde_json::to_vec_pretty(&record)?)
     }
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct Record {
+    #[serde(flatten)]
+    newest: Verified,
+    #[serde(default)]
+    running: Option<Verified>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,6 +170,7 @@ pub(crate) async fn run(
     folders: &Folders,
     version: &Version,
     reopen: bool,
+    held_up: &(dyn Fn() -> Option<String> + Sync),
     tell: &mut (dyn FnMut(Step) + Send),
 ) -> Result<Then, Stop> {
     let running = Version::parse(env!("CARGO_PKG_VERSION")).map_err(Stop::new)?;
@@ -201,12 +218,15 @@ pub(crate) async fn run(
     };
     self_update::verify_any(&bundles, &arrived, &running, &RELEASE_BUILD, &root)
         .map_err(Stop::new)?;
+    if let Some(why) = held_up() {
+        return Err(Stop::new(why));
+    }
     let _ = Verified {
         version: version.to_string(),
         file: name.clone(),
         sha256: sha256.clone(),
     }
-    .save(&folders.verified);
+    .save(&folders.verified, &running.to_string());
 
     tell(Step::Installing);
     file.seek(SeekFrom::Start(0)).map_err(Stop::new)?;
@@ -230,6 +250,11 @@ fn after_package_manager(status: std::process::ExitStatus, path: &Path) -> Resul
     };
     if self_update::install::declined(status.code()) {
         return Err(shown("the password prompt was closed".to_owned()));
+    }
+    if status.code() == Some(127) {
+        return Err(shown(
+            "it could not be installed as an administrator".to_owned(),
+        ));
     }
     if !status.success() {
         return Err(shown(format!("the package manager stopped with {status}")));
@@ -381,6 +406,10 @@ mod tests {
         let stopped = after_package_manager(ended_with(126), path).unwrap_err();
         assert_eq!(stopped.why, "the password prompt was closed");
         assert_eq!(stopped.file.as_deref(), Some(path));
+
+        let refused = after_package_manager(ended_with(127), path).unwrap_err();
+        assert_eq!(refused.why, "it could not be installed as an administrator");
+        assert_eq!(refused.file.as_deref(), Some(path));
     }
 
     #[test]
@@ -398,14 +427,27 @@ mod tests {
     fn what_an_update_verified_is_kept_for_the_version_it_installs() {
         let dir = std::env::temp_dir().join(format!("steamgauge-verified-{}", std::process::id()));
         let path = dir.join("verified-install.json");
-        assert_eq!(Verified::load(&path), None);
-        let kept = Verified {
-            version: "0.2.14".to_owned(),
-            file: "steamgauge-0.2.14-windows-x64-setup.exe".to_owned(),
+        assert_eq!(Verified::of(&path, "0.2.14"), None);
+        let release = |version: &str| Verified {
+            version: version.to_owned(),
+            file: format!("steamgauge-{version}-windows-x64-setup.exe"),
             sha256: "ab".repeat(32),
         };
-        kept.save(&path).unwrap();
-        assert_eq!(Verified::load(&path), Some(kept));
+        release("0.2.14").save(&path, "0.2.13").unwrap();
+        assert_eq!(Verified::of(&path, "0.2.14"), Some(release("0.2.14")));
+
+        release("0.2.15").save(&path, "0.2.14").unwrap();
+        release("0.2.16").save(&path, "0.2.14").unwrap();
+        assert_eq!(
+            Verified::of(&path, "0.2.14"),
+            Some(release("0.2.14")),
+            "an update that was not installed leaves the record of the copy that runs"
+        );
+        assert_eq!(Verified::of(&path, "0.2.15"), None);
+        assert_eq!(Verified::of(&path, "0.2.16"), Some(release("0.2.16")));
+
+        std::fs::write(&path, serde_json::to_vec(&release("1.0.1")).unwrap()).unwrap();
+        assert_eq!(Verified::of(&path, "1.0.1"), Some(release("1.0.1")));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -420,15 +462,15 @@ mod tests {
             file: "steamgauge-0.2.14-windows-x64-setup.exe".to_owned(),
             sha256: "ab".repeat(32),
         };
-        before.save(&path).unwrap();
+        before.clone().save(&path, "0.2.13").unwrap();
         std::fs::create_dir(steamgauge_core::whole_file::beside(&path)).unwrap();
         let after = Verified {
             version: "0.2.15".to_owned(),
             ..before.clone()
         };
 
-        assert!(after.save(&path).is_err());
-        assert_eq!(Verified::load(&path), Some(before));
+        assert!(after.save(&path, "0.2.14").is_err());
+        assert_eq!(Verified::of(&path, "0.2.14"), Some(before));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
