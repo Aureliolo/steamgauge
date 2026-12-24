@@ -1,8 +1,8 @@
 # Written by tools/release/package-managers.sh for each release, from the release's own signed
 # checksums.
 cask "steamgauge" do
-  version "1.0.1"
-  sha256 "a35564d399c805820537d7231494797b713f2460d203f25c8075559894434963"
+  version "1.0.2"
+  sha256 "1015671ce9fde9610ef0ad60639d9bb7c4ab43a2552dd14edab968cffbddf1cc"
 
   url "https://github.com/Aureliolo/steamgauge/releases/download/v#{version}/steamgauge-#{version}-macos-arm64.dmg"
   name "SteamGauge"
@@ -40,6 +40,6 @@ cask "steamgauge" do
 
   caveats <<~EOS
     SteamGauge is not notarised by Apple, so macOS warns the first time it opens.
-    See https://github.com/Aureliolo/steamgauge#the-first-launch for what to do and why.
+    See https://aureliolo.github.io/steamgauge/install.html#the-first-launch for what to do and why.
   EOS
 end
