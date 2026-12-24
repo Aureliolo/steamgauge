@@ -15,7 +15,7 @@ sure enough and is scored on what it answers. The answers are in `reference/fron
 | TF-IDF bag of words | 48% | 75.5% | 0.508 |
 | Nearest subject over an untuned encoder | 3% | 83.3% | 0.450 |
 | The reader, standard (559M parameters) | 91% | 80.6% | 0.762 |
-| Claude Opus 5, given the same sheet | 99.3% | 85.9% | 0.860 |
+| Claude Opus 5 | 99.3% | 85.9% | 0.860 |
 
 On all 5,048 claims of the ten held-out games, which it never saw, the reader answers 89.4% and
 agrees on 82.3% of those (macro F1 0.712).
@@ -26,7 +26,7 @@ That figure is read from the reader's `reader.json`.
 
 A large game holds millions of claims, and the reader reads them on one graphics card, offline.
 The labels were written by Claude Fable 5.1 and Claude Opus 5.5, so the model compared here wrote
-none of them.
+none of them. It answered from a sheet that lacks some of the rules the answers follow.
 
 ## Each size
 

@@ -33,8 +33,8 @@ drawn samples and batch handouts hold text and stay out of the repository.
   scored on it.
 - **`training/frontier.py reader --key`** scores a reader on the key's claims this build still
   cuts.
-- **`frontier-opus-answers.json`** holds Claude Opus 5's answers to the same claims, given the
-  same sheet. `training/frontier.py score` scores them.
+- **`frontier-opus-answers.json`** holds Claude Opus 5's answers to the same claims, from a
+  sheet that lacks some of the rules the key follows. `training/frontier.py score` scores them.
 - **`baselines-*.json`** hold the baselines and readers scored on that key and on the held-out
   games.
 - **`reader-sizes.json`** holds the figures the [sizes table](../docs/accuracy.md#each-size) and
