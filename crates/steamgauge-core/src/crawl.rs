@@ -126,6 +126,7 @@ pub async fn crawl(
         duplicates,
         shards_restarted,
         shards_short,
+        rows_short,
     } = run_shards(
         ShardRun {
             client,
@@ -155,13 +156,11 @@ pub async fn crawl(
     let record_lock = take_lock(&dir.join(SWEEP_LOCK), app_id)?;
     let recorded = recorded_fields(&dir)?;
     let unique = match recorded.get("swept_unix").and_then(Value::as_i64) {
-        Some(swept) => windows.saturating_add(crate::capture::only_swept(
-            &dir,
-            swept,
-            &crate::capture::Newest::default(),
-        )?),
-        None => windows,
-    };
+        Some(swept) => crate::capture::only_swept(&dir, swept, &crate::capture::Newest::default())?,
+        None => 0,
+    }
+    .saturating_add(windows)
+    .saturating_add(rows_short);
     let name = match asked_name {
         Some(name) => name,
         None => recorded
@@ -268,6 +267,7 @@ struct Tally {
     duplicates: u64,
     shards_restarted: usize,
     shards_short: usize,
+    rows_short: u64,
 }
 
 struct ShardRun<'a> {
@@ -323,6 +323,7 @@ async fn run_shards(
         duplicates: 0,
         shards_restarted: 0,
         shards_short: 0,
+        rows_short: 0,
     };
     let mut done = 0;
     while let Some(joined) = tasks.join_next().await {
@@ -337,6 +338,7 @@ async fn run_shards(
         }
         if outcome.short {
             tally.shards_short += 1;
+            tally.rows_short += outcome.rows;
         }
         done += 1;
         let (unique, _) = state.completed_totals(crawl_id)?;
@@ -363,6 +365,10 @@ fn fell_short(rows: u64, expected: u64) -> bool {
         && (rows as f64) < expected as f64 * SHORTFALL_RATIO
 }
 
+fn per_page_of(walk: u32) -> u16 {
+    MAX_PER_PAGE.saturating_sub(u16::try_from(walk - 1).unwrap_or(0))
+}
+
 #[derive(Debug)]
 struct ShardOutcome {
     rows: u64,
@@ -387,8 +393,7 @@ async fn crawl_shard(
         if !fell_short(last.rows + last.past, shard.expected) {
             return Ok(last);
         }
-        let per_page = MAX_PER_PAGE.saturating_sub(u16::try_from(walk - 1).unwrap_or(0));
-        last = walk_shard(client, app_id, shard, path, per_page, keep_until).await?;
+        last = walk_shard(client, app_id, shard, path, per_page_of(walk), keep_until).await?;
         last.walks = walk;
     }
     let short = fell_short(last.rows + last.past, shard.expected);
@@ -543,6 +548,7 @@ pub struct SweepReport {
     pub unique: u64,
     pub valve_total: u64,
     pub stop: StopReason,
+    pub complete: bool,
     pub elapsed: Duration,
 }
 
@@ -591,15 +597,23 @@ pub async fn sweep(
     };
     let path = dir.join(crate::capture::sweep_file(started));
     let summary = client.summary(app_id).await?;
-    let walked = walk_since(
-        client,
-        app_id,
-        (watermark, started),
-        &path,
-        &recorded,
-        (stop, &mut on_progress),
-    )
-    .await?;
+    let mut walk = 1;
+    let walked = loop {
+        let walked = walk_since(
+            client,
+            app_id,
+            (watermark, started),
+            &path,
+            &recorded,
+            (per_page_of(walk), summary.total_reviews),
+            (stop, &mut on_progress),
+        )
+        .await?;
+        if walked.complete || walk == MAX_SHARD_WALKS {
+            break walked;
+        }
+        walk += 1;
+    };
     if walked.rows == 0 {
         std::fs::remove_file(&path)?;
     }
@@ -619,7 +633,11 @@ pub async fn sweep(
         object.insert("swept_unix".to_owned(), json!(started));
         object.insert(
             "walk_from_unix".to_owned(),
-            json!(watermark.max(started.min(walked.top))),
+            json!(if walked.complete {
+                watermark.max(started.min(walked.top))
+            } else {
+                watermark
+            }),
         );
         object.insert("sweeps".to_owned(), json!(sweeps));
         object.insert("rows_swept".to_owned(), json!(swept_rows));
@@ -658,6 +676,7 @@ pub async fn sweep(
         unique,
         valve_total,
         stop: walked.stop,
+        complete: walked.complete,
         elapsed: begun.elapsed(),
     })
 }
@@ -752,6 +771,7 @@ struct Walked {
     new: u64,
     edited: u64,
     stop: StopReason,
+    complete: bool,
     top: i64,
 }
 
@@ -761,6 +781,7 @@ async fn walk_since(
     (watermark, started): (i64, i64),
     path: &std::path::Path,
     recorded: &crate::capture::Newest,
+    (per_page, expected): (u16, u64),
     (halt, on_progress): (
         &std::sync::atomic::AtomicBool,
         &mut impl FnMut(SweepProgress),
@@ -772,6 +793,8 @@ async fn walk_since(
     let mut pages: u32 = 0;
     let (mut new, mut edited) = (0_u64, 0_u64);
     let mut top = i64::MIN;
+    let mut served: u64 = 0;
+    let mut reached = false;
 
     let stop = loop {
         if halt.load(std::sync::atomic::Ordering::Relaxed) {
@@ -780,6 +803,7 @@ async fn walk_since(
         let query = ReviewQuery::new(app_id)
             .order(SortOrder::Updated)
             .window(CORPUS_EPOCH, started)
+            .per_page(per_page)
             .cursor(cursor.clone());
         let page = client.fetch(&query, app_id).await?;
         pages = pages.saturating_add(1);
@@ -787,6 +811,7 @@ async fn walk_since(
             break StopReason::Exhausted;
         }
 
+        served = served.saturating_add(count(page.reviews.len()));
         let newest_on_page = newest_on(&page.reviews);
         let mut fresh: Vec<&Value> = Vec::new();
         for review in &page.reviews {
@@ -825,6 +850,7 @@ async fn walk_since(
         });
 
         if newest_on_page < watermark - SWEEP_SLACK {
+            reached = true;
             break StopReason::Exhausted;
         }
         let Some(next) = page.cursor else {
@@ -842,6 +868,7 @@ async fn walk_since(
         new,
         edited,
         stop,
+        complete: reached || !fell_short(served, expected),
         top,
     })
 }
@@ -1562,7 +1589,10 @@ mod tests {
         let top = 1_710_000_000 + 29 * DAY;
         assert_eq!(walk_from(&short.dir), Some(top + 1));
 
-        let pages = vec![vec![review("arrived", top + 100, top + 100)]];
+        let pages = vec![
+            vec![review("arrived", top + 100, top + 100)],
+            vec![review("old", 500, top - 2 * DAY)],
+        ];
         let server = stand_in::Server::new(edits(pages, 71));
         let stop = std::sync::atomic::AtomicBool::new(false);
         sweep(&client_of(&server), APP, out.path(), &stop, |_| {})
@@ -1644,6 +1674,10 @@ mod tests {
             "a walk asked again as it was asked before is served from Steam's cache"
         );
         assert_eq!(facts(&first.dir)["complete"], false);
+        let kept = u64::try_from(ids_in(&first.dir).len()).unwrap();
+        assert!(kept < 70);
+        assert_eq!(first.unique, kept, "every review on disk is counted");
+        assert_eq!(facts(&first.dir)["rows_unique"], kept);
 
         let serving = stand_in::Server::new(valve(corpus(), None, 0));
         let second = crawl(&client_of(&serving), APP, &options(out.path()), |_| {})
@@ -2058,6 +2092,58 @@ mod tests {
                 .into_iter()
                 .collect()
         );
+    }
+
+    #[tokio::test]
+    async fn a_sweep_steam_cuts_short_is_walked_again_and_leaves_the_rest_to_the_next() {
+        let out = crate::tempdir::Dir::new();
+        let dir = captured(
+            out.path(),
+            &json!({"snapshot_unix": WATERMARK, "rows_unique": 2}),
+        );
+        let w = WATERMARK;
+        let newest = vec![review("r3", w + 50, w + 50)];
+        let server = stand_in::Server::new(edits(vec![newest.clone()], 100));
+        let cut = sweeping(&server, APP, out.path()).await.unwrap();
+        assert!(!cut.complete);
+        assert_eq!((cut.rows, cut.new), (1, 1));
+        let walks: Vec<Value> = server
+            .asked()
+            .iter()
+            .map(stand_in::Asked::input)
+            .filter(|input| input["cursor"] == "*" && input["filter"] == 2)
+            .map(|input| input["num_per_page"].clone())
+            .collect();
+        assert_eq!(walks, [json!(100), json!(99), json!(98)]);
+        assert_eq!(facts(&dir)["walk_from_unix"], w);
+        assert_eq!(facts(&dir)["rows_unique"], 3);
+
+        let pages = vec![
+            newest,
+            vec![review("r4", w + 20, w + 20)],
+            vec![review("r1", 500, w - 2 * DAY)],
+        ];
+        let whole = swept_once(out.path(), pages, 100).await;
+        assert!(whole.complete);
+        assert_eq!((whole.rows, whole.new), (1, 1));
+        assert_eq!(facts(&dir)["walk_from_unix"], w + 50);
+        assert_eq!(facts(&dir)["rows_unique"], 4);
+    }
+
+    #[tokio::test]
+    async fn a_sweep_served_the_whole_game_is_complete_with_every_review_past_the_watermark() {
+        let out = crate::tempdir::Dir::new();
+        let dir = captured(
+            out.path(),
+            &json!({"snapshot_unix": WATERMARK, "rows_unique": 2}),
+        );
+        let every: Vec<Value> = (0..40)
+            .map(|n| review(&format!("n{n}"), WATERMARK + 100 - n, WATERMARK + 100 - n))
+            .collect();
+        let report = swept_once(out.path(), vec![every], 41).await;
+        assert!(report.complete);
+        assert_eq!(report.pages, 2, "walked once, to the empty page");
+        assert_eq!(facts(&dir)["walk_from_unix"], WATERMARK + 100);
     }
 
     #[tokio::test]
