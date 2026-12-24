@@ -58,6 +58,9 @@ const PROBE = `(async function () {
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
   var pause = function (ms) { return new Promise(function (done) { setTimeout(done, ms || 80); }); };
   var $ = function (selector) { return document.querySelector(selector); };
+  var ids = Array.prototype.map.call(document.querySelectorAll('[id]'), function (node) { return node.id; });
+  var twice = ids.filter(function (id, at) { return ids.indexOf(id) !== at; });
+  check('two parts of the window share an id: ' + twice.join(', '), twice.length === 0);
   var shown = function (id) { return !document.getElementById(id).hidden; };
   var called = function (command) {
     return window.__stub.calls.filter(function (call) { return call.command === command; });
@@ -450,6 +453,20 @@ const PROBE = `(async function () {
   job.querySelector('button').click();
   await pause();
   check('stopping a job does not ask the core to stop it', last('stop_job') && last('stop_job').args.id === 1);
+  await pause();
+  var again = Array.prototype.find.call(document.querySelectorAll('#cockpit-work .job[data-job="1"] button'),
+    function (b) { return /Try again/.test(b.textContent); });
+  check('a stopped job cannot be tried again', again !== undefined);
+  if (again) {
+    var queuedBefore = called('queue').length;
+    var stopped = (await window.__TAURI__.core.invoke('work')).filter(function (one) { return one.id === 1; })[0];
+    again.click();
+    await pause();
+    check('trying a job again does not queue the same work', called('queue').length === queuedBefore + 1 &&
+      JSON.stringify(last('queue').args.tasks) === JSON.stringify([stopped.task]));
+    check('a job already waiting again can still be tried again',
+      !/Try again/.test($('#cockpit-work .job[data-job="1"]').textContent));
+  }
   $('#cockpit-waiting .chip.queued[data-job="11"] button').click();
   await pause();
   check('taking a waiting job off the list does not ask the core to stop it',
@@ -539,6 +556,17 @@ const PROBE = `(async function () {
   check('the comparison does not fit its page', fits());
 
   await go('library');
+  tabs().filter(function (t) { return /Rivals/.test(t.textContent); })[0].click();
+  await pause();
+  var savedBefore = called('save_groups').length;
+  $('#rename-group-name').value = 'shooters';
+  $('#rename-group').requestSubmit();
+  await pause();
+  check('a group can be renamed to the name of another, which loses one of them',
+    called('save_groups').length === savedBefore &&
+    /already a group called Shooters/.test($('#rename-group-name').validationMessage));
+  tabs()[0].click();
+  await pause();
   rows().filter(function (r) { return /Gamma/.test(r.textContent); })[0].querySelector('input').click();
   await pause();
   choose = $('#selected-group');
@@ -1108,7 +1136,7 @@ const PROBE = `(async function () {
   $('#lookup-form').requestSubmit();
   await pause(250);
   check('a looked-up game is not offered', shown('found') && /Delta/.test($('#found-name').textContent));
-  check('the finder does not say what happens after the download', /every review is read/.test($('#found-then').textContent));
+  check('the finder does not say what happens after the download', /its English reviews are read/.test($('#found-then').textContent));
   $('#start').click();
   await pause(250);
   check('downloading does not queue a download', called('queue').some(function (call) {
@@ -1400,7 +1428,12 @@ try {
     var put = document.getElementById('welcome-ready').hidden;
     var queued = window.__stub.calls.some(function (call) { return call.command === 'queue'; });
     try { localStorage.removeItem('reader-later'); } catch (e) {}
+    window.__stub.board([{ background: false, done: 9, ended: 1, id: 1, left: null, name: 'Gone', note: 'Done.', rate: null,
+      started: 1, state: 'done', step: 'Done', task: { app_id: 9, kind: 'download' }, total: 9, unit: 'reviews' }]);
+    await pause(200);
+    var welcomed = !document.getElementById('cockpit-empty').hidden;
     return [].concat(put ? [] : ['the reader put off for later stays on offer'])
+      .concat(welcomed ? [] : ['work already done keeps an empty library from being welcomed'])
       .concat(queued ? ['the reader put off for later is downloaded anyway'] : []);
   })()`);
 

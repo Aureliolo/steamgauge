@@ -233,7 +233,7 @@ fn sweep_fetches_the_review_written_since() {
         "{}",
         done.out
     );
-    assert!(!done.out.contains("  stopped "), "{}", done.out);
+    assert!(!done.out.contains("  incomplete "), "{}", done.out);
     assert!(
         has_line(
             &done.out,
@@ -324,6 +324,27 @@ fn sweep_says_nothing_of_the_readings_when_no_review_arrived() {
     assert_eq!(done.code, 0, "{}", done.err);
     assert!(has_line(&done.out, "app 5"), "{}", done.out);
     assert!(!done.out.contains("The readings describe"), "{}", done.out);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn sweep_says_when_steam_served_less_than_it_counts() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let steam = Server::new(edits(5, CAPTURED, Vec::new(), 5_000));
+    let done = ran_with(
+        dir.path(),
+        &["sweep", "5", "--out", text(&library), "--pace-ms", "0"],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        done.out
+            .lines()
+            .any(|line| line.starts_with("  incomplete   Steam stopped serving")),
+        "{}",
+        done.out
+    );
 }
 
 #[cfg(debug_assertions)]
