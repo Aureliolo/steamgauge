@@ -345,7 +345,8 @@ struct ClaimsBehind {
 struct ReadOffer {
     /// The game to price a read of, or none for a typical game.
     app_id: Option<u32>,
-    /// The language to read, or none for every language.
+    /// The Steam tag of the language to read, such as english or schinese, or none for every
+    /// language.
     language: Option<String>,
 }
 
@@ -745,8 +746,8 @@ fn entries() -> Vec<Entry> {
         tool(
             "queue",
             Changes,
-            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports to a given path. Returns their ids at once. `work` shows how they go.",
-            |app, Tasks { tasks }| off_thread(move || work::queue(app.clone(), tasks)),
+            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports to a given path, which must be a full one. Returns their ids at once. `work` shows how they go.",
+            |app, Tasks { tasks }| off_thread_trying(move || work::queue(app.clone(), tasks)),
         ),
         tool(
             "queue_reads",

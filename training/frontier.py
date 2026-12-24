@@ -49,12 +49,14 @@ Interval = tuple[float, float] | None
 Answer = dict[str, Any]
 
 
-def abstention_line(provenance: dict[str, Any], subject: int) -> float:
+def abstention_line(provenance: dict[str, Any], subject: int, language: str) -> float:
     lines = provenance.get("thresholds")
-    if not lines:
-        return float(provenance["threshold"])
-    one = lines[subject]
-    return float("inf") if one is None else float(one)
+    one = lines[subject] if lines else provenance["threshold"]
+    by_language = provenance.get("language_thresholds")
+    spoken = 0.0 if by_language is None else by_language.get(language)
+    if one is None or spoken is None:
+        return float("inf")
+    return max(float(one), float(spoken))
 
 
 def drawn(claims: Sequence[claimdata.Claim], per_subject: int, seed: int) -> list[claimdata.Claim]:
@@ -322,7 +324,7 @@ def score_reader(model_dir: Path, key: Path, data: str) -> tuple[list[Answer], s
             "id": row["id"],
             "subject": (
                 predicted[at]
-                if confidence[at] >= abstention_line(provenance, picked[at])
+                if confidence[at] >= abstention_line(provenance, picked[at], claims[at].language)
                 else "unsure"
             ),
             "polarity": polarity[at],

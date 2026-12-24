@@ -1,14 +1,14 @@
 {
   "claims": 457,
   "unanswered_rows": 0,
-  "coverage": 0.9321663019693655,
-  "accuracy_where_answered": 0.8004694835680751,
+  "coverage": 0.9146608315098468,
+  "accuracy_where_answered": 0.80622009569378,
   "accuracy_interval": [
-    0.7599073265947862,
-    0.8356609013291746
+    0.7656092781279062,
+    0.8412535822443282
   ],
-  "polarity_where_subject_right": 0.8914956011730205,
-  "macro_f1": 0.7660997153602536,
+  "polarity_where_subject_right": 0.8931750741839762,
+  "macro_f1": 0.7619339849844137,
   "off_sheet_subjects": {},
   "accuracy_at_coverage": {
     "50%": {
@@ -29,10 +29,10 @@
     },
     "80%": {
       "claims": 366,
-      "accuracy": 0.8469945355191257,
+      "accuracy": 0.8497267759562842,
       "interval": [
-        0.8065241239920646,
-        0.8802563787961561
+        0.8094943349695036,
+        0.8826938883131125
       ]
     },
     "90%": {
@@ -54,7 +54,7 @@
   },
   "unreadable": 30,
   "model": "intfloat/multilingual-e5-large-instruct",
-  "scored_on": "DmlExecutionProvider",
+  "scored_on": "CPUExecutionProvider",
   "trained_on": "1c8f8454cb7e63a1",
   "threshold": 0.43,
   "thresholds": {

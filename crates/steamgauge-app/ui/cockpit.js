@@ -51,7 +51,7 @@ function setUpCockpit({ openGame, openSubject }) {
   page('cockpit', el('cockpit'), load);
 
   onWork((all) => {
-    busy = all.some((job) => job.task.kind !== 'fetch_model');
+    busy = all.some((job) => job.task.kind !== 'fetch_model' && job.state !== 'done');
     fetching = new Set(
       all
         .filter((job) => job.task.kind === 'fetch_model' && active(job))

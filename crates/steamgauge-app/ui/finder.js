@@ -4,6 +4,7 @@ import {
   facts,
   go,
   invoke,
+  language,
   make,
   page,
   roughly,
@@ -192,12 +193,14 @@ async function lookUp(appId) {
       `${whole.format(found.positive)} of ${whole.format(total)}`,
     ],
   ]);
-  set(
-    el('found-note'),
-    found.held
-      ? 'Already in your library. Downloading again picks up where the last download stopped.'
-      : `About ${whole.format(requests)} requests, ${roughly(requests * PACE_SECONDS)}.`,
-  );
+  let downloadNote = `About ${whole.format(requests)} requests, ${roughly(requests * PACE_SECONDS)}.`;
+  if (found.unfinished) {
+    downloadNote = 'Its last download is unfinished. Downloading again picks up where it stopped.';
+  } else if (found.held) {
+    downloadNote =
+      'Already in your library. Update on its page fetches only what changed. Downloading again fetches every review, and the game then has to be read again.';
+  }
+  set(el('found-note'), downloadNote);
   let settings = null;
   try {
     settings = await invoke('settings');
@@ -207,7 +210,9 @@ async function lookUp(appId) {
   set(
     el('found-then'),
     settings?.read_after_download
-      ? 'Once downloaded, every review is read. That can be changed in Settings.'
+      ? `Once downloaded, ${
+          settings.language ? `its ${language(settings.language)} reviews are` : 'every review is'
+        } read. That can be changed in Settings.`
       : 'Once downloaded, the game is ready to read from its page.',
   );
   el('found').hidden = false;

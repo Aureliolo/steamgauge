@@ -248,7 +248,7 @@ fn recount_needs_the_record_and_no_graph() {
 fn report_writes_one_page_that_names_the_game_and_quotes_a_review() {
     let dir = Dir::new();
     let library = read_library(dir.path());
-    let page = dir.path().join("page.html");
+    let page = dir.path().join("not-yet-there").join("page.html");
     let done = ran(
         dir.path(),
         &["report", "5", "--out", text(&library), "--to", text(&page)],

@@ -7,8 +7,7 @@ use std::{
 use anyhow::Result;
 use clap::{FromArgMatches as _, Parser, Subcommand, ValueEnum};
 use steamgauge_core::{
-    CrawlOptions, CrawlReport, DEFAULT_BATCH_SIZE, DEFAULT_SHARD_TARGET, SteamClient, StopReason,
-    crawl,
+    CrawlOptions, CrawlReport, DEFAULT_BATCH_SIZE, DEFAULT_SHARD_TARGET, SteamClient, crawl,
     figure_text::{percent, thousands},
 };
 
@@ -211,7 +210,7 @@ enum Command {
         #[arg(short, long, default_value = "data")]
         out: PathBuf,
         /// Reviews per forward pass.
-        #[arg(long, default_value_t = DEFAULT_BATCH_SIZE)]
+        #[arg(long, default_value_t = DEFAULT_BATCH_SIZE, value_parser = at_least_one)]
         batch_size: usize,
         /// Which encoder to embed with. A corpus records this, and vectors from two
         /// encoders are never compared.
@@ -245,7 +244,7 @@ enum Command {
         #[arg(long, default_value_t = 700)]
         reviews: usize,
         /// Reviews per batch file. Around forty is roughly a hundred and thirty claims.
-        #[arg(long, default_value_t = 40)]
+        #[arg(long, default_value_t = 40, value_parser = at_least_one)]
         batch_size: usize,
         /// Changing this draws a different sample. The same seed always draws the same one.
         #[arg(long, default_value_t = 1)]
@@ -286,7 +285,7 @@ enum Command {
         #[arg(long, default_value_t = 300)]
         claims: usize,
         /// Reviews per batch file.
-        #[arg(long, default_value_t = 40)]
+        #[arg(long, default_value_t = 40, value_parser = at_least_one)]
         batch_size: usize,
         /// Changing this draws a different sample. The same seed always draws the same one.
         #[arg(long, default_value_t = 1)]
@@ -314,7 +313,7 @@ enum Command {
         #[arg(long, default_value_t = 200)]
         claims: usize,
         /// Reviews per batch file.
-        #[arg(long, default_value_t = 40)]
+        #[arg(long, default_value_t = 40, value_parser = at_least_one)]
         batch_size: usize,
         /// Changing this draws a different sample. The same seed always draws the same one.
         #[arg(long, default_value_t = 1)]
@@ -338,7 +337,7 @@ enum Command {
         #[arg(long)]
         model_dir: Option<PathBuf>,
         /// Claims per forward pass, when `--by-neighbour`.
-        #[arg(long, default_value_t = 256)]
+        #[arg(long, default_value_t = 256, value_parser = at_least_one)]
         embed_batch: usize,
         /// Draw for these subjects only. With `--by-neighbour` the rest still vote against,
         /// so a draw for `licensing` alone is a draw for `licensing` and not for whatever
@@ -388,7 +387,7 @@ enum Command {
         #[arg(long, default_value_t = 0.1)]
         share: f64,
         /// Reviews per batch, as with the first draw.
-        #[arg(long, default_value_t = 35)]
+        #[arg(long, default_value_t = 35, value_parser = at_least_one)]
         batch_size: usize,
         /// Changing this asks about different reviews. The same seed asks about the same ones.
         #[arg(long, default_value_t = 1)]
@@ -526,7 +525,7 @@ enum Command {
         #[arg(long, default_value = "reference/claims")]
         reference: PathBuf,
         /// Reviews per batch file.
-        #[arg(long, default_value_t = 40)]
+        #[arg(long, default_value_t = 40, value_parser = at_least_one)]
         batch_size: usize,
     },
 
@@ -769,9 +768,10 @@ enum Command {
         #[arg(long)]
         model: Option<PathBuf>,
         /// Claims per batch. Lower it on a card with less than 2.5 GB of memory free.
-        #[arg(long, default_value_t = steamgauge_core::read::DEFAULT_READ_BATCH)]
+        #[arg(long, default_value_t = steamgauge_core::read::DEFAULT_READ_BATCH, value_parser = at_least_one)]
         batch_size: usize,
-        /// Count only reviews written in this language.
+        /// Count only reviews written in this language, by its Steam tag such as `english` or
+        /// `schinese`.
         #[arg(long)]
         language: Option<String>,
         /// How many of the reviews Steam shows first count as most helpful.
@@ -1101,7 +1101,8 @@ pub(crate) async fn run() -> Result<()> {
             card_share,
             afresh,
         } => {
-            let model_dir = ready_to_read(reader.as_deref(), model, &app_ids, &out).await?;
+            let (model_dir, unanswered) =
+                ready_to_read(reader.as_deref(), model, &app_ids, &out).await?;
             let options = read_options(
                 out,
                 top_helpful,
@@ -1111,7 +1112,14 @@ pub(crate) async fn run() -> Result<()> {
                 card_share,
                 afresh,
             );
-            run_read(&app_ids, &model_dir, &options)
+            let answered: Vec<u32> = app_ids
+                .into_iter()
+                .filter(|app_id| !unanswered.contains(app_id))
+                .collect();
+            if !answered.is_empty() {
+                run_read(&answered, &model_dir, &options)?;
+            }
+            left_out_of_the_read(&unanswered)
         }
         Command::Recount {
             app_ids,
@@ -1490,6 +1498,9 @@ fn run_report(app_ids: &[u32], out: &Path, to: &Path, examples: usize, seed: u64
     };
     let report = steamgauge_core::report::build(app_ids, &options)?;
     let page = steamgauge_core::html::render(&report);
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     std::fs::write(to, page.as_bytes())?;
 
     println!("report      {}", to.display());
@@ -2208,12 +2219,28 @@ async fn ready_to_read(
     model: Option<PathBuf>,
     app_ids: &[u32],
     out: &Path,
-) -> Result<PathBuf> {
+) -> Result<(PathBuf, Vec<u32>)> {
+    for &app_id in app_ids {
+        steamgauge_core::embed::latest_snapshot(out, app_id)?;
+    }
     let size = reader_size(reader)?;
     let model_dir = model.unwrap_or_else(|| size.home());
     fetch_reader(size, &model_dir).await?;
-    ask_the_store_where_unknown(app_ids, out).await?;
-    Ok(model_dir)
+    let unanswered = ask_the_store_where_unknown(app_ids, out).await?;
+    Ok((model_dir, unanswered))
+}
+
+fn left_out_of_the_read(unanswered: &[u32]) -> Result<()> {
+    if unanswered.is_empty() {
+        return Ok(());
+    }
+    let named: Vec<String> = unanswered.iter().map(u32::to_string).collect();
+    anyhow::bail!(
+        "not read: {}. The Steam store did not say whether it is played only in a headset. \
+         Run `steamgauge read {}` again later.",
+        named.join(", "),
+        named.join(" ")
+    )
 }
 
 fn run_read(
@@ -2585,6 +2612,14 @@ struct Asking<'a> {
     rejudge: bool,
     acceptable: bool,
     boundaries: &'a [(String, String)],
+}
+
+fn at_least_one(written: &str) -> std::result::Result<usize, String> {
+    match written.parse() {
+        Ok(0) => Err("give a batch size of 1 or more".to_owned()),
+        Ok(size) => Ok(size),
+        Err(error) => Err(format!("{written} is not a whole number ({error})")),
+    }
 }
 
 fn card_share(written: &str) -> std::result::Result<f64, String> {
@@ -4224,7 +4259,7 @@ fn captured_games(out: &Path) -> Vec<u32> {
         .collect()
 }
 
-async fn ask_the_store_where_unknown(app_ids: &[u32], out: &Path) -> Result<()> {
+async fn ask_the_store_where_unknown(app_ids: &[u32], out: &Path) -> Result<Vec<u32>> {
     let unknown: Vec<u32> = app_ids
         .iter()
         .copied()
@@ -4233,9 +4268,9 @@ async fn ask_the_store_where_unknown(app_ids: &[u32], out: &Path) -> Result<()> 
         })
         .collect();
     if unknown.is_empty() {
-        return Ok(());
+        return Ok(unknown);
     }
-    run_store_facts(&unknown, out, Path::new("reference/claims")).await
+    record_store_facts(&unknown, out, Path::new("reference/claims")).await
 }
 
 async fn run_store_facts(app_ids: &[u32], out: &Path, reference: &Path) -> Result<()> {
@@ -4249,9 +4284,21 @@ async fn run_store_facts(app_ids: &[u32], out: &Path, reference: &Path) -> Resul
     } else {
         app_ids.to_vec()
     };
+    let unanswered = record_store_facts(&wanted, out, reference).await?;
+    if !unanswered.is_empty() {
+        let named: Vec<String> = unanswered.iter().map(u32::to_string).collect();
+        anyhow::bail!(
+            "the store gave no answer for {}; nothing is recorded for them",
+            named.join(", ")
+        );
+    }
+    Ok(())
+}
+
+async fn record_store_facts(wanted: &[u32], out: &Path, reference: &Path) -> Result<Vec<u32>> {
     let client = steam_client(steamgauge_core::api::DEFAULT_PACE)?;
     let mut unanswered = Vec::new();
-    for &app_id in &wanted {
+    for &app_id in wanted {
         let Some(headset_only) = client.headset_only(app_id).await else {
             unanswered.push(app_id);
             continue;
@@ -4274,14 +4321,7 @@ async fn run_store_facts(app_ids: &[u32], out: &Path, reference: &Path) -> Resul
             }
         );
     }
-    if !unanswered.is_empty() {
-        let named: Vec<String> = unanswered.iter().map(u32::to_string).collect();
-        anyhow::bail!(
-            "the store gave no answer for {}; nothing is recorded for them",
-            named.join(", ")
-        );
-    }
-    Ok(())
+    Ok(unanswered)
 }
 
 #[cfg(debug_assertions)]
@@ -4352,6 +4392,12 @@ async fn run_crawl(app_id: u32, options: &CrawlOptions, pace: Duration) -> Resul
     }
 
     print_report(&mut std::io::stdout(), &mut std::io::stderr(), &report)?;
+    let game = options.out_dir.join(format!("appid={app_id}"));
+    if steamgauge_core::facts::Facts::load(&game).is_none()
+        && let Some(headset_only) = client.headset_only(app_id).await
+    {
+        steamgauge_core::facts::Facts { headset_only }.save(&game)?;
+    }
     refresh_updates(&client, app_id, &options.out_dir).await;
     Ok(())
 }
@@ -4399,10 +4445,10 @@ async fn run_sweep(app_id: u32, out: &Path, pace: Duration) -> Result<()> {
             .coverage()
             .map_or_else(|| "coverage not applicable".to_owned(), percent)
     );
-    if report.stop != StopReason::Exhausted {
+    if !report.complete {
         println!(
-            "  stopped      {}, so the tail past the watermark was not fully walked",
-            report.stop.as_str()
+            "  incomplete   Steam stopped serving before the last update was reached. Run the \
+             same command again to fetch the rest."
         );
     }
     println!("  elapsed      {}", elapsed(report.elapsed));
@@ -4476,9 +4522,9 @@ fn print_report(
     if report.shards_short > 0 {
         writeln!(
             err,
-            "\nwarning: {} window(s) stayed short of Valve's own count after every attempt \
-             and were left unfinished rather than counted. Run the same command again to \
-             walk them.",
+            "\nwarning: {} window(s) stayed short of Valve's own count after every attempt. \
+             What they served is kept and counted. Run the same command again to \
+             walk them once more.",
             thousands(report.shards_short as u64)
         )?;
     } else if !report.complete {

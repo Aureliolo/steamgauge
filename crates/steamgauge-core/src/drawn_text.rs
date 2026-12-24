@@ -3,11 +3,10 @@ use std::path::{Path, PathBuf};
 
 use crate::Result;
 use crate::capture::ReviewFacts;
-use crate::claims::{
-    censored_runs, claims_of, holds_words, is_not_a_claim, same_words, spans, words_at,
-};
+use crate::claims::{censored_runs, claims_of, holds_words, is_not_a_claim, same_words, spans};
 use crate::claimset::{
-    ClaimLabel, Cut, CutSpans, DrawnClaim, DrawnReview, KeptReview, REVIEWS, kept_reviews, reads_at,
+    ClaimLabel, Cut, CutSpans, DrawnClaim, DrawnReview, KeptReview, REVIEWS, cut_at, kept_reviews,
+    reads_at,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -156,21 +155,19 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
     };
     let cuts: CutSpans = kept
         .iter()
-        .map(|(id, review)| {
-            let cut = Cut {
-                text: review.text.clone(),
-                ..Cut::default()
-            };
-            (id.clone(), cut)
-        })
+        .map(|(id, review)| (id.clone(), Cut::of(&review.text)))
         .collect();
+    let mut recut: HashMap<String, BTreeSet<(u32, u32)>> = HashMap::new();
     let mut listed: HashMap<String, BTreeSet<(u32, u32)>> = HashMap::new();
     let mut tidied: HashMap<String, BTreeSet<(u32, u32, u32, u32)>> = HashMap::new();
     for file in label_files(game)? {
         for (label, claim) in &file.labels {
-            let (Some(claim), Some(review)) = (claim, kept.get(&label.review_id)) else {
+            let Some(claim) = claim else {
                 continue;
             };
+            if !kept.contains_key(&label.review_id) {
+                continue;
+            }
             let drawn_at = (claim.start, claim.end);
             let at = (label.start, label.end);
             if !reads_at(&cuts, label, &claim.text, drawn_at) {
@@ -178,14 +175,15 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
                     .entry(label.review_id.clone())
                     .or_default()
                     .insert(at);
-            } else if drawn_at != at
-                && let Some(words) = words_at(&review.text, label.start, label.end)
-                && words != at
-            {
-                tidied
-                    .entry(label.review_id.clone())
-                    .or_default()
-                    .insert((at.0, at.1, words.0, words.1));
+            } else if let Some(words) = cut_at(&cuts, label) {
+                if words != at {
+                    tidied
+                        .entry(label.review_id.clone())
+                        .or_default()
+                        .insert((at.0, at.1, words.0, words.1));
+                }
+            } else {
+                recut.entry(label.review_id.clone()).or_default().insert(at);
             }
         }
     }
@@ -197,6 +195,9 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
             fact.text_bytes = review.text.len();
             fact.censored = censored_runs(&review.text);
             fact.other_words = listed
+                .remove(&fact.review_id)
+                .map_or_default(|spans| spans.into_iter().collect());
+            fact.recut = recut
                 .remove(&fact.review_id)
                 .map_or_default(|spans| spans.into_iter().collect());
             fact.tidied = tidied
@@ -1145,6 +1146,28 @@ mod tests {
             [],
             "labels drawn at their own bytes are not recut"
         );
+    }
+
+    #[test]
+    fn review_facts_list_the_labels_on_spans_the_splitter_no_longer_cuts() {
+        let dir = crate::tempdir::Dir::new();
+        let found = a_game_with_one_label(
+            dir.path(),
+            "The combat is superb. The port is broken.",
+            "The combat is superb. The port is broken.",
+            (0, 41),
+            (0, 41),
+        );
+        assert_eq!(found[0].recut, [(0, 41)]);
+        assert!(found[0].other_words.is_empty() && found[0].tidied.is_empty());
+    }
+
+    #[test]
+    fn a_label_drawn_with_a_comma_after_its_words_is_published_at_the_words() {
+        let dir = crate::tempdir::Dir::new();
+        let found =
+            a_game_with_one_label(dir.path(), "Fun to Play,", "Fun to Play,", (0, 12), (0, 12));
+        assert_eq!(found[0].tidied, [(0, 12, 0, 11)]);
     }
 
     fn a_game_with_one_label(

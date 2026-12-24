@@ -855,6 +855,7 @@ pub struct ReviewFacts {
     pub text_bytes: usize,
     pub censored: Vec<(u32, u32)>,
     pub other_words: Vec<(u32, u32)>,
+    pub recut: Vec<(u32, u32)>,
     pub tidied: Vec<(u32, u32, u32, u32)>,
 }
 
@@ -953,6 +954,7 @@ pub fn facts_for<S: std::hash::BuildHasher + Sync>(
                     text_bytes: text.len(),
                     censored: Vec::new(),
                     other_words: Vec::new(),
+                    recut: Vec::new(),
                     tidied: Vec::new(),
                 },
             ));

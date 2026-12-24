@@ -113,6 +113,20 @@ function speed(job) {
   }
 }
 
+const REPEATED = new Set([
+  'download',
+  'update',
+  'read',
+  'recount',
+  'prepare',
+  'write',
+  'check',
+  'fetch_model',
+]);
+
+const underWay = (task) =>
+  board.some((job) => active(job) && JSON.stringify(job.task) === JSON.stringify(task));
+
 function jobAction(job) {
   if (job.state === 'running') {
     return button('Stop', 'quiet-button small', () => stop(job.id));
@@ -127,6 +141,13 @@ function jobAction(job) {
     return button('Open the folder', 'quiet-button small', () =>
       invoke('open_report', { id: job.id }),
     );
+  }
+  if (
+    (job.state === 'failed' || job.state === 'stopped') &&
+    REPEATED.has(job.task.kind) &&
+    !underWay(job.task)
+  ) {
+    return button('Try again', 'quiet-button small', () => queue(job.task));
   }
   return null;
 }

@@ -65,7 +65,8 @@ steamgauge read [OPTIONS] <APP_IDS>...
   place of the size's own.
 - `--batch-size <BATCH_SIZE>`: Claims per batch. Lower it on a card with less than 2.5 GB of memory
   free. Default: `256`.
-- `--language <LANGUAGE>`: Count only reviews written in this language.
+- `--language <LANGUAGE>`: Count only reviews written in this language, by its Steam tag such as
+  `english` or `schinese`.
 - `--top-helpful <TOP_HELPFUL>`: How many of the reviews Steam shows first count as most helpful.
   Default: `50`.
 - `--depth <DEPTH>`: How closely to read. `shallow` is faster. One of `deep` or `shallow`. Default:
