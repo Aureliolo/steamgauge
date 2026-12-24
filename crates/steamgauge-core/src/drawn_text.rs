@@ -162,9 +162,12 @@ pub fn kept_facts<S: std::hash::BuildHasher>(
     let mut tidied: HashMap<String, BTreeSet<(u32, u32, u32, u32)>> = HashMap::new();
     for file in label_files(game)? {
         for (label, claim) in &file.labels {
-            let (Some(claim), Some(review)) = (claim, kept.get(&label.review_id)) else {
+            let Some(claim) = claim else {
                 continue;
             };
+            if !kept.contains_key(&label.review_id) {
+                continue;
+            }
             let drawn_at = (claim.start, claim.end);
             let at = (label.start, label.end);
             if !reads_at(&cuts, label, &claim.text, drawn_at) {
