@@ -411,7 +411,8 @@ Where an update of SteamGauge stands, or what keeps this copy from updating itse
 ### `update_now`
 
 Updates SteamGauge to the newest release once its build provenance verifies, then restarts it. The
-next call reaches the new version.
+next call reaches the new version. While work someone started is queued or running it installs
+nothing, and update_state says why.
 
 ### `show_update_file`
 

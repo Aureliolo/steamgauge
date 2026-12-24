@@ -52,7 +52,7 @@ impl Asked {
             Ok(latest) => Self {
                 at: now,
                 answered: Some(now),
-                latest,
+                latest: Some(latest),
             },
             Err(_) => Self { at: now, ..self },
         }
@@ -141,7 +141,7 @@ fn version_in(location: &str) -> Option<semver::Version> {
 }
 
 /// # Errors
-pub async fn latest(page: &str) -> Result<Option<String>> {
+pub async fn latest(page: &str) -> Result<String> {
     let response = crate::http::builder()
         .user_agent(concat!("steamgauge/", env!("CARGO_PKG_VERSION")))
         .redirect(reqwest::redirect::Policy::none())
@@ -151,14 +151,17 @@ pub async fn latest(page: &str) -> Result<Option<String>> {
         .head(page)
         .send()
         .await?;
-    Ok(response
-        .status()
+    let status = response.status();
+    status
         .is_redirection()
         .then(|| response.headers().get(reqwest::header::LOCATION))
         .flatten()
         .and_then(|location| location.to_str().ok())
         .and_then(version_in)
-        .map(|found| found.to_string()))
+        .map(|found| found.to_string())
+        .ok_or(crate::Error::NewestReleaseUnnamed {
+            status: status.as_u16(),
+        })
 }
 
 #[cfg(test)]
@@ -366,10 +369,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_answer_that_is_not_a_redirect_names_no_release() {
-        let (_server, page) =
-            release_page(stand_in::Answer::status(200).header("Location", &tag_page("v1.0.0")));
-        assert_eq!(latest(&page).await.unwrap(), None);
+    async fn an_answer_that_names_no_release_is_a_failed_question() {
+        let before = Asked {
+            at: 900_000,
+            answered: Some(900_000),
+            ..heard("0.2.0")
+        };
+        for answer in [
+            stand_in::Answer::status(200).header("Location", &tag_page("v1.0.0")),
+            stand_in::Answer::status(429),
+            stand_in::Answer::status(503),
+            stand_in::Answer::status(302).header("Location", "https://github.com/login"),
+        ] {
+            let (_server, page) = release_page(answer);
+            latest(&page).await.unwrap_err();
+            let asked = before.clone().ask(&page, 1_000_000).await;
+            assert_eq!(asked.latest, before.latest);
+            assert!(!asked.reached());
+        }
     }
 
     #[test]

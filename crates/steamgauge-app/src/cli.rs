@@ -1644,10 +1644,7 @@ async fn run_update() -> Result<()> {
         || newer_version::LATEST.to_owned(),
         |origin| format!("{origin}/latest"),
     );
-    let latest = newer_version::latest(&page)
-        .await?
-        .as_deref()
-        .and_then(newer_version::version);
+    let latest = newer_version::version(&newer_version::latest(&page).await?);
     let Some(version) = latest.filter(|latest| latest.cmp_precedence(&running).is_gt()) else {
         println!("SteamGauge {running} is the newest release");
         return Ok(());
@@ -1668,7 +1665,15 @@ async fn run_update() -> Result<()> {
         Step::Verifying => println!("  verifying its build provenance"),
         Step::Installing => println!("  installing"),
     };
-    match update::run(&Folders::under(&local), &version, false, &mut tell).await {
+    match update::run(
+        &Folders::under(&local),
+        &version,
+        false,
+        &|| None,
+        &mut tell,
+    )
+    .await
+    {
         Ok(Then::Exit) => {
             println!("\nThe setup program is installing {version} once this copy has closed.");
         }
