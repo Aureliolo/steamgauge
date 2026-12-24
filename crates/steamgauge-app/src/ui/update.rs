@@ -7,7 +7,7 @@ use steamgauge_core::{
 };
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
-use super::work::{EVERY, Meter, left};
+use super::work::{EVERY, Meter, Work, left};
 use crate::update::{self as updater, Folders, Step, Stop, Then};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -136,6 +136,10 @@ pub(super) fn tidy(app: &AppHandle) {
 }
 
 async fn update(app: &AppHandle, updating: &Updating) -> Result<(), Stop> {
+    let held_up = || app.state::<Work>().holds_up_an_update();
+    if let Some(why) = held_up() {
+        return Err(Stop::new(why));
+    }
     let config = app.path().app_config_dir().map_err(Stop::new)?;
     let asked = Asked::load(&config).ask(LATEST, super::now_unix()).await;
     let _ = asked.save(&config);
@@ -171,7 +175,7 @@ async fn update(app: &AppHandle, updating: &Updating) -> Result<(), Stop> {
         Step::Verifying => updating.set(app, Progress::Verifying),
         Step::Installing => updating.set(app, Progress::Installing),
     };
-    match updater::run(&folders, &version, true, &mut tell).await? {
+    match updater::run(&folders, &version, true, &held_up, &mut tell).await? {
         Then::Exit => app.exit(0),
         Then::Restart => app.restart(),
     }

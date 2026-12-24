@@ -261,8 +261,11 @@ in thirty.
   when About lists it. `opened-version.json` keeps the last two versions the app opened as.
 - The window opens SteamGauge's own pages by their exact addresses only. Every other address it
   opens is a Steam page or a release page.
-- **An update writes `verified-install.json` before installing.** About calls a build checked
-  only where that record names the running version.
+- **An update writes `verified-install.json` before installing.** It keeps the running version's
+  record beside the new one. About calls a build checked only where a record names the running
+  version.
+- Update now installs nothing while work the person started is queued or running, and looks again
+  right before it installs.
 - About lists dependencies from the `THIRD-PARTY-NOTICES.txt` beside the program and opens that
   file in the system's viewer.
 - **Below 1.0**, a release that renames a command, tool, option or setting raises the minor
