@@ -266,7 +266,8 @@ looks.
 ### `queue`
 
 Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model
-downloads and exports to a given path. Returns their ids at once. `work` shows how they go.
+downloads and exports to a given path, which must be a full one. Returns their ids at once. `work`
+shows how they go.
 
 - `tasks`, required: The jobs to start. Jobs that share the network, the graphics card or the disk
   run one after another, in the order given.

@@ -746,8 +746,8 @@ fn entries() -> Vec<Entry> {
         tool(
             "queue",
             Changes,
-            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports to a given path. Returns their ids at once. `work` shows how they go.",
-            |app, Tasks { tasks }| off_thread(move || work::queue(app.clone(), tasks)),
+            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports to a given path, which must be a full one. Returns their ids at once. `work` shows how they go.",
+            |app, Tasks { tasks }| off_thread_trying(move || work::queue(app.clone(), tasks)),
         ),
         tool(
             "queue_reads",

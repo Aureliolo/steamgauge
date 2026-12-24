@@ -250,11 +250,17 @@ in thirty.
 - **An update never closes an assistant's `steamgauge mcp`**, which keeps its version's tools until
   restarted. On Windows the setup moves files still in use aside into `replaced`.
 - **HTTP** answers on 127.0.0.1 behind a 256-bit bearer token. It refuses any `Origin` header and
-  any `Host` but `127.0.0.1` or `localhost`.
+  any `Host` but `127.0.0.1` or `localhost`. A new token on the same port is taken up by the server
+  already listening, and each request is checked against it.
+- **An export is queued only to a full path**, since a relative one would be taken from the app's
+  working folder.
 - **Clients are rows of one table** (`clients.rs`), each from that client's own documentation of
-  its user-wide file.
+  its user-wide file. On Windows, Claude Desktop installed as a package opens its own copy under
+  `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude` where that copy exists, so that file
+  is the one read and written.
 - **Writing keeps the rest of the file.** JSON with comments goes through `jsonc-parser`, TOML
-  through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style.
+  through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style. A
+  symbolic link stays one, its target taking the change, and a file keeps its mode.
 - **Every write is checked**: a strict parser reads both texts, and the new must be the old plus
   the entry. A file that does not parse is refused.
 - Claude Code rewrites its own file while it runs, so it is changed through `claude mcp add
