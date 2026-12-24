@@ -462,12 +462,12 @@ fn remove_from_each(library: &Path, games: &[u32], what: Removal) -> Vec<Spared>
     games
         .iter()
         .filter_map(|&app_id| {
-            remove_from_game(library, app_id, what)
-                .err()
-                .map(|failure| Spared {
-                    app_id,
-                    why: failure.to_string(),
-                })
+            let removed = remove_from_game(library, app_id, what);
+            super::library_facts::forget(app_id);
+            removed.err().map(|failure| Spared {
+                app_id,
+                why: failure.to_string(),
+            })
         })
         .collect()
 }
@@ -706,6 +706,34 @@ mod tests {
                 other: 0
             }
         );
+    }
+
+    #[test]
+    fn a_game_is_measured_again_once_room_is_freed_in_it() {
+        let scratch = Scratch::new("measured-again");
+        game(&scratch.0);
+        std::fs::write(
+            scratch.0.join("appid=7/snapshot=200/crawl.json"),
+            serde_json::json!({
+                "app_id": 7,
+                "name": "Seven",
+                "review_score_desc": "Positive",
+                "rows_unique": 10,
+                "valve_total_reviews": 12,
+                "valve_total_positive": 9,
+                "valve_total_negative": 3,
+                "snapshot_unix": 200,
+                "shards": 1,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let held = || crate::ui::library_facts::game(&scratch.0, 7).unwrap().bytes;
+        for what in [Removal::Earlier, Removal::Partial] {
+            let before = held();
+            assert_eq!(remove_from_each(&scratch.0, &[7], what), Vec::new());
+            assert!(held() < before, "{what:?}");
+        }
     }
 
     #[test]

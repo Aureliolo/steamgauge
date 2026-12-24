@@ -459,6 +459,7 @@ pub(super) struct Overview {
     pub new_on_steam: Vec<NewOnSteam>,
     pub checked: i64,
     pub moves: Vec<GameMove>,
+    pub moves_total: usize,
     pub recommended: Vec<GameShift>,
     pub since: super::since::Lately,
     pub machine: Machine,
@@ -467,6 +468,20 @@ pub(super) struct Overview {
 
 const MOVES_SHOWN: usize = 12;
 
+fn biggest(mut moves: Vec<GameMove>) -> (Vec<GameMove>, usize) {
+    moves.sort_by(|left, right| {
+        right
+            .moved
+            .shift
+            .z
+            .abs()
+            .total_cmp(&left.moved.shift.z.abs())
+    });
+    let total = moves.len();
+    moves.truncate(MOVES_SHOWN);
+    (moves, total)
+}
+
 fn overview_of(app: &AppHandle) -> Overview {
     let library = library_facts::library(&library_dir(app));
     let rows = rows_of(app, &library);
@@ -474,7 +489,7 @@ fn overview_of(app: &AppHandle) -> Overview {
         app_id: row.app_id,
         name: row.name.clone(),
     };
-    let mut moves: Vec<GameMove> = rows
+    let moves: Vec<GameMove> = rows
         .iter()
         .filter_map(|row| row.recent.as_ref().map(|recent| (row, recent)))
         .flat_map(|(row, recent)| {
@@ -488,15 +503,7 @@ fn overview_of(app: &AppHandle) -> Overview {
             })
         })
         .collect();
-    moves.sort_by(|left, right| {
-        right
-            .moved
-            .shift
-            .z
-            .abs()
-            .total_cmp(&left.moved.shift.z.abs())
-    });
-    moves.truncate(MOVES_SHOWN);
+    let (moves, moves_total) = biggest(moves);
     let mut recommended: Vec<GameShift> = rows
         .iter()
         .filter_map(|row| {
@@ -549,6 +556,7 @@ fn overview_of(app: &AppHandle) -> Overview {
         new_on_steam,
         checked: SteamTotals::load(&library_dir(app)).checked,
         moves,
+        moves_total,
         recommended,
         since: super::since::lately(app, &rows),
         machine: machine(app),
@@ -813,6 +821,35 @@ pub(super) fn file_safe(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_subjects_that_moved_are_all_counted_though_only_the_biggest_are_sent() {
+        let moved = (1..=20)
+            .map(|at| GameMove {
+                app_id: at,
+                name: String::new(),
+                from: String::new(),
+                to: String::new(),
+                since: String::new(),
+                moved: steamgauge_core::moves::Move {
+                    subject: "bugs",
+                    label: "Bugs",
+                    side: steamgauge_core::moves::Side::Complaint,
+                    shift: steamgauge_core::moves::Shift {
+                        before: 0.1,
+                        recent: 0.2,
+                        before_reviews: 300,
+                        recent_reviews: 100,
+                        z: -f64::from(at),
+                    },
+                },
+            })
+            .collect();
+        let (sent, total) = biggest(moved);
+        assert_eq!(total, 20);
+        assert_eq!(sent.len(), MOVES_SHOWN);
+        assert_eq!(sent[0].app_id, 20);
+    }
 
     #[test]
     fn a_model_is_on_this_computer_only_when_nothing_is_left_to_fetch() {

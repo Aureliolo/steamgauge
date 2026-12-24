@@ -647,12 +647,13 @@ ol.updates-list li {
 table.categories {
   width: 100%;
   font-size: 0.95rem;
-  border-collapse: collapse;
+  border-spacing: 0;
+  border-collapse: separate;
 }
 
 table.categories th,
 table.categories td {
-  padding: 0.6rem 0.9rem;
+  padding: 0.6rem 0.7rem;
   vertical-align: middle;
   text-align: left;
   border-bottom: 1px solid var(--line);
@@ -667,6 +668,7 @@ table.categories :where(thead) th {
   color: var(--ink-faint);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  vertical-align: bottom;
   background: var(--card);
   border-bottom: 1px solid var(--line-strong);
 }
@@ -683,6 +685,10 @@ table.categories .num {
   white-space: nowrap;
 }
 
+table.categories thead th.num {
+  white-space: normal;
+}
+
 button.sort {
   display: inline-flex;
   gap: 0.3rem;
@@ -690,6 +696,7 @@ button.sort {
   padding: 0;
   font: inherit;
   color: inherit;
+  text-align: inherit;
   text-transform: inherit;
   letter-spacing: inherit;
   background: none;
@@ -776,7 +783,7 @@ button.disclose[aria-expanded="true"] .chevron {
 
 .bar-cell {
   position: relative;
-  min-width: 11rem;
+  min-width: 9.5rem;
 }
 
 .bar-cell .bar,
@@ -787,9 +794,9 @@ button.disclose[aria-expanded="true"] .chevron {
 
 .bar-cell .bar {
   position: absolute;
-  right: 0.9rem;
+  right: 0.7rem;
   bottom: 0.35rem;
-  left: 0.9rem;
+  left: 0.7rem;
   height: 3px;
 }
 
@@ -824,9 +831,9 @@ ul.languages .bar::before {
 
 .said .mix {
   position: absolute;
-  right: 0.9rem;
+  right: 0.7rem;
   bottom: 0.35rem;
-  left: 0.9rem;
+  left: 0.7rem;
   display: flex;
   height: 3px;
   overflow: hidden;
@@ -855,7 +862,7 @@ ul.languages .bar::before {
 }
 
 .said .count {
-  margin-left: 0.5rem;
+  display: block;
   font-size: 0.8rem;
   color: var(--ink-faint);
 }
@@ -1236,7 +1243,7 @@ table.who tr.too-few td {
   color: var(--ink-faint);
 }
 
-h4:not(.side) {
+h4:where(:not(.side)) {
   margin: 1.5rem 0 0.4rem;
   font-size: 1.05rem;
 }

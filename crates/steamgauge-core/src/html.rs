@@ -708,7 +708,7 @@ fn over_time(out: &mut String, app: &AppReport) {
         .iter()
         .enumerate()
         .filter_map(|(index, month)| {
-            let share = month.positive_share()?;
+            let share = month.positive_share_if_enough()?;
             #[expect(
                 clippy::cast_precision_loss,
                 reason = "a corpus spans hundreds of months at most"
@@ -746,13 +746,19 @@ fn month_targets(out: &mut String, months: &[Month], step: f64) {
         let _ = writeln!(
             out,
             "<rect class=\"hit\" x=\"{x:.2}\" y=\"0\" width=\"{:.2}\" height=\"{HEIGHT:.0}\">\
-             <title>{}: {} reviews, {} recommended</title></rect>",
+             <title>{}: {} {}, {}</title></rect>",
             step.max(0.5),
             escape(&crate::time::month_name(&month.label)),
             thousands(month.reviews),
-            month
-                .positive_share()
-                .map_or_else(|| "no".to_owned(), percent)
+            if month.reviews == 1 {
+                "review"
+            } else {
+                "reviews"
+            },
+            month.positive_share_if_enough().map_or_else(
+                || "too few to carry a rate".to_owned(),
+                |share| format!("{} recommended", percent(share))
+            )
         );
     }
 }
@@ -1299,8 +1305,7 @@ fn bias_cell(out: &mut String, factor: Option<f64>) {
 }
 
 fn polarity_cell(out: &mut String, category: &SubjectCount) {
-    let said = category.praised + category.criticised + category.mixed;
-    if said == 0 {
+    if category.mention_reviews == 0 {
         let _ = write!(
             out,
             "<td class=\"num\" data-value=\"-1\">{}</td>",
@@ -1309,7 +1314,7 @@ fn polarity_cell(out: &mut String, category: &SubjectCount) {
         return;
     }
 
-    let share = |part: u64| share_of(part, said);
+    let share = |part: u64| share_of(part, category.mention_reviews);
     let (praise, gripe, both) = (
         share(category.praised),
         share(category.criticised),
@@ -1747,12 +1752,12 @@ fn why_it_declines(out: &mut String, app: &AppReport, total: u64) {
 
     say(
         &app.reading.unread_languages,
-        "{share} of them are in a language the reader declines every claim in ({names}), which \
+        "{share} of the reviews held are in a language the reader declines every claim in ({names}), which \
          has too few labels.</p>",
     );
     say(
         &app.reading.strict_languages,
-        "{share} are in a language the reader has to be surer about than English before it \
+        "{share} of the reviews held are in a language the reader has to be surer about than English before it \
          answers ({names}), so it declines more of them. These need more labels.</p>",
     );
 }
@@ -1774,7 +1779,7 @@ fn languages(out: &mut String, app: &AppReport) {
     out.push_str("<h3>What language it was said in</h3>\n");
     let _ = writeln!(
         out,
-        "<p class=\"note\">{} of these reviews are not in English. Steam shows each visitor \
+        "<p class=\"note\">{} of the reviews held are not in English. Steam shows each visitor \
          reviews in their own language first.</p>",
         percent(not_english)
     );
@@ -3925,17 +3930,35 @@ mod tests {
     }
 
     #[test]
-    fn the_polarity_column_divides_by_every_review_that_judged_the_subject() {
+    fn the_polarity_column_divides_by_every_review_raising_the_subject() {
         let category = SubjectCount {
             praised: 2,
             criticised: 1,
             mixed: 1,
-            ..a_category("bugs", "Bugs and crashes", 0, 0)
+            ..a_category("bugs", "Bugs and crashes", 8, 0)
         };
         let mut out = String::new();
         polarity_cell(&mut out, &category);
-        assert!(out.contains("50% praise"), "{out}");
-        assert!(out.contains("25% complaint, 25% both"), "{out}");
+        assert!(out.contains("25% praise"), "{out}");
+        assert!(out.contains("13% complaint, 13% both"), "{out}");
+    }
+
+    #[test]
+    fn a_month_with_too_few_reviews_has_no_share_on_the_chart() {
+        let mut report = sample_report("It crashes.");
+        report.apps[0].reading.months = vec![
+            calendar("2024-01", 30, 15, vec![0, 0]),
+            calendar("2024-02", 1, 1, vec![0, 0]),
+            calendar("2024-03", 40, 10, vec![0, 0]),
+        ];
+        let page = render(&report);
+        let line = between(&page, "<polyline class=\"share\" points=\"", "\"");
+        assert_eq!(line.matches(',').count(), 2, "{line}");
+        assert!(
+            page.contains("1 review, too few to carry a rate</title>"),
+            "{page}"
+        );
+        assert!(page.contains("30 reviews, 50% recommended</title>"));
     }
 
     #[test]
@@ -3987,6 +4010,7 @@ mod tests {
             page.contains("declines every claim in"),
             "the page shows the decline and never says it is the labels"
         );
+        assert!(page.contains("of the reviews held are in a language the reader declines"));
         assert!(
             page.contains("Indonesian"),
             "the page will not say which language it cannot read"
@@ -4008,6 +4032,7 @@ mod tests {
             page.contains("surer about than English"),
             "a corpus weighted to the languages the reader is least sure in is not told so"
         );
+        assert!(page.contains("of the reviews held are in a language the reader has to be surer"));
         assert!(
             page.contains("These need more labels"),
             "the page names the cause and not the work it asks for"
@@ -4381,7 +4406,7 @@ mod tests {
     #[test]
     fn the_languages_say_how_much_is_not_english_and_each_bar_is_against_the_largest() {
         let page = render(&sample_report("ordinary text"));
-        assert!(page.contains("40% of these reviews are not in English"));
+        assert!(page.contains("40% of the reviews held are not in English"));
         let languages = between(&page, "<ul class=\"languages\">", "</ul>");
         assert!(languages.contains("English</span><span class=\"bar\" style=\"--fill:1.0000\""));
         assert!(

@@ -339,6 +339,12 @@ const PROBE = `(function () {
   return wrong;
 })()`;
 
+const ON_A_DESK = `(function () {
+  return Array.prototype.every.call(document.querySelectorAll('table.categories'),
+    function (table) { return table.scrollWidth <= table.parentElement.clientWidth; })
+    ? [] : ['the subjects table is wider than its box on a desktop, which hides its last column'];
+})()`;
+
 const ON_A_PHONE = `(function () {
   var wrong = [];
   var check = function (claim, ok) { if (!ok) { wrong.push(claim); } };
@@ -559,6 +565,13 @@ try {
     deviceScaleFactor: 1,
     height: 900,
     mobile: false,
+    width: 1280,
+  });
+  const desk = await evaluate(ON_A_DESK);
+  await send('Emulation.setDeviceMetricsOverride', {
+    deviceScaleFactor: 1,
+    height: 900,
+    mobile: false,
     width: 420,
   });
   const phone = await evaluate(ON_A_PHONE);
@@ -592,7 +605,7 @@ try {
   const quiet = await evaluate(WITHOUT_SCRIPTING);
 
   socket.close();
-  const threw = [answer, phone, ink, paper, quiet].find((r) => r.result?.exceptionDetails);
+  const threw = [answer, desk, phone, ink, paper, quiet].find((r) => r.result?.exceptionDetails);
   if (threw) {
     console.error('the page threw while being checked:');
     console.error(
@@ -605,6 +618,7 @@ try {
         : [`the page fetched ${fetched.length} thing(s): ${fetched.slice(0, 5).join(', ')}`]
     )
       .concat(answer.result.result.value)
+      .concat(desk.result.result.value)
       .concat(phone.result.result.value)
       .concat(ink.result.result.value)
       .concat(paper.result.result.value)

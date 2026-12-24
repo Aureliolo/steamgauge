@@ -137,6 +137,12 @@ const PROBE = `(async function () {
   check('the cockpit does not show what moved', $('#moves').children.length === 2);
   check('a complaint that rose is not marked as bad news', $('#moves .move.complaint.up') !== null);
   check('a share recommending that fell is not marked as bad news', $('#moves .move.recommended.down') !== null);
+  window.__stub.moved(20);
+  await pause(300);
+  check('the subjects that moved are not counted past the ones the cockpit is sent',
+    /and 12 more subjects that moved/.test($('#moves').textContent));
+  window.__stub.moved(null);
+  await pause(300);
   check('the cockpit does not list the models', $('#models').children.length === 4);
   check('the cockpit does not link the readers\\' agreement to the accuracy page',
     document.querySelectorAll('#models a.accuracy-link').length === 2 &&
@@ -894,6 +900,28 @@ const PROBE = `(async function () {
     called('queue').some(function (call) {
       return call.args.tasks.some(function (t) { return t.kind === 'prepare' && t.app_id === 1; }); }) &&
     !shown('write-offer'));
+  var boardAsked = await window.__TAURI__.core.invoke('work');
+  var prepared = boardAsked[boardAsked.length - 1];
+  var preparedThen = async function (state, writing) {
+    var jobs = boardAsked.slice(0, -1).concat(Object.assign({}, prepared, { state: state }));
+    if (writing) {
+      jobs.push(Object.assign({}, prepared, { id: 9999, state: writing, task: { app_id: 1, kind: 'write' } }));
+    }
+    window.__stub.board(jobs);
+    await pause();
+    return shown('write-offer');
+  };
+  check('a preparation that failed does not bring the offer to write back', await preparedThen('failed'));
+  check('a paragraph waiting to be written is offered again', !(await preparedThen('done', 'queued')));
+  check('a paragraph being written is offered again', !(await preparedThen('done', 'running')));
+  window.__stub.unwritten();
+  await pause(300);
+  check('a page drawn while a paragraph is written offers to write it', !shown('write-offer'));
+  check('a paragraph that failed to be written is not offered again', await preparedThen('done', 'failed'));
+  await preparedThen('done', 'running');
+  check('a paragraph stopped while being written is not offered again', await preparedThen('done', 'stopped'));
+  window.__stub.board(boardAsked);
+  await pause();
   $('#game-since .since-move .link').click();
   await pause(300);
   check('a subject that moved since does not open onto its points', shown('evidence') &&
