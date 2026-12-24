@@ -3066,7 +3066,7 @@ mod tests {
         let dir = steamgauge_stand_ins::tempdir::Dir::new();
         let before = || super::super::cockpit::SteamTotals {
             checked: 5,
-            games: std::collections::HashMap::from([(7, 100)]),
+            games: HashMap::from([(7, 100)]),
         };
 
         let silent = Server::new(|_| Answer::hang_up());
