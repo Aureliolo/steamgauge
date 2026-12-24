@@ -382,7 +382,7 @@ mod tests {
             stand_in::Answer::status(302).header("Location", "https://github.com/login"),
         ] {
             let (_server, page) = release_page(answer);
-            assert!(latest(&page).await.is_err());
+            latest(&page).await.unwrap_err();
             let asked = before.clone().ask(&page, 1_000_000).await;
             assert_eq!(asked.latest, before.latest);
             assert!(!asked.reached());
