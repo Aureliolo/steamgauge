@@ -905,7 +905,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "update_now",
             Changes,
-            "Updates SteamGauge to the newest release once its build provenance verifies, then restarts it. The next call reaches the new version.",
+            "Updates SteamGauge to the newest release once its build provenance verifies, then restarts it. The next call reaches the new version. While work someone started is queued or running it installs nothing, and update_state says why.",
             |app, Nothing {}| off_thread(move || update::update_now(app)),
         ),
         tool(

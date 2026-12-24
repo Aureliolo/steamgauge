@@ -482,6 +482,18 @@ impl Work {
         self.lock().jobs.clone()
     }
 
+    pub(super) fn holds_up_an_update(&self) -> Option<String> {
+        self.lock()
+            .jobs
+            .iter()
+            .any(|job| !job.background && matches!(job.state, State::Queued | State::Running))
+            .then(|| {
+                "updating restarts SteamGauge, which would stop the work in progress. Update once \
+                 that is done or stopped"
+                    .to_owned()
+            })
+    }
+
     pub(super) fn hold(&self, games: &[u32]) -> (Removing<'_>, Vec<(u32, String)>) {
         let mut board = self.lock();
         let mut held = Vec::new();
@@ -1995,6 +2007,20 @@ mod tests {
 
     fn job(work: &Work, id: u64) -> Job {
         work.jobs().into_iter().find(|job| job.id == id).unwrap()
+    }
+
+    #[test]
+    fn work_the_person_started_holds_up_an_update_until_it_ends() {
+        let work = Work::default();
+        assert_eq!(work.holds_up_an_update(), None);
+        put(&work, Task::Check, true);
+        assert_eq!(work.holds_up_an_update(), None);
+        put(&work, Task::Download { app_id: 7 }, false);
+        assert!(work.holds_up_an_update().is_some(), "queued");
+        let (id, _, _) = work.take(Lane::Network).unwrap();
+        assert!(work.holds_up_an_update().is_some(), "running");
+        work.lock().end(id, &Err("no route".to_owned()), 0);
+        assert_eq!(work.holds_up_an_update(), None);
     }
 
     #[test]
