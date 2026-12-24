@@ -862,7 +862,7 @@ ul.languages .bar::before {
 }
 
 .said .count {
-  margin-left: 0.5rem;
+  display: block;
   font-size: 0.8rem;
   color: var(--ink-faint);
 }
