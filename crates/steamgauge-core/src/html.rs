@@ -1299,8 +1299,7 @@ fn bias_cell(out: &mut String, factor: Option<f64>) {
 }
 
 fn polarity_cell(out: &mut String, category: &SubjectCount) {
-    let said = category.praised + category.criticised + category.mixed;
-    if said == 0 {
+    if category.mention_reviews == 0 {
         let _ = write!(
             out,
             "<td class=\"num\" data-value=\"-1\">{}</td>",
@@ -1309,7 +1308,7 @@ fn polarity_cell(out: &mut String, category: &SubjectCount) {
         return;
     }
 
-    let share = |part: u64| share_of(part, said);
+    let share = |part: u64| share_of(part, category.mention_reviews);
     let (praise, gripe, both) = (
         share(category.praised),
         share(category.criticised),
@@ -3925,17 +3924,35 @@ mod tests {
     }
 
     #[test]
-    fn the_polarity_column_divides_by_every_review_that_judged_the_subject() {
+    fn the_polarity_column_divides_by_every_review_raising_the_subject() {
         let category = SubjectCount {
             praised: 2,
             criticised: 1,
             mixed: 1,
-            ..a_category("bugs", "Bugs and crashes", 0, 0)
+            ..a_category("bugs", "Bugs and crashes", 8, 0)
         };
         let mut out = String::new();
         polarity_cell(&mut out, &category);
-        assert!(out.contains("50% praise"), "{out}");
-        assert!(out.contains("25% complaint, 25% both"), "{out}");
+        assert!(out.contains("25% praise"), "{out}");
+        assert!(out.contains("13% complaint, 13% both"), "{out}");
+    }
+
+    #[test]
+    fn a_month_with_too_few_reviews_has_no_share_on_the_chart() {
+        let mut report = sample_report("It crashes.");
+        report.apps[0].reading.months = vec![
+            calendar("2024-01", 30, 15, vec![0, 0]),
+            calendar("2024-02", 1, 1, vec![0, 0]),
+            calendar("2024-03", 40, 10, vec![0, 0]),
+        ];
+        let page = render(&report);
+        let line = between(&page, "<polyline class=\"share\" points=\"", "\"");
+        assert_eq!(line.matches(',').count(), 2, "{line}");
+        assert!(
+            page.contains("1 review, too few to carry a rate</title>"),
+            "{page}"
+        );
+        assert!(page.contains("30 reviews, 50% recommended</title>"));
     }
 
     #[test]
