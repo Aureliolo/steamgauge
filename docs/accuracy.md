@@ -14,19 +14,19 @@ sure enough and is scored on what it answers. The answers are in `reference/fron
 | The commonest subject | 100% | 5.9% | 0.004 |
 | TF-IDF bag of words | 48% | 75.5% | 0.508 |
 | Nearest subject over an untuned encoder | 3% | 83.3% | 0.450 |
-| The reader, standard (559M parameters) | 93% | 80.0% | 0.766 |
-| Claude Opus 5, given the same sheet | 99.3% | 85.9% | 0.860 |
+| The reader, standard (559M parameters) | 91% | 80.6% | 0.762 |
+| Claude Opus 5 | 99.3% | 85.9% | 0.860 |
 
-On all 5,048 claims of the ten held-out games, which it never saw, the reader answers 90.9% and
-agrees on 82.0% of those (macro F1 0.716).
+On all 5,048 claims of the ten held-out games, which it never saw, the reader answers 89.4% and
+agrees on 82.3% of those (macro F1 0.712).
 
 A report prints a second figure for the standard reader: it agrees with the labels on 79.4% of the
 claims it answers, out of fold over 59 games. Each game is scored by a reader trained without it.
 That figure is read from the reader's `reader.json`.
 
-Claude Opus 5 costs about 800 tokens a claim, and a large game holds millions of claims. The
-reader reads them on one graphics card, offline. The labels were written by Claude Fable 5.1 and
-Claude Opus 5.5, so the model compared here wrote none of them.
+A large game holds millions of claims, and the reader reads them on one graphics card, offline.
+The labels were written by Claude Fable 5.1 and Claude Opus 5.5, so the model compared here wrote
+none of them. It answered from a sheet that lacks some of the rules the answers follow.
 
 ## Each size
 
@@ -92,22 +92,22 @@ A second person answered 255 Russian claims, blind.
 ## In each language
 
 40,181 claims from games each reader never trained on, scored on every claim, including those it
-would decline. The last column keeps only the claims the labeller was sure of.
+would decline. The last column keeps only the claims the labeller marked with high confidence.
 
 | Language | Claims | Agreement | 95% interval | Labeller sure |
 |---|---|---|---|---|
-| English | 28,161 | 75.1% | 74.6 to 75.6 | 92.4% |
-| Polish | 355 | 75.5% | 70.8 to 79.7 | 93.0% |
+| English | 28,161 | 75.1% | 74.6 to 75.6 | 92.3% |
+| Polish | 355 | 75.5% | 70.8 to 79.7 | 92.5% |
 | Turkish | 519 | 74.8% | 70.8 to 78.3 | 95.5% |
 | German | 1,595 | 74.7% | 72.5 to 76.7 | 91.8% |
 | French | 1,085 | 73.6% | 70.9 to 76.2 | 89.7% |
-| Brazilian Portuguese | 866 | 73.2% | 70.2 to 76.1 | 90.3% |
+| Brazilian Portuguese | 866 | 73.2% | 70.2 to 76.1 | 90.1% |
 | **Russian** | **1,506** | **71.0%** | **68.7 to 73.3** | **92.7%** |
-| **Spanish** | **830** | **70.8%** | **67.7 to 73.8** | **86.7%** |
+| **Spanish** | **830** | **70.8%** | **67.7 to 73.8** | **86.5%** |
 | **Japanese** | **483** | **69.8%** | **65.5 to 73.7** | **84.2%** |
-| **Simplified Chinese** | **2,580** | **69.1%** | **67.3 to 70.8** | **89.1%** |
+| **Simplified Chinese** | **2,580** | **69.1%** | **67.3 to 70.8** | **89.0%** |
 | **Hungarian** | **101** | **65.3%** | **55.7 to 73.9** | **90.0%** |
-| **Korean** | **509** | **63.3%** | **59.0 to 67.3** | **85.0%** |
+| **Korean** | **509** | **63.3%** | **59.0 to 67.3** | **84.5%** |
 
 The six in bold read below English, their 95% interval wholly under the English one, so the
 reader answers fewer claims in them to keep agreement at three in four.
@@ -121,8 +121,8 @@ A language with fewer than 100 labelled claims declines every claim.
   reader's answer. The one exception is whether the game is VR-only, which `store-facts` records.
 - Every labeller works from one sheet, which `brief` writes from the taxonomy.
 - `second-opinion` and `compare-labels` have a second labeller read part of every set and every
-  held-out game in full: 21,454 of 33,617 claims. They agree on the subject 88.6% of the time
-  (Cohen's kappa 0.87) and on praise or complaint 94.9% (0.92).
+  held-out game in full: 21,458 of 33,626 claims. They agree on the subject 85.7% of the time
+  (Cohen's kappa 0.84) and on praise or complaint 94.4% (0.91).
 - `declined` and `rare-claims` draw teaching sets where the reader is weakest. They are never
   measured on.
 - `gold --for <name>` writes the page one person answers, and `ingest-gold` files the answers.
@@ -135,9 +135,9 @@ A language with fewer than 100 labelled claims declines every claim.
 - **Unfiled claims** are usually about 12.8% with the standard reader and 18.0% with the small
   one. A game that declines 1.2 times that and five points more is flagged, with the languages
   behind it.
-- **Mechanical splitting.** Rules split reviews into claims, and 9.1% of 30,414 random claims are
+- **Mechanical splitting.** Rules split reviews into claims, and 10.1% of 33,626 random claims are
   cut where a labeller said they should not be.
-- **Ambiguity depends on the labeller.** Two labellers marked 27.4% and 43.9% of the same claims
+- **Ambiguity depends on the labeller.** Two labellers marked 22.7% and 43.9% of the same claims
   as ambiguous, so ambiguity rates are not compared across games.
 - **Thin subjects stay thin.** A subject a game barely discusses is read less reliably in that
   game.
