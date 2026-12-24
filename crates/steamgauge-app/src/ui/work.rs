@@ -1672,7 +1672,9 @@ async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
         total,
         Some(total),
     );
-    let releases = super::cockpit::Releases::load(app).asked_again().await;
+    let releases = super::cockpit::Releases::load(app)
+        .asked_again(steamgauge_core::model::HUB)
+        .await;
     releases.save(app).map_err(text)?;
     super::cockpit::keep_up_to_date(app);
     Ok(Ended::said("Checked every game against Steam."))
