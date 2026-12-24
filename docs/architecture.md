@@ -47,11 +47,13 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Reviews come from Steam's `IUserReviewsService/GetAppReviews`, with the census arguments in
   `input_json` and Valve's default filters overridden. No key.
 - A crawl is planned in date windows, and each window is walked again while it falls short of
-  Valve's count. Before it plans, a crawl asks Steam for its newest edit and keeps that stamp in
-  `state.sqlite`. It keeps the reviews written up to that edit and records `walk_from_unix` one
-  second past it, so the first sweep brings in what came after. A capture is Parquet shards
-  written once and never changed. A crawl holds a lock on `crawl.lock` in the game's folder while
-  it runs. A second crawl of the game is refused meanwhile, whichever program starts it.
+  Valve's count. A window still short after every walk keeps and counts what it served, and the next
+  crawl of the game walks it again. Before it plans, a crawl asks Steam for its newest edit and
+  keeps that stamp in `state.sqlite`. It keeps the reviews written up to that edit and records
+  `walk_from_unix` one second past it, so the first sweep brings in what came after. A capture is
+  Parquet shards written once and never changed. A crawl holds a lock on `crawl.lock` in the game's
+  folder while it runs. A second crawl of the game is refused meanwhile, whichever program starts
+  it.
 - A **sweep** walks in last-edit order back to the previous watermark into `sweep-*.parquet`.
   The newest copy of an edited review among the whole sweep files counts, and a sweep's record
   counts the reviews only those files hold from them. A sweep counts a review as new where
@@ -60,8 +62,13 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
   program starts it. The file is named for the sweep's start, which is at least a second past the
   last recorded sweep's and every sweep file's. A sweep records the next watermark as
   `walk_from_unix`: the later of the one it walked from and the earlier of its start and the
-  newest edit on the first page Steam served it. It writes no copy a recorded sweep already holds.
+  newest edit on the first page Steam served it. A sweep that neither reaches its watermark nor
+  is served about what Valve counts is walked again, and one still short keeps the watermark it
+  walked from, so the next sweep covers the same ground. It writes no copy a recorded sweep
+  already holds.
   A sweep asks Steam its totals before it walks, so a sweep refused them writes no file.
+- A game's newest download is the latest one with a `crawl.json`. One still being fetched is read
+  only where the game has no other.
 - Every file is written beside its place and renamed when whole.
   A job that writes in a game's folder holds a shared lock on its `writing.lock` meanwhile, and
   removes its own unfinished or replaced files under that hold.
@@ -77,7 +84,8 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Developer posts come from `ISteamNews/GetNewsForApp`, titles and dates only, in
   `announcements.json`. `updates::is_update` decides which are updates.
 - Whether the store lists a game as VR-only is kept in `game.json`, and the labeller and reader
-  are both told.
+  are both told. A download asks the store and goes on without an answer. A read asks for a game
+  that has none, and leaves that game out where the store is still silent.
 - The library is under the local app data folder. `STEAMGAUGE_DATA` moves it.
   A debug build sends its Steam and release-page requests to the origin `STEAMGAUGE_STAND_IN`
   names, which the command tests use, and a release build holds no read of it.
@@ -96,7 +104,10 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Below full card time a read runs each whole batch and then rests. Its readings are the ones a
   read at full card time gives.
 - **Reading again** keeps the answers of every review whose text and spans are unchanged, by a
-  fingerprint of its text. `read --afresh` and a new reader read every claim.
+  fingerprint of its text. They come from the newest download of the game holding a reading by
+  the same reader and rules. `read --afresh` and a new reader read every claim.
+- A read of one language takes a review's Steam tag in any case, and is refused where no review
+  of the download has it.
 - On a card the search encoder and reranker run only at fixed shapes, at 64, 128, 256 or 512
   tokens. DirectML prepares itself again for every new shape.
 - An answer is cached by review text, claim position and language.
@@ -241,11 +252,17 @@ in thirty.
 - **An update never closes an assistant's `steamgauge mcp`**, which keeps its version's tools until
   restarted. On Windows the setup moves files still in use aside into `replaced`.
 - **HTTP** answers on 127.0.0.1 behind a 256-bit bearer token. It refuses any `Origin` header and
-  any `Host` but `127.0.0.1` or `localhost`.
+  any `Host` but `127.0.0.1` or `localhost`. A new token on the same port is taken up by the server
+  already listening, and each request is checked against it.
+- **An export is queued only to a full path**, since a relative one would be taken from the app's
+  working folder.
 - **Clients are rows of one table** (`clients.rs`), each from that client's own documentation of
-  its user-wide file.
+  its user-wide file. On Windows, Claude Desktop installed as a package opens its own copy under
+  `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude` where that copy exists, so that file
+  is the one read and written.
 - **Writing keeps the rest of the file.** JSON with comments goes through `jsonc-parser`, TOML
-  through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style.
+  through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style. A
+  symbolic link stays one, its target taking the change, and a file keeps its mode.
 - **Every write is checked**: a strict parser reads both texts, and the new must be the old plus
   the entry. A file that does not parse is refused.
 - Claude Code rewrites its own file while it runs, so it is changed through `claude mcp add
