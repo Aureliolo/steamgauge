@@ -110,14 +110,18 @@ pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "claude-code",
         name: "Claude Code",
-        file: |folders| folders.home.join(".claude.json"),
+        file: |folders| {
+            folders
+                .or("CLAUDE_CONFIG_DIR", folders.home.clone())
+                .join(".claude.json")
+        },
         format: JSON_MCP_SERVERS,
         by: By::Running {
             program: "claude",
             add: &["mcp", "add", "--scope", "user", SERVER, "--"],
             remove: &["mcp", "remove", "--scope", "user", SERVER],
         },
-        installed: |folders| vec![folders.home.join(".claude")],
+        installed: |folders| vec![folders.or("CLAUDE_CONFIG_DIR", folders.home.join(".claude"))],
         then: Some("Claude Code starts it in its next session."),
     },
     Client {
@@ -2065,6 +2069,27 @@ mod tests {
             (codex.file)(&folders),
             Path::new("/elsewhere/codex").join("config.toml")
         );
+    }
+
+    #[test]
+    fn claude_code_keeps_its_file_in_the_folder_its_variable_names() {
+        fn told() -> PathBuf {
+            std::env::temp_dir().join(format!("steamgauge-claude-config-{}", std::process::id()))
+        }
+        let scratch = Scratch::new("claude-config");
+        let folders = Folders {
+            variable: |name| (name == "CLAUDE_CONFIG_DIR").then(told),
+            ..scratch.folders()
+        };
+        let claude = by_id("claude-code").unwrap();
+        let here = launch("/opt/steamgauge");
+        let _ = std::fs::remove_dir_all(told());
+        assert_eq!((claude.file)(&folders), told().join(".claude.json"));
+        std::fs::create_dir_all(folders.home.join(".claude")).unwrap();
+        assert_eq!(state(claude, &folders, &here), State::Absent);
+        std::fs::create_dir_all(told()).unwrap();
+        assert_eq!(state(claude, &folders, &here), State::Installed);
+        std::fs::remove_dir_all(told()).unwrap();
     }
 
     #[test]
