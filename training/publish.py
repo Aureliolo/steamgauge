@@ -133,7 +133,7 @@ REVIEW_FIELDS = {
     "text_bytes",
     "censored",
 }
-UNPUBLISHED_FACTS = {"other_words", "tidied"}
+UNPUBLISHED_FACTS = {"other_words", "recut", "tidied"}
 
 
 def kappa(pairs: list[tuple[str, str]]) -> float:
@@ -279,8 +279,8 @@ def dataset_card(
                 f"{found.left_out_reviews:,} review{'' if found.left_out_reviews == 1 else 's'} "
                 "are not published."
             ),
-            "Either no copy of the review's text was kept, or the kept copy does not hold the",
-            "label's words.",
+            "Either no copy of the review's text was kept, the kept copy does not hold the label's",
+            "words, or the text is no longer cut into a claim there.",
         ]
         if found.left_out
         else []
@@ -635,7 +635,7 @@ def read_labels(reference: Path) -> tuple[list[Row], list[Row], list[Row], list[
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
 
     for game in sorted(path for path in reference.iterdir() if path.is_dir()):
-        for draw in [game, *(game / name for name in TEACHING_SETS)]:
+        for draw in [game, *(game / name for name in sorted(TEACHING_SETS))]:
             rows.extend(load(draw / "labels.json"))
         answered: set[tuple[Any, ...]] = set()
         for second in SECOND_LABELS:
@@ -661,10 +661,30 @@ def checked(rows: list[Row], fields: set[str], what: str) -> None:
 type Labels = tuple[list[Row], list[Row], list[Row], list[Row]]
 
 
+def once(rows: list[Row]) -> list[Row]:
+    first: dict[tuple[Any, ...], Row] = {}
+    for row in rows:
+        first.setdefault(claim_of(row), row)
+    return list(first.values())
+
+
+def refuse_repeats(rows: list[Row], what: str) -> None:
+    repeated = [key for key, count in Counter(map(claim_of, rows)).items() if count > 1]
+    if repeated:
+        msg = (
+            f"{len(repeated):,} claims carry more than one label in the {what}, "
+            f"such as {repeated[0]}. Publish one label per claim."
+        )
+        raise SystemExit(msg)
+
+
 def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], list[Row]]:
     rows, again, gold, acceptable = read
     spans = {
-        fact["review_id"]: {tuple(span) for span in fact.get("other_words", ())} for fact in reviews
+        fact["review_id"]: {
+            tuple(span) for span in (*fact.get("other_words", ()), *fact.get("recut", ()))
+        }
+        for fact in reviews
     }
     words = {
         (fact["review_id"], *span[:2]): span[2:]
@@ -706,7 +726,7 @@ def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], li
         for fact in reviews
         if fact["review_id"] in published
     ]
-    return (kept[0], kept[1], kept[2], judged), facts, lost
+    return (once(kept[0]), once(kept[1]), kept[2], judged), facts, lost
 
 
 def review_text(reference: Path, reviews: list[Row]) -> list[Row]:
@@ -1013,10 +1033,13 @@ def stage_dataset(
     if not rows:
         msg = f"every label is left out: no kept text in {reviews_file} holds one"
         raise SystemExit(msg)
+    refuse_repeats(rows, "claims")
+    refuse_repeats(again, "second labels")
     left_reviews = len({label["review_id"] for label in lost})
     if lost:
         print(
-            f"{len(lost):,} labels left out, on {left_reviews:,} reviews: no kept text holds them"
+            f"{len(lost):,} labels left out, on {left_reviews:,} reviews: no kept text holds them "
+            "or the splitter no longer cuts them there"
         )
     names = json.loads(Path(people_file).read_text(encoding="utf-8"))
     unnamed = sorted({row["produced_by"] for row in gold} - names.keys())

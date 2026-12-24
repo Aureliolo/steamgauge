@@ -773,7 +773,7 @@ pub struct Cut {
 }
 
 impl Cut {
-    fn of(text: &str) -> Self {
+    pub(crate) fn of(text: &str) -> Self {
         Self {
             text: text.to_owned(),
             spans: crate::claims::claims_of(text)
