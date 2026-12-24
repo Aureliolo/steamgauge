@@ -1251,6 +1251,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
       negative: 2000,
       positive: 10_000,
       reviews: 12_000,
+      unfinished: false,
       verdict: 'Very Positive',
     }),
     looked: () => null,

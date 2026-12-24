@@ -606,7 +606,7 @@ pub fn corpus_encoder(out_dir: &Path, app_id: u32) -> Result<String> {
 /// # Errors
 pub fn latest_snapshot(out_dir: &Path, app_id: u32) -> Result<PathBuf> {
     let app_dir = out_dir.join(format!("appid={app_id}"));
-    let mut captures: Vec<(i64, PathBuf)> = Vec::new();
+    let mut captures: Vec<((bool, i64), PathBuf)> = Vec::new();
 
     for entry in std::fs::read_dir(&app_dir).map_err(|error| {
         Error::unless_missing(error, || Error::NoCapture {
@@ -623,10 +623,10 @@ pub fn latest_snapshot(out_dir: &Path, app_id: u32) -> Result<PathBuf> {
             continue;
         };
         if holds_a_shard(&path) {
-            captures.push((stamp, path));
+            captures.push(((path.join("crawl.json").is_file(), stamp), path));
         }
     }
-    let newest = captures.into_iter().max_by_key(|(stamp, _)| *stamp);
+    let newest = captures.into_iter().max_by_key(|(rank, _)| *rank);
     newest.map(|(_, path)| path).ok_or_else(|| {
         if crawled_and_found_nothing(&app_dir) {
             Error::EmptyCapture { path: app_dir }
@@ -1202,6 +1202,12 @@ mod tests {
         assert_eq!(latest_snapshot(root, 1).unwrap(), complete);
 
         std::fs::write(abandoned.join("shard-0000.parquet"), b"not really parquet").unwrap();
+        assert_eq!(latest_snapshot(root, 1).unwrap(), abandoned);
+
+        std::fs::write(complete.join("crawl.json"), b"{}").unwrap();
+        assert_eq!(latest_snapshot(root, 1).unwrap(), complete);
+
+        std::fs::write(abandoned.join("crawl.json"), b"{}").unwrap();
         assert_eq!(latest_snapshot(root, 1).unwrap(), abandoned);
     }
 }

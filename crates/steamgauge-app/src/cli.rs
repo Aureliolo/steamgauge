@@ -7,8 +7,7 @@ use std::{
 use anyhow::Result;
 use clap::{FromArgMatches as _, Parser, Subcommand, ValueEnum};
 use steamgauge_core::{
-    CrawlOptions, CrawlReport, DEFAULT_BATCH_SIZE, DEFAULT_SHARD_TARGET, SteamClient, StopReason,
-    crawl,
+    CrawlOptions, CrawlReport, DEFAULT_BATCH_SIZE, DEFAULT_SHARD_TARGET, SteamClient, crawl,
     figure_text::{percent, thousands},
 };
 
@@ -1645,10 +1644,7 @@ async fn run_update() -> Result<()> {
         || newer_version::LATEST.to_owned(),
         |origin| format!("{origin}/latest"),
     );
-    let latest = newer_version::latest(&page)
-        .await?
-        .as_deref()
-        .and_then(newer_version::version);
+    let latest = newer_version::version(&newer_version::latest(&page).await?);
     let Some(version) = latest.filter(|latest| latest.cmp_precedence(&running).is_gt()) else {
         println!("SteamGauge {running} is the newest release");
         return Ok(());
@@ -1669,7 +1665,15 @@ async fn run_update() -> Result<()> {
         Step::Verifying => println!("  verifying its build provenance"),
         Step::Installing => println!("  installing"),
     };
-    match update::run(&Folders::under(&local), &version, false, &mut tell).await {
+    match update::run(
+        &Folders::under(&local),
+        &version,
+        false,
+        &|| None,
+        &mut tell,
+    )
+    .await
+    {
         Ok(Then::Exit) => {
             println!("\nThe setup program is installing {version} once this copy has closed.");
         }
@@ -4394,10 +4398,10 @@ async fn run_sweep(app_id: u32, out: &Path, pace: Duration) -> Result<()> {
             .coverage()
             .map_or_else(|| "coverage not applicable".to_owned(), percent)
     );
-    if report.stop != StopReason::Exhausted {
+    if !report.complete {
         println!(
-            "  stopped      {}, so the tail past the watermark was not fully walked",
-            report.stop.as_str()
+            "  incomplete   Steam stopped serving before the last update was reached. Run the \
+             same command again to fetch the rest."
         );
     }
     println!("  elapsed      {}", elapsed(report.elapsed));
@@ -4471,9 +4475,9 @@ fn print_report(
     if report.shards_short > 0 {
         writeln!(
             err,
-            "\nwarning: {} window(s) stayed short of Valve's own count after every attempt \
-             and were left unfinished rather than counted. Run the same command again to \
-             walk them.",
+            "\nwarning: {} window(s) stayed short of Valve's own count after every attempt. \
+             What they served is kept and counted. Run the same command again to \
+             walk them once more.",
             thousands(report.shards_short as u64)
         )?;
     } else if !report.complete {

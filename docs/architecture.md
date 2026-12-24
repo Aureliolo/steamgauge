@@ -47,11 +47,13 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Reviews come from Steam's `IUserReviewsService/GetAppReviews`, with the census arguments in
   `input_json` and Valve's default filters overridden. No key.
 - A crawl is planned in date windows, and each window is walked again while it falls short of
-  Valve's count. Before it plans, a crawl asks Steam for its newest edit and keeps that stamp in
-  `state.sqlite`. It keeps the reviews written up to that edit and records `walk_from_unix` one
-  second past it, so the first sweep brings in what came after. A capture is Parquet shards
-  written once and never changed. A crawl holds a lock on `crawl.lock` in the game's folder while
-  it runs. A second crawl of the game is refused meanwhile, whichever program starts it.
+  Valve's count. A window still short after every walk keeps and counts what it served, and the next
+  crawl of the game walks it again. Before it plans, a crawl asks Steam for its newest edit and
+  keeps that stamp in `state.sqlite`. It keeps the reviews written up to that edit and records
+  `walk_from_unix` one second past it, so the first sweep brings in what came after. A capture is
+  Parquet shards written once and never changed. A crawl holds a lock on `crawl.lock` in the game's
+  folder while it runs. A second crawl of the game is refused meanwhile, whichever program starts
+  it.
 - A **sweep** walks in last-edit order back to the previous watermark into `sweep-*.parquet`.
   The newest copy of an edited review among the whole sweep files counts, and a sweep's record
   counts the reviews only those files hold from them. A sweep counts a review as new where
@@ -60,8 +62,13 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
   program starts it. The file is named for the sweep's start, which is at least a second past the
   last recorded sweep's and every sweep file's. A sweep records the next watermark as
   `walk_from_unix`: the later of the one it walked from and the earlier of its start and the
-  newest edit on the first page Steam served it. It writes no copy a recorded sweep already holds.
+  newest edit on the first page Steam served it. A sweep that neither reaches its watermark nor
+  is served about what Valve counts is walked again, and one still short keeps the watermark it
+  walked from, so the next sweep covers the same ground. It writes no copy a recorded sweep
+  already holds.
   A sweep asks Steam its totals before it walks, so a sweep refused them writes no file.
+- A game's newest download is the latest one with a `crawl.json`. One still being fetched is read
+  only where the game has no other.
 - Every file is written beside its place and renamed when whole.
   A job that writes in a game's folder holds a shared lock on its `writing.lock` meanwhile, and
   removes its own unfinished or replaced files under that hold.
@@ -259,8 +266,11 @@ in thirty.
   when About lists it. `opened-version.json` keeps the last two versions the app opened as.
 - The window opens SteamGauge's own pages by their exact addresses only. Every other address it
   opens is a Steam page or a release page.
-- **An update writes `verified-install.json` before installing.** About calls a build checked
-  only where that record names the running version.
+- **An update writes `verified-install.json` before installing.** It keeps the running version's
+  record beside the new one. About calls a build checked only where a record names the running
+  version.
+- Update now installs nothing while work the person started is queued or running, and looks again
+  right before it installs.
 - About lists dependencies from the `THIRD-PARTY-NOTICES.txt` beside the program and opens that
   file in the system's viewer.
 - **Below 1.0**, a release that renames a command, tool, option or setting raises the minor
