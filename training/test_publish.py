@@ -471,3 +471,66 @@ def test_the_card_names_the_configs_languages_and_held_out_games() -> None:
     assert "- ru" in card
     assert "Steam app ids: 7, 9." in card
     assert "open an issue" in card
+
+
+def test_a_claim_two_draws_handed_out_goes_up_once_as_the_training_export_reads_it(
+    tmp_path: Path,
+) -> None:
+    game = tmp_path / "7"
+    for folder, start, subject in (
+        ("", 0, "story"),
+        ("keyword", 0, "bugs"),
+        ("retrieved", 6, "bugs"),
+        ("multilingual", 6, "price"),
+    ):
+        (game / folder).mkdir(parents=True, exist_ok=True)
+        (game / folder / "labels.json").write_text(
+            f"[{labelled('r', start, start + 4).replace('bugs', subject)}]", encoding="utf-8"
+        )
+
+    read = publish.read_labels(tmp_path)
+    (rows, _, _, _), _, _ = publish.publishable(read, [{"review_id": "r"}])
+
+    assert [(row["start"], row["subject"]) for row in rows] == [(0, "story"), (6, "price")]
+
+
+def test_a_label_the_splitter_no_longer_cuts_is_not_published(tmp_path: Path) -> None:
+    _, staging = stage(
+        tmp_path,
+        [labelled("r", 0, 9), labelled("r", 0, 4, index=1)],
+        [{"review_id": "r", "recut": [[0, 9]]}],
+    )
+
+    assert [(row["start"], row["end"]) for row in lines_of(staging / "claims.jsonl")] == [(0, 4)]
+    assert "recut" not in lines_of(staging / "review-facts.jsonl")[0]
+
+
+def test_two_labels_that_land_on_the_same_words_are_one_row(tmp_path: Path) -> None:
+    _, staging = stage(
+        tmp_path,
+        [labelled("r", 0, 11), labelled("r", 0, 12, index=1)],
+        [{"review_id": "r", "tidied": [[0, 12, 0, 11]]}],
+    )
+
+    assert [(row["index"], row["end"]) for row in lines_of(staging / "claims.jsonl")] == [(0, 11)]
+
+
+def test_a_claim_that_repeats_stops_the_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(publish, "once", list)
+
+    with pytest.raises(SystemExit, match="more than one label"):
+        stage(tmp_path, [labelled("r"), labelled("r", index=1)], [{"review_id": "r"}])
+
+
+def test_every_reference_label_names_the_draw_it_sits_in() -> None:
+    reference = publish.REPO / "reference" / "claims"
+    wrong = [
+        f"{path.relative_to(reference)}: {row['subset']}"
+        for draw in ("", *publish.TEACHING_SETS)
+        for path in reference.glob(f"*/{draw}/labels.json")
+        for row in json.loads(path.read_text(encoding="utf-8"))
+        if row["subset"] != (draw or "random")
+    ]
+    assert not wrong, f"{len(wrong)} labels, such as {wrong[:3]}"

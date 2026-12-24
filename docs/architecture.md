@@ -112,7 +112,9 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
   tokens. DirectML prepares itself again for every new shape.
 - An answer is cached by review text, claim position and language.
 - **Abstention**: a claim is answered only when its top probability clears its subject's line and
-  its language's. Both are fitted out of fold to keep three in four right.
+  its language's. Both are fitted out of fold to keep three in four right. The figures a reader
+  carries score each game at lines fitted without it, and the reader ships lines fitted on every
+  game.
 - A language with fewer than 100 labelled claims has no line and declines.
 - `steamgauge recount` replays stored readings through the counting without the model. It refuses
   a reading this build would cut differently. A reading holds the day its game was read, which a
@@ -294,6 +296,8 @@ in thirty.
 - A review its writer deleted from Steam leaves every set, and `replace-deleted-reviews` hands
   out the next review of its draw in its place. A `retrieved` place goes to the keyword draw. A
   `declined` place in a game the library holds no reading of goes to the random draw.
+- The published dataset holds one label per claim, chosen as the training export chooses it, and
+  leaves out a label on a span the splitter no longer cuts.
 - Games are split into training, validation and held-out by a hash of their app ID. The held-out
   games choose nothing, and every public figure is theirs.
 - Teaching draws (`declined`, `rare-claims`, `retrieved`, `multilingual`) never count in a

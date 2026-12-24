@@ -15,20 +15,33 @@ SUBJECTS = ["performance", "vr", "gameplay"]
 
 def test_one_line_when_the_export_carries_none() -> None:
     reader = {"subjects": SUBJECTS, "threshold": 0.69}
-    assert frontier.abstention_line(reader, 0) == 0.69
-    assert frontier.abstention_line(reader, 1) == 0.69
+    assert frontier.abstention_line(reader, 0, "english") == 0.69
+    assert frontier.abstention_line(reader, 1, "english") == 0.69
 
 
 def test_a_line_per_subject() -> None:
     reader = {"subjects": SUBJECTS, "threshold": 0.69, "thresholds": [0.23, 0.98, 0.77]}
-    assert frontier.abstention_line(reader, 0) == 0.23
-    assert frontier.abstention_line(reader, 1) == 0.98
-    assert frontier.abstention_line(reader, 2) == 0.77
+    assert frontier.abstention_line(reader, 0, "english") == 0.23
+    assert frontier.abstention_line(reader, 1, "english") == 0.98
+    assert frontier.abstention_line(reader, 2, "english") == 0.77
 
 
 def test_a_null_line_is_declined_outright() -> None:
     reader = {"subjects": SUBJECTS, "threshold": 0.69, "thresholds": [0.23, None, 0.77]}
-    assert frontier.abstention_line(reader, 1) == float("inf")
+    assert frontier.abstention_line(reader, 1, "english") == float("inf")
+
+
+def test_the_higher_of_the_subject_and_language_lines_is_the_bar() -> None:
+    reader = {
+        "subjects": SUBJECTS,
+        "threshold": 0.69,
+        "thresholds": [0.23, 0.98, 0.77],
+        "language_thresholds": {"koreana": 0.57, "dutch": None},
+    }
+    assert frontier.abstention_line(reader, 0, "koreana") == 0.57
+    assert frontier.abstention_line(reader, 1, "koreana") == 0.98
+    assert frontier.abstention_line(reader, 0, "dutch") == float("inf")
+    assert frontier.abstention_line(reader, 0, "swahili") == float("inf")
 
 
 def test_a_claim_the_reader_was_never_handed_is_not_charged_against_it(tmp_path: Path) -> None:

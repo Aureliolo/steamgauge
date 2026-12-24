@@ -772,31 +772,41 @@ def abstention_lines(
     confidence = probabilities.max(axis=1)
     correct = (predicted == truth).astype(float)
 
-    lines: list[float | None] = []
-    for name in subjects:
-        mine = predicted == theirs.index(name)
-        line = most_coverage(confidence[mine], correct[mine], min_accuracy) if mine.any() else None
-        lines.append(None if line is None else round(float(line), 4))
-
     spoken = languages_of(Path(oof).glob("*.npz"), data)
-    by_language: dict[str, float | None] = {}
-    for name in sorted(set(spoken.tolist())):
-        if not name:
-            continue
-        mine = spoken == name
-        if int(mine.sum()) < min_claims:
-            by_language[name] = None
-            continue
-        line = most_coverage(confidence[mine], correct[mine], min_accuracy)
-        by_language[name] = None if line is None else round(float(line), 4)
+    named = np.array([subjects.index(theirs[int(one)]) for one in predicted])
 
-    at = np.array([np.inf if line is None else line for line in lines], dtype=float)
-    mine = np.array([subjects.index(theirs[int(one)]) for one in predicted])
-    spoken_at = np.array(
-        [np.inf if by_language.get(name) is None else by_language[name] for name in spoken],
-        dtype=float,
-    )
-    answered = (confidence >= at[mine]) & (confidence >= spoken_at)
+    def fit(rows: npt.NDArray[np.bool_]) -> tuple[list[float | None], dict[str, float | None]]:
+        lines: list[float | None] = []
+        for name in subjects:
+            mine = rows & (predicted == theirs.index(name))
+            line = (
+                most_coverage(confidence[mine], correct[mine], min_accuracy) if mine.any() else None
+            )
+            lines.append(None if line is None else round(float(line), 4))
+        by_language: dict[str, float | None] = {}
+        for name in sorted(set(spoken[rows].tolist())):
+            if not name:
+                continue
+            mine = rows & (spoken == name)
+            if int(mine.sum()) < min_claims:
+                by_language[name] = None
+                continue
+            line = most_coverage(confidence[mine], correct[mine], min_accuracy)
+            by_language[name] = None if line is None else round(float(line), 4)
+        return lines, by_language
+
+    answered = np.zeros(len(truth), dtype=bool)
+    for game in set(app_ids.tolist()):
+        held = app_ids == game
+        lines, by_language = fit(~held)
+        at = np.array([np.inf if line is None else line for line in lines], dtype=float)
+        spoken_at = np.array(
+            [np.inf if by_language.get(name) is None else by_language[name] for name in spoken],
+            dtype=float,
+        )
+        answered |= held & (confidence >= at[named]) & (confidence >= spoken_at)
+
+    lines, by_language = fit(np.ones(len(truth), dtype=bool))
     carried = {
         "games": len(set(app_ids.tolist())),
         "claims": len(truth),
