@@ -101,7 +101,9 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
   tokens. DirectML prepares itself again for every new shape.
 - An answer is cached by review text, claim position and language.
 - **Abstention**: a claim is answered only when its top probability clears its subject's line and
-  its language's. Both are fitted out of fold to keep three in four right.
+  its language's. Both are fitted out of fold to keep three in four right. The figures a reader
+  carries score each game at lines fitted without it, and the reader ships lines fitted on every
+  game.
 - A language with fewer than 100 labelled claims has no line and declines.
 - `steamgauge recount` replays stored readings through the counting without the model. It refuses
   a reading this build would cut differently. A reading holds the day its game was read, which a
