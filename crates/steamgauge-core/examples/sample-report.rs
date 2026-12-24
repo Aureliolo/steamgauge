@@ -356,7 +356,7 @@ fn months(app_id: u32) -> Vec<Month> {
         .collect()
 }
 
-fn example(app_id: u32, which: u16, text: &str, from_the_top: bool) -> Example {
+fn example(app_id: u32, which: u16, text: &str, most_helpful: bool) -> Example {
     let whole = format!(
         "{text} {}",
         "There is a great deal more in this review than the sentence that was counted, which \
@@ -385,7 +385,7 @@ fn example(app_id: u32, which: u16, text: &str, from_the_top: bool) -> Example {
         },
         confidence: 0.79 + f32::from(which) / 100.0,
         also: vec!["bugs".to_owned(), "performance".to_owned()],
-        from_the_top,
+        most_helpful,
     }
 }
 

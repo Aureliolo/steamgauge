@@ -2,6 +2,15 @@
 
 Started with no arguments, `steamgauge` opens the window. Given a command, it runs it and exits.
 On Windows it prints only into a pipe, so in PowerShell add one: `steamgauge --help | Out-Host`.
+The Windows setup and winget leave `steamgauge` off the `PATH`. After one of those, run it by its
+full name:
+
+```powershell
+& "$env:LOCALAPPDATA\SteamGauge\steamgauge.exe" --help | Out-Host
+```
+
+A command keeps its games in `data` under the folder it runs in, apart from the window's library.
+`--out` names another folder, and [Install](install.md#where-everything-is-kept) has the window's.
 
 <!-- steamgauge-site: commands -->
 

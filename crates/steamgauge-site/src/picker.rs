@@ -96,12 +96,21 @@ pub(crate) fn inline(text: &str) -> String {
             out.push_str(if code { "</code>" } else { "<code>" });
             code = !code;
             rest = after;
+        } else if let Some((name, target, after)) = link(rest) {
+            let _ = write!(out, "<a href=\"{target}\">{name}</a>");
+            rest = after;
         } else {
             out.push(c);
             rest = &rest[c.len_utf8()..];
         }
     }
     out
+}
+
+fn link(text: &str) -> Option<(&str, &str, &str)> {
+    let (name, rest) = text.strip_prefix('[')?.split_once("](")?;
+    let (target, after) = rest.split_once(')')?;
+    Some((name, target, after))
 }
 
 #[cfg(test)]
@@ -118,6 +127,14 @@ mod tests {
                 note: format!("Does `{id}`."),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_note_can_link_and_a_bracket_alone_stays_as_written() {
+        assert_eq!(
+            inline("Run [the `setup`](https://x.example/a.exe) now [or later]."),
+            "Run <a href=\"https://x.example/a.exe\">the `setup`</a> now [or later]."
+        );
     }
 
     #[test]

@@ -71,10 +71,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: tools
       - run: node tools/app-check/check.mjs --shots "${RUNNER_TEMP}/shots"
-      - run: cargo run --locked -p steamgauge-core --example sample-report -- "${RUNNER_TEMP}/sample-report.html"
+      - run: cargo run --locked -p steamgauge-core --example example-report -- "${RUNNER_TEMP}/example-report.html"
       # Refuses a page whose generated parts are out of date, a link to a file or heading that
       # does not exist, and anything fetched from another host.
-      - run: cargo run --locked -p steamgauge-site -- build --out site --shots "${RUNNER_TEMP}/shots" --report "${RUNNER_TEMP}/sample-report.html"
+      - run: cargo run --locked -p steamgauge-site -- build --out site --shots "${RUNNER_TEMP}/shots" --report "${RUNNER_TEMP}/example-report.html"
       - run: node tools/site-check/check.mjs site
       - if: inputs.publish
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
