@@ -708,7 +708,7 @@ fn over_time(out: &mut String, app: &AppReport) {
         .iter()
         .enumerate()
         .filter_map(|(index, month)| {
-            let share = month.positive_share()?;
+            let share = month.positive_share_if_enough()?;
             #[expect(
                 clippy::cast_precision_loss,
                 reason = "a corpus spans hundreds of months at most"
@@ -746,13 +746,19 @@ fn month_targets(out: &mut String, months: &[Month], step: f64) {
         let _ = writeln!(
             out,
             "<rect class=\"hit\" x=\"{x:.2}\" y=\"0\" width=\"{:.2}\" height=\"{HEIGHT:.0}\">\
-             <title>{}: {} reviews, {} recommended</title></rect>",
+             <title>{}: {} {}, {}</title></rect>",
             step.max(0.5),
             escape(&crate::time::month_name(&month.label)),
             thousands(month.reviews),
-            month
-                .positive_share()
-                .map_or_else(|| "no".to_owned(), percent)
+            if month.reviews == 1 {
+                "review"
+            } else {
+                "reviews"
+            },
+            month.positive_share_if_enough().map_or_else(
+                || "too few to carry a rate".to_owned(),
+                |share| format!("{} recommended", percent(share))
+            )
         );
     }
 }
