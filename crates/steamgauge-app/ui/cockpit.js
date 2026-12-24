@@ -451,7 +451,7 @@ function drawMoves(found, { openGame, openSubject }) {
       ),
     );
   }
-  const subjectsLeft = more(found.moves.length - MOVES_SHOWN, 'subjects that moved');
+  const subjectsLeft = more(found.moves_total - MOVES_SHOWN, 'subjects that moved');
   if (subjectsLeft) {
     list.append(subjectsLeft);
   }

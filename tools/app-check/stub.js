@@ -594,6 +594,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
     'Players praise the sharp writing most, in 1,200 reviews. The clearest complaint is ' +
     'stuttering in towns, which 700 reviews raise.';
   let writing = false;
+  let movedTotal = null;
   const listeners = new Map();
   const calls = [];
 
@@ -1346,6 +1347,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
           },
         ],
       ),
+      moves_total: movedTotal ?? whenLibrary(0, 1),
       new_on_steam: whenLibrary([], [{ app_id: 1, name: 'Alpha', new: 1520 }]),
       not_read: whenLibrary([], [{ app_id: 3, name: 'Gamma' }]),
       older_reader: whenLibrary([], [{ app_id: 2, name: 'Beta' }]),
@@ -1520,6 +1522,10 @@ const STUB_DELTA_SEARCH = /delta/iu;
     hear: (heard) => {
       newer = heard;
       send('newer-version', heard);
+    },
+    moved: (total) => {
+      movedTotal = total;
+      send('library', null);
     },
     lately: (state) => {
       latelyShown = state;

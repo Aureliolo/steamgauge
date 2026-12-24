@@ -134,6 +134,12 @@ const PROBE = `(async function () {
   check('the cockpit does not show what moved', $('#moves').children.length === 2);
   check('a complaint that rose is not marked as bad news', $('#moves .move.complaint.up') !== null);
   check('a share recommending that fell is not marked as bad news', $('#moves .move.recommended.down') !== null);
+  window.__stub.moved(20);
+  await pause(300);
+  check('the subjects that moved are not counted past the ones the cockpit is sent',
+    /and 12 more subjects that moved/.test($('#moves').textContent));
+  window.__stub.moved(null);
+  await pause(300);
   check('the cockpit does not list the models', $('#models').children.length === 4);
   check('the cockpit does not link the readers\\' agreement to the accuracy page',
     document.querySelectorAll('#models a.accuracy-link').length === 2 &&
