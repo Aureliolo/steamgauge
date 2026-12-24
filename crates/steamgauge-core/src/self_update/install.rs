@@ -163,7 +163,7 @@ pub fn package_command(install: &Install, package: &Path) -> Option<Command> {
 
 #[must_use]
 pub const fn declined(status: Option<i32>) -> bool {
-    matches!(status, Some(126 | 127))
+    matches!(status, Some(126))
 }
 
 #[must_use]
@@ -411,7 +411,7 @@ mod tests {
     #[test]
     fn a_prompt_dismissed_is_told_apart_from_an_install_that_failed() {
         assert!(declined(Some(126)));
-        assert!(declined(Some(127)));
+        assert!(!declined(Some(127)));
         assert!(!declined(Some(0)));
         assert!(!declined(Some(1)));
         assert!(!declined(Some(100)));

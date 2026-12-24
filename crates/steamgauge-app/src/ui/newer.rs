@@ -271,7 +271,7 @@ fn about_from(
 
 fn verified(app: &AppHandle) -> Option<Verified> {
     let local = app.path().app_local_data_dir().ok()?;
-    Verified::load(&Folders::under(&local).verified)
+    Verified::of(&Folders::under(&local).verified, env!("CARGO_PKG_VERSION"))
 }
 
 /// # Errors

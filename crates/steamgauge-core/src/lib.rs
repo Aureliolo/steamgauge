@@ -100,6 +100,9 @@ pub enum Error {
     #[error("model file {file} did not arrive at its pinned length of {} bytes", figure_text::thousands(*.expected))]
     ModelLength { file: &'static str, expected: u64 },
 
+    #[error("GitHub did not name the newest release (it answered {status})")]
+    NewestReleaseUnnamed { status: u16 },
+
     #[error("no capture found at {path}; run `steamgauge crawl` first")]
     NoCapture { path: std::path::PathBuf },
 
