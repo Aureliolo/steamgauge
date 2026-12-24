@@ -239,7 +239,8 @@ in thirty.
 - **An update never closes an assistant's `steamgauge mcp`**, which keeps its version's tools until
   restarted. On Windows the setup moves files still in use aside into `replaced`.
 - **HTTP** answers on 127.0.0.1 behind a 256-bit bearer token. It refuses any `Origin` header and
-  any `Host` but `127.0.0.1` or `localhost`.
+  any `Host` but `127.0.0.1` or `localhost`. A new token on the same port is taken up by the server
+  already listening, and each request is checked against it.
 - **Clients are rows of one table** (`clients.rs`), each from that client's own documentation of
   its user-wide file.
 - **Writing keeps the rest of the file.** JSON with comments goes through `jsonc-parser`, TOML
