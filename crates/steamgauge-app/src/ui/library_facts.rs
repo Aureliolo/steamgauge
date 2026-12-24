@@ -71,6 +71,13 @@ pub(super) fn warm(app: &AppHandle) {
     let _ = library(&library_dir(app));
 }
 
+pub(super) fn forget(app_id: u32) {
+    HELD.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entries
+        .remove(&app_id);
+}
+
 pub(super) fn refresh_game(app: &AppHandle, app_id: u32) {
     let _ = game(&library_dir(app), app_id);
 }

@@ -175,7 +175,7 @@ in thirty.
   on disk. They load once in the background when the window opens. A later call reads again only a
   game whose latest snapshot, or whose `crawl.json`, `embeddings.parquet` or `reading.json`
   modified time, changed, so a change from the command line shows while the window is open. A
-  finished job refreshes its game at once.
+  finished job refreshes its game at once, and a game Storage removes files from is measured again.
 - **The library is brought to the current format once per app version**, in the background. The
   library's `current-format-version` file records the version it last ran for. A command that
   needs the library waits for it off the window's thread.
