@@ -879,6 +879,7 @@ async fn download(app: &AppHandle, id: u64, app_id: u32) -> Result<Ended, String
         0.0,
         None,
     );
+    let _ = know_the_game(app, id, app_id, &out_dir).await;
     let mut ended = Ended::said(format!(
         "{}{}",
         downloaded_note(&report),
@@ -1260,7 +1261,8 @@ async fn know_the_game(
         None,
     );
     let headset_only = steam(app, id)?.headset_only(app_id).await.ok_or_else(|| {
-        "the store would not say whether this game is played in a VR headset".to_owned()
+        "the store would not say whether this game is played in a VR headset: read it again later"
+            .to_owned()
     })?;
     steamgauge_core::facts::Facts { headset_only }
         .save(&game_dir)
