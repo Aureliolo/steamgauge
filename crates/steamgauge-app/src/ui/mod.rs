@@ -70,6 +70,7 @@ struct Found {
     negative: u64,
     verdict: String,
     held: bool,
+    unfinished: bool,
 }
 
 fn shelf(dir: &Path) -> Shelf {
@@ -108,7 +109,11 @@ async fn look_up(app: AppHandle, app_id: u32) -> Result<Found, String> {
         .map_err(text)?
         .with_patience(Duration::from_secs(30));
     let summary = client.summary(app_id).await.map_err(text)?;
-    let held = embed::latest_snapshot(&library_dir(&app), app_id).is_ok();
+    let library = library_dir(&app);
+    let held = embed::latest_snapshot(&library, app_id).is_ok();
+    let unfinished = steamgauge_core::state::CrawlState::open(&library.join("state.sqlite"))
+        .and_then(|state| state.resumable(app_id))
+        .is_ok_and(|found| found.is_some());
     Ok(Found {
         app_id,
         name: client.name(app_id).await.unwrap_or_default(),
@@ -117,6 +122,7 @@ async fn look_up(app: AppHandle, app_id: u32) -> Result<Found, String> {
         negative: summary.total_negative,
         verdict: summary.review_score_desc,
         held,
+        unfinished,
     })
 }
 
