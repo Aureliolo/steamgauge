@@ -241,6 +241,8 @@ in thirty.
 - **HTTP** answers on 127.0.0.1 behind a 256-bit bearer token. It refuses any `Origin` header and
   any `Host` but `127.0.0.1` or `localhost`. A new token on the same port is taken up by the server
   already listening, and each request is checked against it.
+- **An export is queued only to a full path**, since a relative one would be taken from the app's
+  working folder.
 - **Clients are rows of one table** (`clients.rs`), each from that client's own documentation of
   its user-wide file.
 - **Writing keeps the rest of the file.** JSON with comments goes through `jsonc-parser`, TOML

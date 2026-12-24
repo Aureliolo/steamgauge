@@ -1729,17 +1729,33 @@ pub(super) fn work(work: tauri::State<'_, Work>) -> Vec<Job> {
     work.jobs()
 }
 
+fn full_paths(tasks: &[Task]) -> Result<(), String> {
+    for task in tasks {
+        if let Task::Export { to, .. } | Task::ExportData { to, .. } = task
+            && !to.is_absolute()
+        {
+            return Err(format!(
+                "{} is not a full path, so nothing was queued. Queue it again with the whole \
+                 path, from the root folder down.",
+                to.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command(async)]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn queue(app: AppHandle, tasks: Vec<Task>) -> Vec<u64> {
+pub(super) fn queue(app: AppHandle, tasks: Vec<Task>) -> Result<Vec<u64>, String> {
+    full_paths(&tasks)?;
     let work = app.state::<Work>();
-    tasks
+    Ok(tasks
         .into_iter()
         .map(|task| work.queue(&app, task, None))
-        .collect()
+        .collect())
 }
 
 #[tauri::command(async)]
@@ -2998,6 +3014,22 @@ mod tests {
             work.saved(report),
             Some(std::path::PathBuf::from("first.html"))
         );
+    }
+
+    #[test]
+    fn an_export_to_a_path_that_is_not_full_is_refused_before_it_is_queued() {
+        let full = std::env::temp_dir().join("report.html");
+        let data = |to: std::path::PathBuf| Task::ExportData { app_id: 7, to };
+        full_paths(&[
+            Task::Check,
+            report_to(&[7], full.to_str().unwrap()),
+            data(full),
+        ])
+        .unwrap();
+        for task in [report_to(&[7], "report.html"), data("data".into())] {
+            let refusal = full_paths(&[Task::Check, task]).unwrap_err();
+            assert!(refusal.contains("full path"), "{refusal}");
+        }
     }
 
     fn report_to(app_ids: &[u32], to: &str) -> Task {
