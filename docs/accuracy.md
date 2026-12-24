@@ -20,9 +20,9 @@ sure enough and is scored on what it answers. The answers are in `reference/fron
 On all 5,048 claims of the ten held-out games, which it never saw, the reader answers 90.9% and
 agrees on 82.0% of those (macro F1 0.716).
 
-A report prints a second figure for the standard reader: its agreement with the labels on the claims
-it answers, out of fold, read from the reader's `reader.json`. Out of fold over 59 games, with each
-game scored by a reader trained without it at lines fitted on the other games, it agrees on 79.2%.
+A report prints a second figure for the standard reader: it agrees with the labels on 79.4% of the
+claims it answers, out of fold over 59 games. Each game is scored by a reader trained without it.
+That figure is read from the reader's `reader.json`.
 
 Claude Opus 5 costs about 800 tokens a claim, and a large game holds millions of claims. The
 reader reads them on one graphics card, offline. The labels were written by Claude Fable 5.1 and
