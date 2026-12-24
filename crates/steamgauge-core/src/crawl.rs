@@ -626,11 +626,7 @@ pub async fn sweep(
         object.insert("swept_unix".to_owned(), json!(started));
         object.insert(
             "walk_from_unix".to_owned(),
-            json!(if walked.complete {
-                watermark.max(started.min(walked.top))
-            } else {
-                watermark
-            }),
+            json!(walked.next_watermark(watermark, started)),
         );
         object.insert("sweeps".to_owned(), json!(sweeps));
         object.insert("rows_swept".to_owned(), json!(swept_rows));
@@ -766,6 +762,16 @@ struct Walked {
     stop: StopReason,
     complete: bool,
     top: i64,
+}
+
+impl Walked {
+    fn next_watermark(&self, watermark: i64, started: i64) -> i64 {
+        if self.complete {
+            watermark.max(started.min(self.top))
+        } else {
+            watermark
+        }
+    }
 }
 
 async fn walk_until_whole(
