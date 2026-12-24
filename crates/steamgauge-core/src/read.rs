@@ -560,6 +560,27 @@ fn kept_for<'a>(
     (*answered == text_key && same_cut).then_some(readings)
 }
 
+fn kept_from(newest: &Path, provenance: &Provenance, depth: Depth, context: bool) -> Option<Kept> {
+    let stamp = |path: &Path| {
+        let name = path.file_name()?.to_str()?;
+        name.strip_prefix("snapshot=")?.parse::<i64>().ok()
+    };
+    let newest_stamp = stamp(newest)?;
+    let mut snapshots: Vec<(i64, PathBuf)> = std::fs::read_dir(newest.parent()?)
+        .ok()?
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            stamp(&path)
+                .filter(|taken| *taken <= newest_stamp)
+                .map(|taken| (taken, path))
+        })
+        .collect();
+    snapshots.sort_unstable_by_key(|(taken, _)| std::cmp::Reverse(*taken));
+    snapshots
+        .iter()
+        .find_map(|(_, snapshot)| kept_answers(snapshot, provenance, depth, context))
+}
+
 fn kept_answers(
     snapshot: &Path,
     provenance: &Provenance,
@@ -698,7 +719,7 @@ fn recount_rows(
         if options
             .language
             .as_ref()
-            .is_some_and(|wanted| wanted != &row.language)
+            .is_some_and(|wanted| !wanted.eq_ignore_ascii_case(&row.language))
         {
             return Ok(());
         }
@@ -1083,7 +1104,7 @@ fn walk<M: Model>(
     let earlier = if options.afresh {
         None
     } else {
-        kept_answers(snapshot, &job.provenance, options.depth, context)
+        kept_from(snapshot, &job.provenance, options.depth, context)
     };
     let nothing: Arc<str> = Arc::from("");
     let mut gathered = Gathered {
@@ -1104,7 +1125,7 @@ fn walk<M: Model>(
         if options
             .language
             .as_ref()
-            .is_some_and(|wanted| wanted != &row.language)
+            .is_some_and(|wanted| !wanted.eq_ignore_ascii_case(&row.language))
         {
             return Ok(());
         }
@@ -1210,6 +1231,16 @@ fn read_and_count<M: Model>(
             break totals;
         }
     };
+    if let Some(wanted) = &options.language
+        && counting.reviews == 0
+    {
+        let held: Vec<String> = ranked(counting.languages).map(|(name, _)| name).collect();
+        return Err(Error::Refused(format!(
+            "app {app_id}: no review in this download is tagged `{wanted}`. It holds {}. \
+             Choose one of those, or read every language.",
+            held.join(", ")
+        )));
+    }
     Ok((
         counting.finish(app_id, options, model.model_provenance())?,
         totals,
@@ -1326,6 +1357,12 @@ fn judge(
         claims: claims.len(),
         unclassified,
     }
+}
+
+fn ranked(languages: HashMap<String, u64>) -> impl Iterator<Item = (String, u64)> {
+    let mut ranked: Vec<(String, u64)> = languages.into_iter().collect();
+    ranked.sort_by_key(|(name, count)| (std::cmp::Reverse(*count), name.clone()));
+    ranked.into_iter()
 }
 
 struct Counting {
@@ -1538,8 +1575,7 @@ impl Counting {
             }
         }
 
-        let mut ranked: Vec<(String, u64)> = self.languages.into_iter().collect();
-        ranked.sort_by_key(|(name, count)| (std::cmp::Reverse(*count), name.clone()));
+        let ranked: Vec<(String, u64)> = ranked(self.languages).collect();
         let unread: Vec<(String, u64)> = ranked
             .iter()
             .filter(|(name, _)| provenance.line_for_language(name).is_infinite())
@@ -1565,7 +1601,7 @@ impl Counting {
             app_id,
             reviews: self.reviews,
             corpus_reviews: self.corpus_reviews,
-            language: options.language.clone(),
+            language: options.language.as_deref().map(str::to_ascii_lowercase),
             depth: options.depth,
             batch_size: options.batch_size,
             claims: self.claims,
@@ -2711,6 +2747,79 @@ pub(crate) mod tests {
         read_and_save(out.path(), false, &options(out.path()));
         let again = read_with(&mut Table::new(false), 1, &options(out.path()), |_| {}).unwrap();
         assert_eq!((again.forward_passes, again.kept), (0, 2));
+    }
+
+    fn newer_download(snapshot: &Path) -> PathBuf {
+        let newer = snapshot
+            .parent()
+            .unwrap()
+            .join(format!("snapshot={}", CRAWLED + 1));
+        std::fs::create_dir_all(&newer).unwrap();
+        for file in ["shard-0000.parquet", "crawl.json"] {
+            std::fs::copy(snapshot.join(file), newer.join(file)).unwrap();
+        }
+        newer
+    }
+
+    #[test]
+    fn a_new_download_keeps_the_answers_of_the_reading_before_it() {
+        let out = crate::tempdir::Dir::new();
+        let snapshot = capture_these(
+            out.path(),
+            1,
+            &[steam_review("1", "Bugs everywhere. The music is lovely.")],
+        );
+        read_and_save(out.path(), false, &options(out.path()));
+        newer_download(&snapshot);
+
+        let again = read_with(&mut Table::new(false), 1, &options(out.path()), |_| {}).unwrap();
+        assert_eq!((again.forward_passes, again.kept), (0, 2));
+    }
+
+    #[test]
+    fn a_review_edited_before_a_new_download_is_read_again() {
+        let out = crate::tempdir::Dir::new();
+        let snapshot = capture_these(
+            out.path(),
+            1,
+            &[steam_review("1", "Bugs everywhere. The music is lovely.")],
+        );
+        read_and_save(out.path(), false, &options(out.path()));
+        let newer = newer_download(&snapshot);
+        let mut writer =
+            crate::capture::CaptureWriter::create(&newer.join("shard-0000.parquet"), 1).unwrap();
+        writer
+            .write(&[&steam_review("1", "Bugs everywhere. The music is dull.")])
+            .unwrap();
+        writer.close().unwrap();
+
+        let again = read_with(&mut Table::new(false), 1, &options(out.path()), |_| {}).unwrap();
+        assert_eq!((again.forward_passes, again.kept), (2, 0));
+    }
+
+    #[test]
+    fn a_language_no_review_is_in_is_refused_and_the_earlier_reading_stays() {
+        let out = crate::tempdir::Dir::new();
+        let snapshot = corpus(out.path());
+        read_and_save(out.path(), false, &options(out.path()));
+        let before = saved_reading(&snapshot);
+        let asked = |language: &str| ReadOptions {
+            language: Some(language.to_owned()),
+            ..options(out.path())
+        };
+
+        let Err(Error::Refused(said)) = read_with(&mut Table::new(false), 1, &asked("en"), |_| {})
+        else {
+            panic!("a language no review is in is not refused");
+        };
+        assert!(said.contains("english, schinese"), "{said}");
+        assert_eq!(saved_reading(&snapshot), before);
+
+        let any_case = read_with(&mut Table::new(false), 1, &asked("SChinese"), |_| {}).unwrap();
+        assert_eq!(
+            (any_case.reviews, any_case.language.as_deref()),
+            (1, Some("schinese"))
+        );
     }
 
     #[test]

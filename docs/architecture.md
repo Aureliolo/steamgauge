@@ -77,7 +77,8 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Developer posts come from `ISteamNews/GetNewsForApp`, titles and dates only, in
   `announcements.json`. `updates::is_update` decides which are updates.
 - Whether the store lists a game as VR-only is kept in `game.json`, and the labeller and reader
-  are both told.
+  are both told. A download asks the store and goes on without an answer. A read asks for a game
+  that has none, and leaves that game out where the store is still silent.
 - The library is under the local app data folder. `STEAMGAUGE_DATA` moves it.
   A debug build sends its Steam and release-page requests to the origin `STEAMGAUGE_STAND_IN`
   names, which the command tests use, and a release build holds no read of it.
@@ -96,7 +97,10 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Below full card time a read runs each whole batch and then rests. Its readings are the ones a
   read at full card time gives.
 - **Reading again** keeps the answers of every review whose text and spans are unchanged, by a
-  fingerprint of its text. `read --afresh` and a new reader read every claim.
+  fingerprint of its text. They come from the newest download of the game holding a reading by
+  the same reader and rules. `read --afresh` and a new reader read every claim.
+- A read of one language takes a review's Steam tag in any case, and is refused where no review
+  of the download has it.
 - On a card the search encoder and reranker run only at fixed shapes, at 64, 128, 256 or 512
   tokens. DirectML prepares itself again for every new shape.
 - An answer is cached by review text, claim position and language.
