@@ -282,10 +282,17 @@ impl Board {
             }
             Err(failure) => {
                 job.state = State::Failed;
-                job.note = Some(failure.clone());
+                job.note = Some(failed_note(&job.task, job.done, failure));
             }
         }
         let said = (job.task.one_game(), job.background);
+        if matches!(job.task, Task::Check) {
+            self.jobs.retain(|job| {
+                job.id == id
+                    || !matches!(job.task, Task::Check)
+                    || matches!(job.state, State::Queued | State::Running)
+            });
+        }
         let mut finished: Vec<(bool, i64, u64)> = self
             .jobs
             .iter()
@@ -665,6 +672,17 @@ fn pick(board: &Board, lane: Lane) -> Option<usize> {
                 })
         })
         .min_by_key(|&at| (matches!(jobs[at].task, Task::Prepare { .. }), at))
+}
+
+fn failed_note(task: &Task, done: f64, failure: &str) -> String {
+    if matches!(task, Task::Download { .. }) && done > 0.0 {
+        format!(
+            "{}. What was downloaded is kept, and trying again carries on from there.",
+            failure.trim_end_matches('.')
+        )
+    } else {
+        failure.to_owned()
+    }
 }
 
 const fn stopped_note(task: &Task) -> &'static str {
@@ -1602,13 +1620,38 @@ fn write_paragraph(
     ))
 }
 
+async fn ask_totals(
+    client: &steamgauge_core::SteamClient,
+    dir: &std::path::Path,
+    games: &[super::Game],
+    totals: &mut super::cockpit::SteamTotals,
+    mut asking: impl FnMut(u64),
+) -> Result<(), String> {
+    let mut answered = games.is_empty();
+    for (at, game) in (0_u64..).zip(games) {
+        asking(at);
+        if let Ok(summary) = client.summary(game.app_id).await {
+            totals.games.insert(game.app_id, summary.total_reviews);
+            answered = true;
+        }
+        if game.name.starts_with("App ") {
+            let _ = steamgauge_core::crawl::name_where_missing(client, dir, game.app_id).await;
+        }
+    }
+    if !answered {
+        return Err("Steam did not answer for any game, so nothing was checked.".to_owned());
+    }
+    totals.checked = now_unix();
+    Ok(())
+}
+
 async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
     let dir = library_dir(app);
     let games = super::shelf(&dir).games;
     let client = steam(app, id)?.with_patience(Duration::from_secs(60));
     let mut totals = super::cockpit::SteamTotals::load(&dir);
     let total = float(u64::try_from(games.len()).unwrap_or(u64::MAX));
-    for (at, game) in (0_u64..).zip(&games) {
+    ask_totals(&client, &dir, &games, &mut totals, |at| {
         tell(
             app,
             id,
@@ -1617,14 +1660,8 @@ async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
             float(at),
             Some(total),
         );
-        if let Ok(summary) = client.summary(game.app_id).await {
-            totals.games.insert(game.app_id, summary.total_reviews);
-        }
-        if game.name.starts_with("App ") {
-            let _ = steamgauge_core::crawl::name_where_missing(&client, &dir, game.app_id).await;
-        }
-    }
-    totals.checked = now_unix();
+    })
+    .await?;
     totals.save(&dir).map_err(text)?;
 
     tell(
@@ -1635,7 +1672,7 @@ async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
         total,
         Some(total),
     );
-    let releases = super::cockpit::Releases::fetch().await;
+    let releases = super::cockpit::Releases::load(app).asked_again().await;
     releases.save(app).map_err(text)?;
     super::cockpit::keep_up_to_date(app);
     Ok(Ended::said("Checked every game against Steam."))
@@ -3011,6 +3048,71 @@ mod tests {
         steamgauge_core::SteamClient::new(Duration::ZERO)
             .unwrap()
             .with_api(&server.origin())
+    }
+
+    #[tokio::test]
+    async fn a_check_steam_never_answered_is_not_one_that_was_made() {
+        use steamgauge_stand_ins::stand_in::{Answer, Server};
+        let held = |app_id| super::super::Game {
+            app_id,
+            name: "Alpha".to_owned(),
+            reviews: 10,
+            valve_total: 10,
+            coverage: None,
+            verdict: "Positive".to_owned(),
+            snapshot: 1,
+            stage: "crawled",
+        };
+        let dir = steamgauge_stand_ins::tempdir::Dir::new();
+        let before = || super::super::cockpit::SteamTotals {
+            checked: 5,
+            games: std::collections::HashMap::from([(7, 100)]),
+        };
+
+        let silent = Server::new(|_| Answer::hang_up());
+        let client = steam_at(&silent).with_patience(Duration::ZERO);
+        let mut totals = before();
+        let said = ask_totals(&client, dir.path(), &[held(7)], &mut totals, |_| ()).await;
+        assert!(said.unwrap_err().contains("did not answer"));
+        assert_eq!((totals.checked, totals.games[&7]), (5, 100));
+
+        let talking = Server::new(|_| steamgauge_stand_ins::steam::summary_of(140));
+        let client = steam_at(&talking).with_patience(Duration::ZERO);
+        let mut totals = before();
+        ask_totals(&client, dir.path(), &[held(7)], &mut totals, |_| ())
+            .await
+            .unwrap();
+        assert!(totals.checked > 5);
+        assert_eq!(totals.games[&7], 140);
+    }
+
+    #[test]
+    fn only_the_last_check_stays_on_the_list() {
+        let work = Work::default();
+        let download = put(&work, Task::Download { app_id: 7 }, false);
+        let first = put(&work, Task::Check, true);
+        work.lock().end(download, &Ok(Ended::said("Done.")), 1);
+        work.lock()
+            .end(first, &Err("Steam did not answer.".to_owned()), 1);
+        let second = put(&work, Task::Check, true);
+        work.lock()
+            .end(second, &Err("Steam did not answer.".to_owned()), 2);
+        let left: Vec<u64> = work.jobs().iter().map(|job| job.id).collect();
+        assert_eq!(left, [download, second]);
+    }
+
+    #[test]
+    fn a_download_that_failed_partway_says_what_was_fetched_is_kept() {
+        let download = Task::Download { app_id: 7 };
+        assert_eq!(
+            failed_note(&download, 300.0, "Steam did not answer."),
+            "Steam did not answer. What was downloaded is kept, and trying again carries on from there."
+        );
+        assert_eq!(
+            failed_note(&download, 0.0, "No such game."),
+            "No such game."
+        );
+        assert_eq!(failed_note(&Task::Check, 3.0, "No."), "No.");
     }
 
     #[tokio::test]

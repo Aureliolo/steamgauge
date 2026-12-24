@@ -4,6 +4,7 @@ import {
   facts,
   go,
   invoke,
+  language,
   make,
   page,
   roughly,
@@ -207,7 +208,9 @@ async function lookUp(appId) {
   set(
     el('found-then'),
     settings?.read_after_download
-      ? 'Once downloaded, every review is read. That can be changed in Settings.'
+      ? `Once downloaded, ${
+          settings.language ? `its ${language(settings.language)} reviews are` : 'every review is'
+        } read. That can be changed in Settings.`
       : 'Once downloaded, the game is ready to read from its page.',
   );
   el('found').hidden = false;

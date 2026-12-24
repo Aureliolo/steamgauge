@@ -54,7 +54,7 @@ async function shelfGame(appId) {
 
 function stageTile(stage) {
   if (stage === 'read') {
-    return ['Stage', 'Read', 'every claim counted'];
+    return ['Stage', 'Read', 'counted under its subjects'];
   }
   if (stage === 'embedded') {
     return ['Stage', 'Downloaded', 'ready for search by meaning, not read yet'];
@@ -1108,7 +1108,7 @@ function drawSaid(found, query, narrow) {
     ['neutral', 'Neither', found.neutral],
   ].filter(([, , count]) => count > 0);
   refill(
-    'said-sides',
+    'found-sides',
     sides.map(([side, label, count]) => {
       const here = narrow.side === side;
       return chip(label, count, here, narrowTo({ side: here ? null : side }));

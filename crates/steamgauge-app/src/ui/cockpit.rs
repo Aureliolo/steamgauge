@@ -62,20 +62,28 @@ fn releases_file(app: &AppHandle) -> Option<std::path::PathBuf> {
 }
 
 impl Releases {
-    pub(super) async fn fetch() -> Self {
-        let mut newest = HashMap::new();
+    pub(super) async fn asked_again(self) -> Self {
+        let mut answers = Vec::new();
         for repository in published() {
-            if let Ok(Some(tag)) =
+            if let Ok(tag) =
                 steamgauge_core::model::newest_release(steamgauge_core::model::HUB, repository)
                     .await
             {
-                newest.insert(repository.to_owned(), tag);
+                answers.push((repository.to_owned(), tag));
             }
         }
-        Self {
-            checked: super::now_unix(),
-            newest,
+        self.told(answers, super::now_unix())
+    }
+
+    fn told(mut self, answers: Vec<(String, Option<String>)>, at: i64) -> Self {
+        for (repository, tag) in answers {
+            self.checked = at;
+            match tag {
+                Some(tag) => self.newest.insert(repository, tag),
+                None => self.newest.remove(&repository),
+            };
         }
+        self
     }
 
     pub(super) fn load(app: &AppHandle) -> Self {
@@ -819,6 +827,27 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("steamgauge-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn a_question_nobody_answered_leaves_the_releases_known_before() {
+        let before = || Releases {
+            checked: 7,
+            newest: HashMap::from([
+                ("owner/reader".to_owned(), "v2".to_owned()),
+                ("owner/writer".to_owned(), "v1".to_owned()),
+            ]),
+        };
+        let unanswered = before().told(Vec::new(), 90);
+        assert_eq!(
+            (unanswered.checked, unanswered.newest),
+            (7, before().newest)
+        );
+
+        let answered = before().told(vec![("owner/reader".to_owned(), Some("v3".to_owned()))], 90);
+        assert_eq!(answered.checked, 90);
+        assert_eq!(answered.newest["owner/reader"], "v3");
+        assert_eq!(answered.newest["owner/writer"], "v1");
     }
 
     #[test]
