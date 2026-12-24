@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import shutil
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,7 @@ from transformers import (  # ruff: ignore[module-import-not-at-top-of-file] sam
 from export import (  # ruff: ignore[module-import-not-at-top-of-file] same reason
     EXAMPLE,
     WEIGHT_ALIGNMENT,
+    abstention_lines,
     crossed_the_line,
     full_precision_answers,
     gather_weights,
@@ -261,3 +263,44 @@ def test_claims_on_their_line_may_change_side_one_at_a_time_and_not_in_bulk() ->
 
 def test_the_example_on_the_card_is_python() -> None:
     ast.parse(EXAMPLE)
+
+
+def test_the_figures_a_reader_carries_score_each_game_at_lines_fitted_without_it(
+    tmp_path: Path,
+) -> None:
+    subjects = ["bugs", "story"]
+    for fold, (app, scores, truth) in enumerate(((1, [3.0, 2.5], [0, 0]), (2, [1.2, 0.5], [0, 1]))):
+        np.savez(
+            tmp_path / f"cv-{fold}.npz",
+            logits=np.array([[score, 0.0] for score in scores]),
+            truth=np.array(truth),
+            app_id=np.full(2, app),
+            subjects=np.array(subjects),
+            review_id=np.array([f"r{app}"] * 2),
+            claim_index=np.arange(2),
+        )
+    data = tmp_path / "claims.jsonl"
+    data.write_text(
+        "".join(
+            json.dumps(
+                {
+                    "text": "A point.",
+                    "subject": "bugs",
+                    "language": "english",
+                    "app_id": app,
+                    "review_id": f"r{app}",
+                    "claim_index": index,
+                }
+            )
+            + "\n"
+            for app in (1, 2)
+            for index in range(2)
+        ),
+        encoding="utf-8",
+    )
+
+    lines, _, carried = abstention_lines(str(tmp_path), str(data), subjects, 0.8, 1)
+
+    assert lines == [round(float(1 / (1 + np.exp(-1.2))), 4), None]
+    assert carried["coverage"] == 0.5
+    assert carried["accuracy"] == 1.0

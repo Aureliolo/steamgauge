@@ -110,28 +110,31 @@ pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "claude-code",
         name: "Claude Code",
-        file: |folders| folders.home.join(".claude.json"),
+        file: |folders| {
+            folders
+                .or("CLAUDE_CONFIG_DIR", folders.home.clone())
+                .join(".claude.json")
+        },
         format: JSON_MCP_SERVERS,
         by: By::Running {
             program: "claude",
             add: &["mcp", "add", "--scope", "user", SERVER, "--"],
             remove: &["mcp", "remove", "--scope", "user", SERVER],
         },
-        installed: |folders| vec![folders.home.join(".claude")],
+        installed: |folders| vec![folders.or("CLAUDE_CONFIG_DIR", folders.home.join(".claude"))],
         then: Some("Claude Code starts it in its next session."),
     },
     Client {
         id: "claude-desktop",
         name: "Claude Desktop",
-        file: |folders| {
-            folders
-                .config
-                .join("Claude")
-                .join("claude_desktop_config.json")
-        },
+        file: claude_desktop_file,
         format: JSON_MCP_SERVERS,
         by: By::Editing,
-        installed: |folders| vec![folders.config.join("Claude")],
+        installed: |folders| {
+            std::iter::once(folders.config.join("Claude"))
+                .chain(claude_desktop_packaged(folders))
+                .collect()
+        },
         then: Some("Quit Claude Desktop completely and open it again."),
     },
     Client {
@@ -483,6 +486,37 @@ pub(crate) const CLIENTS: &[Client] = &[
 ];
 
 const JSON_MCP_SERVERS: Format = Format::json(&["mcpServers"], Shape::Plain);
+
+// A packaged (MSIX) app opens its own copy of a roaming file whenever that copy exists.
+fn claude_desktop_packaged(folders: &Folders) -> Vec<PathBuf> {
+    if folders.system != System::Windows {
+        return Vec::new();
+    }
+    let Ok(packages) = std::fs::read_dir(folders.local.join("Packages")) else {
+        return Vec::new();
+    };
+    packages
+        .flatten()
+        .filter(|package| package.file_name().to_string_lossy().starts_with("Claude_"))
+        .map(|package| {
+            package
+                .path()
+                .join("LocalCache")
+                .join("Roaming")
+                .join("Claude")
+        })
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
+fn claude_desktop_file(folders: &Folders) -> PathBuf {
+    const NAME: &str = "claude_desktop_config.json";
+    claude_desktop_packaged(folders)
+        .into_iter()
+        .map(|folder| folder.join(NAME))
+        .find(|file| file.is_file())
+        .unwrap_or_else(|| folders.config.join("Claude").join(NAME))
+}
 
 fn copilot_folder(folders: &Folders) -> PathBuf {
     folders.or("COPILOT_HOME", folders.home.join(".copilot"))
@@ -1516,6 +1550,13 @@ fn with_final_newline(mut text: String) -> String {
 }
 
 fn write_in_place(file: &Path, text: &str) -> Result<()> {
+    // Renaming over a link replaces the link, so what it points at is the file to write.
+    let file = &std::fs::canonicalize(file)
+        .or_else(|_| {
+            std::fs::read_link(file)
+                .map(|to| file.parent().unwrap_or_else(|| Path::new("")).join(to))
+        })
+        .unwrap_or_else(|_| file.to_path_buf());
     let folder = file
         .parent()
         .with_context(|| format!("{} is in no folder", file.display()))?;
@@ -1523,9 +1564,30 @@ fn write_in_place(file: &Path, text: &str) -> Result<()> {
         .with_context(|| format!("could not make {}", folder.display()))?;
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let partial = folder.join(format!(".{name}.steamgauge-partial"));
-    std::fs::write(&partial, text)
+    write_partial(&partial, file, text)
         .with_context(|| format!("could not write {}", partial.display()))?;
     std::fs::rename(&partial, file).with_context(|| format!("could not replace {}", file.display()))
+}
+
+fn write_partial(partial: &Path, like: &Path, text: &str) -> std::io::Result<()> {
+    // One left behind would keep its own mode.
+    let _ = std::fs::remove_file(partial);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    let kept = std::fs::metadata(like).ok().map(|like| like.permissions());
+    #[cfg(unix)]
+    if kept.is_some() {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = like;
+    let mut made = options.open(partial)?;
+    #[cfg(unix)]
+    if let Some(kept) = kept {
+        made.set_permissions(kept)?;
+    }
+    std::io::Write::write_all(&mut made, text.as_bytes())
 }
 
 #[cfg(test)]
@@ -2065,6 +2127,126 @@ mod tests {
             (codex.file)(&folders),
             Path::new("/elsewhere/codex").join("config.toml")
         );
+    }
+
+    #[test]
+    fn claude_desktop_from_a_windows_package_is_read_and_written_where_it_reads() {
+        let scratch = Scratch::new("package");
+        let folders = Folders {
+            system: System::Windows,
+            ..scratch.folders()
+        };
+        let desktop = by_id("claude-desktop").unwrap();
+        let here = launch("/opt/steamgauge");
+        let ordinary = folders
+            .config
+            .join("Claude")
+            .join("claude_desktop_config.json");
+        let own = folders
+            .local
+            .join("Packages")
+            .join("Claude_abc123")
+            .join("LocalCache")
+            .join("Roaming")
+            .join("Claude");
+        std::fs::create_dir_all(&own).unwrap();
+        assert_eq!(state(desktop, &folders, &here), State::Installed);
+        assert_eq!((desktop.file)(&folders), ordinary);
+
+        std::fs::write(own.join("claude_desktop_config.json"), "{}").unwrap();
+        add(desktop, &folders, &here).unwrap();
+        assert_eq!(
+            (desktop.file)(&folders),
+            own.join("claude_desktop_config.json")
+        );
+        assert_eq!(state(desktop, &folders, &here), State::Added);
+        assert!(!ordinary.exists(), "the package never reads that one");
+
+        let elsewhere = Folders {
+            system: System::Linux,
+            ..folders
+        };
+        assert_eq!((desktop.file)(&elsewhere), ordinary);
+    }
+
+    #[test]
+    fn claude_code_keeps_its_file_in_the_folder_its_variable_names() {
+        fn told() -> PathBuf {
+            std::env::temp_dir().join(format!("steamgauge-claude-config-{}", std::process::id()))
+        }
+        let scratch = Scratch::new("claude-config");
+        let folders = Folders {
+            variable: |name| (name == "CLAUDE_CONFIG_DIR").then(told),
+            ..scratch.folders()
+        };
+        let claude = by_id("claude-code").unwrap();
+        let here = launch("/opt/steamgauge");
+        let _ = std::fs::remove_dir_all(told());
+        assert_eq!((claude.file)(&folders), told().join(".claude.json"));
+        std::fs::create_dir_all(folders.home.join(".claude")).unwrap();
+        assert_eq!(state(claude, &folders, &here), State::Absent);
+        std::fs::create_dir_all(told()).unwrap();
+        assert_eq!(state(claude, &folders, &here), State::Installed);
+        std::fs::remove_dir_all(told()).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn linked(target: &Path, link: &Path) -> bool {
+        std::os::unix::fs::symlink(target, link).unwrap();
+        true
+    }
+
+    // Windows makes a link only for an administrator or in Developer Mode: error 1314.
+    #[cfg(windows)]
+    fn linked(target: &Path, link: &Path) -> bool {
+        match std::os::windows::fs::symlink_file(target, link) {
+            Ok(()) => true,
+            Err(error) if error.raw_os_error() == Some(1314) => false,
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    #[test]
+    fn a_linked_file_stays_a_link_and_what_it_points_at_is_written() {
+        for before in [Some("{}"), None] {
+            let scratch = Scratch::new("link");
+            let folders = scratch.folders();
+            let client = client(PLAIN);
+            let link = (client.file)(&folders);
+            let kept = folders.home.join("dotfiles").join("mcp.json");
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            if let Some(before) = before {
+                std::fs::write(&kept, before).unwrap();
+            }
+            if !linked(&Path::new("..").join("dotfiles").join("mcp.json"), &link) {
+                return;
+            }
+            add(&client, &folders, &launch("/opt/steamgauge")).unwrap();
+            assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+            let written = std::fs::read_to_string(&kept).unwrap();
+            assert!(written.contains("/opt/steamgauge"), "{written}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_written_file_keeps_who_may_read_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = Scratch::new("mode");
+        let folders = scratch.folders();
+        let client = client(PLAIN);
+        let file = (client.file)(&folders);
+        let mode = std::fs::Permissions::from_mode;
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "{}").unwrap();
+        std::fs::set_permissions(&file, mode(0o600)).unwrap();
+        let left = file.with_file_name(".mcp.json.steamgauge-partial");
+        std::fs::write(&left, "").unwrap();
+        std::fs::set_permissions(&left, mode(0o644)).unwrap();
+        add(&client, &folders, &launch("/opt/steamgauge")).unwrap();
+        let now = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(now & 0o777, 0o600);
     }
 
     #[test]

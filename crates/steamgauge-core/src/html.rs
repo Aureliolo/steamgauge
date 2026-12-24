@@ -1502,7 +1502,7 @@ fn induced(out: &mut String, app: &AppReport) {
                     polarity: String::new(),
                     confidence: 0.0,
                     also: Vec::new(),
-                    from_the_top: false,
+                    most_helpful: false,
                 };
                 self::review(out, app, &example);
             }
@@ -1643,7 +1643,7 @@ fn review(out: &mut String, app: &AppReport, example: &Example) {
             escape(&example.review.language)
         );
     }
-    if example.from_the_top {
+    if example.most_helpful {
         out.push_str("<span class=\"chip top\">most helpful</span>");
     }
     if example.was_read() {
@@ -2282,7 +2282,7 @@ mod tests {
             polarity: "complaint".to_owned(),
             confidence: 0.87,
             also: vec!["bugs".to_owned(), "performance".to_owned()],
-            from_the_top: true,
+            most_helpful: true,
         };
         Report {
             generated_unix: 1_700_000_000,

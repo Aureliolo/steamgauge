@@ -105,7 +105,7 @@ cask "steamgauge" do
 
   caveats <<~EOS
     SteamGauge is not notarised by Apple, so macOS warns the first time it opens.
-    See ${repository}#the-first-launch for what to do and why.
+    See https://aureliolo.github.io/steamgauge/install.html#the-first-launch for what to do and why.
   EOS
 end
 CASK

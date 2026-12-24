@@ -18,5 +18,5 @@ Nothing else. A link in the window opens in your browser.
 
 Review text and Steam profiles are public, but a library of thousands of reviewers is still
 personal data, so it stays on your disk. This repository holds no review data. The
-[published dataset](https://huggingface.co/datasets/Aureliolo/game-review-claims) holds a
-fingerprint of each labelled review instead of its text.
+[published dataset](https://huggingface.co/datasets/Aureliolo/game-review-claims) holds the text of
+each labelled review and nothing about who wrote it.

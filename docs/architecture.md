@@ -84,7 +84,8 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Developer posts come from `ISteamNews/GetNewsForApp`, titles and dates only, in
   `announcements.json`. `updates::is_update` decides which are updates.
 - Whether the store lists a game as VR-only is kept in `game.json`, and the labeller and reader
-  are both told.
+  are both told. A download asks the store and goes on without an answer. A read asks for a game
+  that has none, and leaves that game out where the store is still silent.
 - The library is under the local app data folder. `STEAMGAUGE_DATA` moves it.
   A debug build sends its Steam and release-page requests to the origin `STEAMGAUGE_STAND_IN`
   names, which the command tests use, and a release build holds no read of it.
@@ -103,12 +104,17 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - Below full card time a read runs each whole batch and then rests. Its readings are the ones a
   read at full card time gives.
 - **Reading again** keeps the answers of every review whose text and spans are unchanged, by a
-  fingerprint of its text. `read --afresh` and a new reader read every claim.
+  fingerprint of its text. They come from the newest download of the game holding a reading by
+  the same reader and rules. `read --afresh` and a new reader read every claim.
+- A read of one language takes a review's Steam tag in any case, and is refused where no review
+  of the download has it.
 - On a card the search encoder and reranker run only at fixed shapes, at 64, 128, 256 or 512
   tokens. DirectML prepares itself again for every new shape.
 - An answer is cached by review text, claim position and language.
 - **Abstention**: a claim is answered only when its top probability clears its subject's line and
-  its language's. Both are fitted out of fold to keep three in four right.
+  its language's. Both are fitted out of fold to keep three in four right. The figures a reader
+  carries score each game at lines fitted without it, and the reader ships lines fitted on every
+  game.
 - A language with fewer than 100 labelled claims has no line and declines.
 - `steamgauge recount` replays stored readings through the counting without the model. It refuses
   a reading this build would cut differently. A reading holds the day its game was read, which a
@@ -246,11 +252,17 @@ in thirty.
 - **An update never closes an assistant's `steamgauge mcp`**, which keeps its version's tools until
   restarted. On Windows the setup moves files still in use aside into `replaced`.
 - **HTTP** answers on 127.0.0.1 behind a 256-bit bearer token. It refuses any `Origin` header and
-  any `Host` but `127.0.0.1` or `localhost`.
+  any `Host` but `127.0.0.1` or `localhost`. A new token on the same port is taken up by the server
+  already listening, and each request is checked against it.
+- **An export is queued only to a full path**, since a relative one would be taken from the app's
+  working folder.
 - **Clients are rows of one table** (`clients.rs`), each from that client's own documentation of
-  its user-wide file.
+  its user-wide file. On Windows, Claude Desktop installed as a package opens its own copy under
+  `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude` where that copy exists, so that file
+  is the one read and written.
 - **Writing keeps the rest of the file.** JSON with comments goes through `jsonc-parser`, TOML
-  through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style.
+  through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style. A
+  symbolic link stays one, its target taking the change, and a file keeps its mode.
 - **Every write is checked**: a strict parser reads both texts, and the new must be the old plus
   the entry. A file that does not parse is refused.
 - Claude Code rewrites its own file while it runs, so it is changed through `claude mcp add
@@ -284,6 +296,8 @@ in thirty.
 - A review its writer deleted from Steam leaves every set, and `replace-deleted-reviews` hands
   out the next review of its draw in its place. A `retrieved` place goes to the keyword draw. A
   `declined` place in a game the library holds no reading of goes to the random draw.
+- The published dataset holds one label per claim, chosen as the training export chooses it, and
+  leaves out a label on a span the splitter no longer cuts.
 - Games are split into training, validation and held-out by a hash of their app ID. The held-out
   games choose nothing, and every public figure is theirs.
 - Teaching draws (`declined`, `rare-claims`, `retrieved`, `multilingual`) never count in a

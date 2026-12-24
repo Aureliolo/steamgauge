@@ -11,7 +11,7 @@ use crate::{
 
 pub const DEFAULT_EXAMPLES: usize = 8;
 
-const FROM_THE_TOP: usize = 2;
+const MOST_HELPFUL_SHOWN: usize = 2;
 
 const HEADLINE_TOP_SHARE: u64 = 10;
 
@@ -77,7 +77,7 @@ pub struct Example {
     pub polarity: String,
     pub confidence: f32,
     pub also: Vec<String>,
-    pub from_the_top: bool,
+    pub most_helpful: bool,
 }
 
 impl Example {
@@ -349,7 +349,7 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
             polarity: claim.polarity.clone(),
             confidence: claim.confidence,
             also: raised.get(&claim.review_id).cloned().unwrap_or_default(),
-            from_the_top: top_ids.contains(&claim.review_id),
+            most_helpful: top_ids.contains(&claim.review_id),
             review: review.clone(),
         })
     };
@@ -362,7 +362,7 @@ fn build_one(app_id: u32, options: &ReportOptions) -> Result<AppReport> {
             for claim in drawn_here
                 .iter()
                 .filter(|claim| top_ids.contains(&claim.review_id))
-                .take(FROM_THE_TOP)
+                .take(MOST_HELPFUL_SHOWN)
                 .chain(drawn_here.iter())
             {
                 if quoted.len() >= options.examples {
@@ -719,7 +719,7 @@ mod tests {
             polarity: polarity.to_owned(),
             confidence: 0.9,
             also: Vec::new(),
-            from_the_top: false,
+            most_helpful: false,
         };
         assert!(quoted("complaint").was_read());
         assert!(!quoted("").was_read());
@@ -841,7 +841,7 @@ mod tests {
                     example.review.id.as_str(),
                     example.at,
                     example.polarity.as_str(),
-                    example.from_the_top,
+                    example.most_helpful,
                 )
             })
             .collect();

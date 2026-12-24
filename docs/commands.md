@@ -2,6 +2,15 @@
 
 Started with no arguments, `steamgauge` opens the window. Given a command, it runs it and exits.
 On Windows it prints only into a pipe, so in PowerShell add one: `steamgauge --help | Out-Host`.
+The Windows setup and winget leave `steamgauge` off the `PATH`. After one of those, run it by its
+full name:
+
+```powershell
+& "$env:LOCALAPPDATA\SteamGauge\steamgauge.exe" --help | Out-Host
+```
+
+A command keeps its games in `data` under the folder it runs in, apart from the window's library.
+`--out` names another folder, and [Install](install.md#where-everything-is-kept) has the window's.
 
 <!-- steamgauge-site: commands -->
 
@@ -56,7 +65,8 @@ steamgauge read [OPTIONS] <APP_IDS>...
   place of the size's own.
 - `--batch-size <BATCH_SIZE>`: Claims per batch. Lower it on a card with less than 2.5 GB of memory
   free. Default: `256`.
-- `--language <LANGUAGE>`: Count only reviews written in this language.
+- `--language <LANGUAGE>`: Count only reviews written in this language, by its Steam tag such as
+  `english` or `schinese`.
 - `--top-helpful <TOP_HELPFUL>`: How many of the reviews Steam shows first count as most helpful.
   Default: `50`.
 - `--depth <DEPTH>`: How closely to read. `shallow` is faster. One of `deep` or `shallow`. Default:

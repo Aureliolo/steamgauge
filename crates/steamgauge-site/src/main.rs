@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run -p steamgauge-site -- write
-//! cargo run -p steamgauge-site -- build --out site --shots <app-check shots> --report sample-report.html
+//! cargo run -p steamgauge-site -- build --out site --shots <app-check shots> --report example-report.html
 //! ```
 
 mod blocks;
@@ -159,7 +159,7 @@ enum Cli {
         /// The pictures `tools/app-check/check.mjs --shots` took of the window.
         #[arg(long)]
         shots: PathBuf,
-        /// The page `cargo run -p steamgauge-core --example sample-report` wrote.
+        /// The page `cargo run -p steamgauge-core --example example-report` wrote.
         #[arg(long)]
         report: PathBuf,
     },
