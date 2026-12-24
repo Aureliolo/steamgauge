@@ -1752,12 +1752,12 @@ fn why_it_declines(out: &mut String, app: &AppReport, total: u64) {
 
     say(
         &app.reading.unread_languages,
-        "{share} of them are in a language the reader declines every claim in ({names}), which \
+        "{share} of the reviews held are in a language the reader declines every claim in ({names}), which \
          has too few labels.</p>",
     );
     say(
         &app.reading.strict_languages,
-        "{share} are in a language the reader has to be surer about than English before it \
+        "{share} of the reviews held are in a language the reader has to be surer about than English before it \
          answers ({names}), so it declines more of them. These need more labels.</p>",
     );
 }
@@ -1779,7 +1779,7 @@ fn languages(out: &mut String, app: &AppReport) {
     out.push_str("<h3>What language it was said in</h3>\n");
     let _ = writeln!(
         out,
-        "<p class=\"note\">{} of these reviews are not in English. Steam shows each visitor \
+        "<p class=\"note\">{} of the reviews held are not in English. Steam shows each visitor \
          reviews in their own language first.</p>",
         percent(not_english)
     );
@@ -4010,6 +4010,7 @@ mod tests {
             page.contains("declines every claim in"),
             "the page shows the decline and never says it is the labels"
         );
+        assert!(page.contains("of the reviews held are in a language the reader declines"));
         assert!(
             page.contains("Indonesian"),
             "the page will not say which language it cannot read"
@@ -4031,6 +4032,7 @@ mod tests {
             page.contains("surer about than English"),
             "a corpus weighted to the languages the reader is least sure in is not told so"
         );
+        assert!(page.contains("of the reviews held are in a language the reader has to be surer"));
         assert!(
             page.contains("These need more labels"),
             "the page names the cause and not the work it asks for"
@@ -4404,7 +4406,7 @@ mod tests {
     #[test]
     fn the_languages_say_how_much_is_not_english_and_each_bar_is_against_the_largest() {
         let page = render(&sample_report("ordinary text"));
-        assert!(page.contains("40% of these reviews are not in English"));
+        assert!(page.contains("40% of the reviews held are not in English"));
         let languages = between(&page, "<ul class=\"languages\">", "</ul>");
         assert!(languages.contains("English</span><span class=\"bar\" style=\"--fill:1.0000\""));
         assert!(
