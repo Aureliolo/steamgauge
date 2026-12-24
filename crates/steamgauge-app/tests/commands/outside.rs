@@ -76,6 +76,107 @@ fn crawl_downloads_what_the_stand_in_serves() {
         "{:?}",
         steam.asked()
     );
+    let kept = steamgauge_core::facts::Facts::load(&library.join("appid=5")).unwrap();
+    assert!(!kept.headset_only);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn crawl_finishes_when_the_store_says_nothing_of_a_headset() {
+    let dir = Dir::new();
+    let serve = valve(5, 100, as_steam_serves(5), None, 0);
+    let steam = Server::new(move |asked| {
+        if asked.param("filters") == Some("categories") {
+            Answer::json(&json!({}))
+        } else {
+            serve(asked)
+        }
+    });
+    let library = dir.path().join("library");
+    let done = ran_with(
+        dir.path(),
+        &["crawl", "5", "--out", text(&library), "--pace-ms", "0"],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(steamgauge_core::facts::Facts::load(&library.join("appid=5")).is_none());
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn read_leaves_out_only_the_game_the_store_does_not_answer_for() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let model = reader(dir.path());
+    for app_id in [5, 27] {
+        let game = library.join(format!("appid={app_id}"));
+        std::fs::remove_file(game.join(steamgauge_core::facts::FILE)).unwrap();
+    }
+    let steam = Server::new(|_| Answer::json(&json!({"5": {"success": true, "data": {}}})));
+    let done = ran_with(
+        dir.path(),
+        &[
+            "read",
+            "27",
+            "5",
+            "--out",
+            text(&library),
+            "--model",
+            text(&model),
+            "--reader",
+            "small",
+        ],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(
+        done.err.contains("not read: 27.") && done.err.contains("steamgauge read 27"),
+        "{}",
+        done.err
+    );
+    let read = |app_id: u32| {
+        library
+            .join(format!("appid={app_id}"))
+            .join(format!("snapshot={CAPTURED}"))
+            .join("reading.json")
+            .exists()
+    };
+    assert_eq!((read(5), read(27)), (true, false));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn read_of_a_game_never_downloaded_says_to_crawl_before_it_asks_anything() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let model = reader(dir.path());
+    let steam = Server::new(|_| Answer::json(&json!({})));
+    let done = ran_with(
+        dir.path(),
+        &[
+            "read",
+            "5",
+            "9",
+            "--out",
+            text(&library),
+            "--model",
+            text(&model),
+            "--reader",
+            "small",
+        ],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_ne!(done.code, 0, "{}", done.out);
+    assert!(done.err.contains("steamgauge crawl"), "{}", done.err);
+    assert!(steam.asked().is_empty(), "{:?}", steam.asked());
+}
+
+#[test]
+fn a_batch_of_nothing_is_refused() {
+    let dir = Dir::new();
+    let done = crate::ran(dir.path(), &["read", "5", "--batch-size", "0"]);
+    assert_eq!(done.code, 2, "{}", done.err);
+    assert!(done.err.contains("1 or more"), "{}", done.err);
 }
 
 #[cfg(debug_assertions)]
@@ -132,7 +233,7 @@ fn sweep_fetches_the_review_written_since() {
         "{}",
         done.out
     );
-    assert!(!done.out.contains("  stopped "), "{}", done.out);
+    assert!(!done.out.contains("  incomplete "), "{}", done.out);
     assert!(
         has_line(
             &done.out,
@@ -223,6 +324,27 @@ fn sweep_says_nothing_of_the_readings_when_no_review_arrived() {
     assert_eq!(done.code, 0, "{}", done.err);
     assert!(has_line(&done.out, "app 5"), "{}", done.out);
     assert!(!done.out.contains("The readings describe"), "{}", done.out);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn sweep_says_when_steam_served_less_than_it_counts() {
+    let dir = Dir::new();
+    let library = captured(dir.path());
+    let steam = Server::new(edits(5, CAPTURED, Vec::new(), 5_000));
+    let done = ran_with(
+        dir.path(),
+        &["sweep", "5", "--out", text(&library), "--pace-ms", "0"],
+        &[("STEAMGAUGE_STAND_IN", &steam.origin())],
+    );
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        done.out
+            .lines()
+            .any(|line| line.starts_with("  incomplete   Steam stopped serving")),
+        "{}",
+        done.out
+    );
 }
 
 #[cfg(debug_assertions)]

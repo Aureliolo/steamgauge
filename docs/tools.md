@@ -260,7 +260,8 @@ What reading a game would take on this machine, for each reader size, and which 
 looks.
 
 - `app_id`: The game to price a read of, or none for a typical game.
-- `language`: The language to read, or none for every language.
+- `language`: The Steam tag of the language to read, such as english or schinese, or none for every
+  language.
 
 ### `queue`
 

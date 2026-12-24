@@ -345,7 +345,8 @@ struct ClaimsBehind {
 struct ReadOffer {
     /// The game to price a read of, or none for a typical game.
     app_id: Option<u32>,
-    /// The language to read, or none for every language.
+    /// The Steam tag of the language to read, such as english or schinese, or none for every
+    /// language.
     language: Option<String>,
 }
 

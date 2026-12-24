@@ -155,9 +155,22 @@ function setUpLibrary({ openGame, openFinder, compare }) {
     if (!name || name === group) {
       return;
     }
+    const taken = groups.find(
+      (one) => one.name !== group && one.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (taken) {
+      const typed = el('rename-group-name');
+      typed.setCustomValidity(`There is already a group called ${taken.name}.`);
+      typed.reportValidity();
+      return;
+    }
     const before = group;
     group = name;
     await saveGroups(groups.map((one) => (one.name === before ? { ...one, name } : one)));
+  });
+
+  el('rename-group-name').addEventListener('input', () => {
+    el('rename-group-name').setCustomValidity('');
   });
 
   listen('library', () => {
@@ -286,6 +299,7 @@ function setUpLibrary({ openGame, openFinder, compare }) {
     el('group-tools').hidden = group === null;
     if (group !== null) {
       el('rename-group-name').value = group;
+      el('rename-group-name').setCustomValidity('');
     }
   }
 
