@@ -597,23 +597,16 @@ pub async fn sweep(
     };
     let path = dir.join(crate::capture::sweep_file(started));
     let summary = client.summary(app_id).await?;
-    let mut walk = 1;
-    let walked = loop {
-        let walked = walk_since(
-            client,
-            app_id,
-            (watermark, started),
-            &path,
-            &recorded,
-            (per_page_of(walk), summary.total_reviews),
-            (stop, &mut on_progress),
-        )
-        .await?;
-        if walked.complete || walk == MAX_SHARD_WALKS {
-            break walked;
-        }
-        walk += 1;
-    };
+    let walked = walk_until_whole(
+        client,
+        app_id,
+        (watermark, started),
+        &path,
+        &recorded,
+        summary.total_reviews,
+        (stop, &mut on_progress),
+    )
+    .await?;
     if walked.rows == 0 {
         std::fs::remove_file(&path)?;
     }
@@ -773,6 +766,37 @@ struct Walked {
     stop: StopReason,
     complete: bool,
     top: i64,
+}
+
+async fn walk_until_whole(
+    client: &SteamClient,
+    app_id: u32,
+    span: (i64, i64),
+    path: &std::path::Path,
+    recorded: &crate::capture::Newest,
+    expected: u64,
+    (halt, on_progress): (
+        &std::sync::atomic::AtomicBool,
+        &mut impl FnMut(SweepProgress),
+    ),
+) -> Result<Walked> {
+    let mut walk = 1;
+    loop {
+        let walked = walk_since(
+            client,
+            app_id,
+            span,
+            path,
+            recorded,
+            (per_page_of(walk), expected),
+            (halt, &mut *on_progress),
+        )
+        .await?;
+        if walked.complete || walk == MAX_SHARD_WALKS {
+            return Ok(walked);
+        }
+        walk += 1;
+    }
 }
 
 async fn walk_since(
