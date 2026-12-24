@@ -36,8 +36,8 @@ const CARDS: [Card; 3] = [
     },
     Card {
         title: "Every figure opens",
-        body: "Any number opens onto the reviews behind it. Every subject carries how often the \
-               reader agrees with labels a language model wrote, on games it never trained on.",
+        body: "Any number opens onto the reviews behind it. Each game says how often the reader \
+               agrees with labels a language model wrote, on games it never trained on.",
         link: "accuracy.html",
         link_text: "Accuracy",
     },
@@ -59,7 +59,8 @@ const WAYS: [Way; 5] = [
         id: "winget",
         name: "Windows",
         command: "winget install Aureliolo.SteamGauge",
-        note: "Windows 10 or 11 on x64. The setup installs for your user alone, with no \
+        note: "Or run [the setup](RELEASE/steamgauge-VERSION-windows-x64-setup.exe) yourself. \
+               Windows 10 or 11 on x64. It installs for your user alone, with no \
                administrator rights. Reads on any graphics card with DirectX 12, or on the \
                processor.",
     },
@@ -76,7 +77,8 @@ const WAYS: [Way; 5] = [
         name: "macOS",
         command: "brew tap aureliolo/steamgauge https://github.com/Aureliolo/steamgauge\n\
                   brew install --cask aureliolo/steamgauge/steamgauge",
-        note: "Apple silicon. Reads through Core ML.",
+        note: "Or open [the disk image](RELEASE/steamgauge-VERSION-macos-arm64.dmg) yourself. \
+               macOS 13 or later on Apple silicon. Reads through Core ML.",
     },
     Way {
         id: "debian",
@@ -113,13 +115,47 @@ fn in_the_window() -> [String; 3] {
     ]
 }
 
-const IN_A_TERMINAL: &str = "\
+struct Shell {
+    id: &'static str,
+    name: &'static str,
+    language: &'static str,
+    code: &'static str,
+    note: &'static str,
+}
+
+const IN_A_TERMINAL: [Shell; 2] = [
+    Shell {
+        id: "powershell",
+        name: "Windows",
+        language: "powershell",
+        code: "\
+# where the setup and winget put the program
+$steamgauge = \"$env:LOCALAPPDATA\\SteamGauge\\steamgauge.exe\"
+# every review of Hades II, into .\\data
+& $steamgauge crawl 1145350 | Out-Host
+# every claim in them, read on this computer
+& $steamgauge read 1145350 | Out-Host
+# one page with every figure and the reviews behind it
+& $steamgauge report 1145350 | Out-Host",
+        note: "In PowerShell. After Scoop, the program is `steamgauge`. The games go into `data` \
+               under the folder you are in, apart from the window's library.",
+    },
+    Shell {
+        id: "sh",
+        name: "macOS and Linux",
+        language: "sh",
+        code: "\
 # every review of Hades II, into ./data
 steamgauge crawl 1145350
 # every claim in them, read on this computer
 steamgauge read 1145350
 # one page with every figure and the reviews behind it
-steamgauge report 1145350";
+steamgauge report 1145350",
+        note: "After Homebrew or a Linux package. After the disk image, the program is \
+               `/Applications/SteamGauge.app/Contents/MacOS/steamgauge`. The games go into \
+               `data` under the folder you are in, apart from the window's library.",
+    },
+];
 
 const SMALLPRINT: &str = "Apache-2.0. Not affiliated with or endorsed by Valve. Steam is a \
                           trademark of Valve Corporation.";
@@ -178,7 +214,7 @@ pub(crate) fn html(version: &str, picture: &Picture) -> String {
     let _ = write!(
         page,
         "</ol>\n</div>\n<div>\n<h2 id=\"in-a-terminal\">Or in a terminal</h2>\n\
-         <pre tabindex=\"0\"><code>{}</code></pre>\n\
+         {}\n\
          <p class=\"note\"><a href=\"commands.html\">The command line</a> has every \
          command.</p>\n</div>\n</section>\n\
          <section class=\"step\">\n<h2 id=\"assistants\">Hand it to your AI assistant</h2>\n\
@@ -188,13 +224,26 @@ pub(crate) fn html(version: &str, picture: &Picture) -> String {
          <p class=\"note\"><a href=\"assistants.html\">AI assistants</a> has the setup for \
          {} assistants, and for any other.</p>\n</section>\n\
          <p class=\"smallprint\">{}</p>\n",
-        picker::commented(IN_A_TERMINAL),
+        in_a_terminal(),
         thousands(tools as u64),
         escape(reference::PASTE),
         thousands(assistants as u64),
         escape(SMALLPRINT)
     );
     page
+}
+
+fn in_a_terminal() -> String {
+    let choices: Vec<Choice> = IN_A_TERMINAL
+        .iter()
+        .map(|shell| Choice {
+            id: shell.id.to_owned(),
+            name: shell.name.to_owned(),
+            code: shell.code.to_owned(),
+            note: shell.note.to_owned(),
+        })
+        .collect();
+    picker::html("terminal", &choices)
 }
 
 fn installs(version: &str) -> String {
@@ -237,9 +286,17 @@ pub(crate) fn text(version: &str) -> String {
     for (at, step) in in_the_window().iter().enumerate() {
         let _ = writeln!(page, "{}. {step}", at + 1);
     }
+    page.push_str("\n## Or in a terminal\n");
+    for shell in IN_A_TERMINAL {
+        let _ = write!(
+            page,
+            "\n### {}\n\n{}\n\n```{}\n{}\n```\n",
+            shell.name, shell.note, shell.language, shell.code
+        );
+    }
     let _ = write!(
         page,
-        "\nOr in a terminal:\n\n```sh\n{IN_A_TERMINAL}\n```\n\n## Hand it to your AI assistant\n\n\
+        "\n## Hand it to your AI assistant\n\n\
          The app is an MCP server. Paste this to your assistant:\n\n```text\n{}\n```\n\n\
          See [AI assistants](assistants.md) for each assistant's own command.\n\n{SMALLPRINT}\n",
         reference::PASTE
@@ -268,6 +325,10 @@ mod tests {
             "https://github.com/Aureliolo/steamgauge/releases/download/v9.8.7/\
              steamgauge_9.8.7-1_amd64.deb"
         ));
+        assert!(page.contains(
+            "<a href=\"https://github.com/Aureliolo/steamgauge/releases/download/v9.8.7/\
+             steamgauge-9.8.7-windows-x64-setup.exe\">the setup</a>"
+        ));
         assert!(!page.contains(VERSION) && !page.contains(RELEASE));
     }
 
@@ -285,6 +346,13 @@ mod tests {
                 page.contains(&format!("href=\"{}\"", card.link)),
                 "{}",
                 card.link
+            );
+        }
+        for shell in IN_A_TERMINAL {
+            assert!(
+                page.contains(&format!("id=\"pick-terminal-{}\"", shell.id)),
+                "{}",
+                shell.id
             );
         }
         assert!(page.contains("width=\"10\" height=\"20\""));

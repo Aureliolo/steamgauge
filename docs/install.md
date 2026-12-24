@@ -32,7 +32,7 @@ Scoop and Homebrew also put `steamgauge` on the `PATH` for the [command line](co
 
 - **Windows** 10 or 11 on x64. The setup installs for your user without administrator rights and
   adds the WebView2 runtime where it is missing.
-- **macOS** on Apple silicon. Open the `.dmg` and drag SteamGauge into Applications.
+- **macOS** 13 or later on Apple silicon. Open the `.dmg` and drag SteamGauge into Applications.
 - **Linux** on x86-64 with glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40). For the
   archive, install WebKitGTK 4.1: `libwebkit2gtk-4.1-0` (Debian, Ubuntu) or `webkit2gtk4.1`
   (Fedora).
@@ -72,3 +72,31 @@ checks out. [SECURITY.md](../.github/SECURITY.md#updates-from-the-window) lists 
 | A portable archive | **Update now** on Linux. On Windows and macOS, put the new archive's program in place of the old |
 
 Your library, settings and models stay where they are. Settings turns the check off.
+
+## Where everything is kept
+
+| | The library: every download and reading | The models |
+|---|---|---|
+| Windows | `%LOCALAPPDATA%\com.aureliolo.steamgauge\data` | `%LOCALAPPDATA%\steamgauge\models` |
+| macOS | `~/Library/Application Support/com.aureliolo.steamgauge/data` | `~/Library/Caches/steamgauge/models` |
+| Linux | `~/.local/share/com.aureliolo.steamgauge/data` | `~/.cache/steamgauge/models` |
+
+The window's **Storage** page shows what each game and model takes, and removes any of it. To keep
+the library on another drive, close SteamGauge, move the folder, and set the environment variable
+`STEAMGAUGE_DATA` to its new path. On macOS, `launchctl setenv STEAMGAUGE_DATA <path>` sets it for
+apps until you log out.
+
+## Uninstalling
+
+| Installed with | Uninstalled by |
+|---|---|
+| The Windows setup | **Installed apps** in Windows Settings |
+| winget | `winget uninstall Aureliolo.SteamGauge` |
+| Scoop | `scoop uninstall steamgauge` |
+| Homebrew | `brew uninstall --cask steamgauge`, with `--zap` to remove the library, settings and models too |
+| The `.dmg` | Moving SteamGauge from Applications to the Bin |
+| The `.deb` | `sudo apt remove steamgauge` |
+| The `.rpm` | `sudo dnf remove steamgauge` |
+
+The library, settings and models stay unless you choose otherwise. The Windows uninstaller offers
+to delete the library and settings. Models go when you delete their folder.
