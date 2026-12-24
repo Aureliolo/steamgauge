@@ -127,15 +127,14 @@ pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "claude-desktop",
         name: "Claude Desktop",
-        file: |folders| {
-            folders
-                .config
-                .join("Claude")
-                .join("claude_desktop_config.json")
-        },
+        file: claude_desktop_file,
         format: JSON_MCP_SERVERS,
         by: By::Editing,
-        installed: |folders| vec![folders.config.join("Claude")],
+        installed: |folders| {
+            std::iter::once(folders.config.join("Claude"))
+                .chain(claude_desktop_packaged(folders))
+                .collect()
+        },
         then: Some("Quit Claude Desktop completely and open it again."),
     },
     Client {
@@ -487,6 +486,37 @@ pub(crate) const CLIENTS: &[Client] = &[
 ];
 
 const JSON_MCP_SERVERS: Format = Format::json(&["mcpServers"], Shape::Plain);
+
+// A packaged (MSIX) app opens its own copy of a roaming file whenever that copy exists.
+fn claude_desktop_packaged(folders: &Folders) -> Vec<PathBuf> {
+    if folders.system != System::Windows {
+        return Vec::new();
+    }
+    let Ok(packages) = std::fs::read_dir(folders.local.join("Packages")) else {
+        return Vec::new();
+    };
+    packages
+        .flatten()
+        .filter(|package| package.file_name().to_string_lossy().starts_with("Claude_"))
+        .map(|package| {
+            package
+                .path()
+                .join("LocalCache")
+                .join("Roaming")
+                .join("Claude")
+        })
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
+fn claude_desktop_file(folders: &Folders) -> PathBuf {
+    const NAME: &str = "claude_desktop_config.json";
+    claude_desktop_packaged(folders)
+        .into_iter()
+        .map(|folder| folder.join(NAME))
+        .find(|file| file.is_file())
+        .unwrap_or_else(|| folders.config.join("Claude").join(NAME))
+}
 
 fn copilot_folder(folders: &Folders) -> PathBuf {
     folders.or("COPILOT_HOME", folders.home.join(".copilot"))
@@ -2069,6 +2099,46 @@ mod tests {
             (codex.file)(&folders),
             Path::new("/elsewhere/codex").join("config.toml")
         );
+    }
+
+    #[test]
+    fn claude_desktop_from_a_windows_package_is_read_and_written_where_it_reads() {
+        let scratch = Scratch::new("package");
+        let folders = Folders {
+            system: System::Windows,
+            ..scratch.folders()
+        };
+        let desktop = by_id("claude-desktop").unwrap();
+        let here = launch("/opt/steamgauge");
+        let ordinary = folders
+            .config
+            .join("Claude")
+            .join("claude_desktop_config.json");
+        let own = folders
+            .local
+            .join("Packages")
+            .join("Claude_abc123")
+            .join("LocalCache")
+            .join("Roaming")
+            .join("Claude");
+        std::fs::create_dir_all(&own).unwrap();
+        assert_eq!(state(desktop, &folders, &here), State::Installed);
+        assert_eq!((desktop.file)(&folders), ordinary);
+
+        std::fs::write(own.join("claude_desktop_config.json"), "{}").unwrap();
+        add(desktop, &folders, &here).unwrap();
+        assert_eq!(
+            (desktop.file)(&folders),
+            own.join("claude_desktop_config.json")
+        );
+        assert_eq!(state(desktop, &folders, &here), State::Added);
+        assert!(!ordinary.exists(), "the package never reads that one");
+
+        let elsewhere = Folders {
+            system: System::Linux,
+            ..folders
+        };
+        assert_eq!((desktop.file)(&elsewhere), ordinary);
     }
 
     #[test]

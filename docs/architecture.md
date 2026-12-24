@@ -244,7 +244,9 @@ in thirty.
 - **An export is queued only to a full path**, since a relative one would be taken from the app's
   working folder.
 - **Clients are rows of one table** (`clients.rs`), each from that client's own documentation of
-  its user-wide file.
+  its user-wide file. On Windows, Claude Desktop installed as a package opens its own copy under
+  `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude` where that copy exists, so that file
+  is the one read and written.
 - **Writing keeps the rest of the file.** JSON with comments goes through `jsonc-parser`, TOML
   through `toml_edit`, and YAML through `yaml-edit` with the entry on one line in flow style.
 - **Every write is checked**: a strict parser reads both texts, and the new must be the old plus
