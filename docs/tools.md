@@ -53,7 +53,7 @@ here, and find_games for games on the store. Only looks.
 ### `find_games`
 
 Searches the Steam store by name and gives matching games with their app ids. Use it to get the app
-id other tools need; library lists the games already kept. Only looks.
+id other tools need. library lists the games already kept. Only looks.
 
 - `words`, required: A game's name, or part of it.
 
@@ -85,7 +85,12 @@ them with groups first. Nameless and repeated names are dropped. It deletes some
 
 ### `since_last_look`
 
-What moved in one game since the person last looked at its page. Only looks.
+What moved in one game since the person's last look at its page, or at the cockpit if they never
+opened the page, as it stood when the app started. A look during this run, theirs or by looked,
+counts from the next start. Gives the reviews downloaded and read since and the figures that clearly
+moved, or null if there was no look. Use it for what is new to them in one game, overview for every
+game, before_after for the weeks around a developer update, and game_updates to list those updates.
+Only looks.
 
 - `app_id`, required: The game's Steam app id.
 
@@ -98,7 +103,9 @@ as new there.
 
 ### `show`
 
-Brings the window forward on the page asked for.
+Brings the app's window to the front on one page, so the person sees it. Use it to put a result in
+front of them. game, subject and search need app_id. subject also needs subject, and search needs
+query. compare needs app_ids, and group needs group. Other pages need only page.
 
 - `app_id`: The game, for a game's page, a subject or a search.
 - `app_ids`: The games to compare.
@@ -139,7 +146,9 @@ when asked for. Only looks.
 ### `claims_behind`
 
 A page of the claims behind one subject of a read game, each with its review. It can narrow to one
-side, term, kind of reviewer or theme. Only looks.
+side, term, kind of reviewer or theme. Use it to read what players say on a subject that reading
+lists, search_game to find a word or phrase, and who_wrote for figures that compare kinds of
+reviewer. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 - `count`, required: How many claims to give.
@@ -222,7 +231,7 @@ use compare for games not in a group. Only looks.
 ### `meaning_offer`
 
 Says whether a read game is ready for search_by_meaning and what preparing it would take on this
-machine: time, disk, download, and any job already doing it. It starts nothing; queue a prepare task
+machine: time, disk, download, and any job already doing it. It starts nothing. Queue a prepare task
 for that. Only looks.
 
 - `app_id`, required: The game's Steam app id.
@@ -245,7 +254,7 @@ while another game is being prepared. Only looks.
 ### `writer_offer`
 
 Says whether preparing a game also writes a paragraph of what stands out, and how much of the writer
-model is still to download. choose_writer changes it; meaning_offer prices one game's preparation.
+model is still to download. choose_writer changes it. meaning_offer prices one game's preparation.
 Only looks.
 
 ### `choose_writer`
@@ -280,7 +289,7 @@ reader_options compares the sizes themselves. Only looks.
 
 Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model
 downloads and exports. An export takes a full path, or with none the person is asked where to save
-and the call waits. Returns the ids in order, with null for an export the person cancelled; follow
+and the call waits. Returns the ids in order, with null for an export the person cancelled. Follow
 them with work.
 
 - `tasks`, required: The jobs to start. Jobs that share the network, the graphics card or the disk
@@ -294,7 +303,9 @@ Stops a job, or takes it off the board if it has not started.
 
 ### `clear_finished`
 
-Takes every finished job off the board.
+Takes every done, failed and stopped job off the board. Their messages go, and open_report can no
+longer open their reports. Queued and running jobs stay, as do games and saved files. Use it to tidy
+the board once work has shown what you need.
 
 ### `open_report`
 
@@ -329,7 +340,7 @@ each drive. It removes nothing: free_room and remove_model do. Only looks.
 
 ### `free_room`
 
-Deletes one part of a game's files, or the whole game, to free disk space; without app_id it does so
+Deletes one part of a game's files, or the whole game, to free disk space. Without app_id it does so
 for every game. Check storage first and ask the person, since removed data has to be downloaded or
 read again. It deletes some of what was there.
 
@@ -360,7 +371,9 @@ reach the open app from then on.
 
 ### `disconnect_client`
 
-Takes the app out of an MCP client's configuration and returns the settings.
+Removes the steamgauge entry from one MCP client's configuration file, which settings names, and
+returns the settings. Other entries stay. Restart the client so that it drops the server.
+connect_client adds it back. Use it when the person no longer wants that assistant to reach the app.
 
 - `client`, required: The client's id, as `settings` lists it under `clients`.
 
@@ -400,7 +413,7 @@ text viewer.
 ### `update_state`
 
 Says where an update of SteamGauge stands (idle, downloading, verifying, installing or failed) and,
-when idle, what keeps this copy from updating itself. Check it after update_now; about says whether
+when idle, what keeps this copy from updating itself. Check it after update_now. about says whether
 a newer release exists. Only looks.
 
 ### `update_now`

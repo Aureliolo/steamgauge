@@ -655,7 +655,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "find_games",
             Looks,
-            "Searches the Steam store by name and gives matching games with their app ids. Use it to get the app id other tools need; library lists the games already kept.",
+            "Searches the Steam store by name and gives matching games with their app ids. Use it to get the app id other tools need. library lists the games already kept.",
             |_, Words { words }| super::find_games(words),
         ),
         answering(
@@ -702,7 +702,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "claims_behind",
             Looks,
-            "A page of the claims behind one subject of a read game, each with its review. It can narrow to one side, term, kind of reviewer or theme.",
+            "A page of the claims behind one subject of a read game, each with its review. It can narrow to one side, term, kind of reviewer or theme. Use it to read what players say on a subject that reading lists, search_game to find a word or phrase, and who_wrote for figures that compare kinds of reviewer.",
             |app, a: ClaimsBehind| {
                 super::claims_behind(
                     app, a.app_id, a.subject, a.side, a.term, a.who, a.theme, a.from, a.count,
@@ -731,7 +731,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "meaning_offer",
             Looks,
-            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It starts nothing; queue a prepare task for that.",
+            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It starts nothing. Queue a prepare task for that.",
             |app, OneGame { app_id }| {
                 off_thread_trying(move || {
                     let work = app.state::<work::Work>();
@@ -750,7 +750,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "writer_offer",
             Looks,
-            "Says whether preparing a game also writes a paragraph of what stands out, and how much of the writer model is still to download. choose_writer changes it; meaning_offer prices one game's preparation.",
+            "Says whether preparing a game also writes a paragraph of what stands out, and how much of the writer model is still to download. choose_writer changes it. meaning_offer prices one game's preparation.",
             |app, Nothing {}| off_thread(move || super::writer_offer(app)),
         ),
         tool(
@@ -796,7 +796,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "since_last_look",
             Looks,
-            "What moved in one game since the person last looked at its page.",
+            "What moved in one game since the person's last look at its page, or at the cockpit if they never opened the page, as it stood when the app started. A look during this run, theirs or by looked, counts from the next start. Gives the reviews downloaded and read since and the figures that clearly moved, or null if there was no look. Use it for what is new to them in one game, overview for every game, before_after for the weeks around a developer update, and game_updates to list those updates.",
             |app, OneGame { app_id }| since::since_last_look(app, app_id),
         ),
         tool(
@@ -842,7 +842,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "queue",
             Changes,
-            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports. An export takes a full path, or with none the person is asked where to save and the call waits. Returns the ids in order, with null for an export the person cancelled; follow them with work.",
+            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports. An export takes a full path, or with none the person is asked where to save and the call waits. Returns the ids in order, with null for an export the person cancelled. Follow them with work.",
             |app, Tasks { tasks }| queue(app, tasks),
         ),
         tool(
@@ -854,7 +854,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "clear_finished",
             Changes,
-            "Takes every finished job off the board.",
+            "Takes every done, failed and stopped job off the board. Their messages go, and open_report can no longer open their reports. Queued and running jobs stay, as do games and saved files. Use it to tidy the board once work has shown what you need.",
             |app, Nothing {}| off_thread(move || work::clear_finished(app)),
         ),
         tool(
@@ -898,7 +898,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "disconnect_client",
             Changes,
-            "Takes the app out of an MCP client's configuration and returns the settings.",
+            "Removes the steamgauge entry from one MCP client's configuration file, which settings names, and returns the settings. Other entries stay. Restart the client so that it drops the server. connect_client adds it back. Use it when the person no longer wants that assistant to reach the app.",
             |app, OneClient { client }| {
                 off_thread_trying(move || settings::disconnect_client(app, client))
             },
@@ -918,7 +918,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "free_room",
             Removes,
-            "Deletes one part of a game's files, or the whole game, to free disk space; without app_id it does so for every game. Check storage first and ask the person, since removed data has to be downloaded or read again.",
+            "Deletes one part of a game's files, or the whole game, to free disk space. Without app_id it does so for every game. Check storage first and ask the person, since removed data has to be downloaded or read again.",
             |app, FreeRoom { app_id, what }| async move {
                 let work = app.state::<work::Work>();
                 storage::free_room(app.clone(), work, app_id, what).await
@@ -966,7 +966,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "update_state",
             Looks,
-            "Says where an update of SteamGauge stands (idle, downloading, verifying, installing or failed) and, when idle, what keeps this copy from updating itself. Check it after update_now; about says whether a newer release exists.",
+            "Says where an update of SteamGauge stands (idle, downloading, verifying, installing or failed) and, when idle, what keeps this copy from updating itself. Check it after update_now. about says whether a newer release exists.",
             |app, Nothing {}| off_thread(move || update::update_state(app)),
         ),
         tool(
@@ -984,7 +984,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "show",
             Opens,
-            "Brings the window forward on the page asked for.",
+            "Brings the app's window to the front on one page, so the person sees it. Use it to put a result in front of them. game, subject and search need app_id. subject also needs subject, and search needs query. compare needs app_ids, and group needs group. Other pages need only page.",
             |app, page: Show| async move {
                 if let Some(missing) = page.missing() {
                     return Err(format!("that page needs {missing}"));
