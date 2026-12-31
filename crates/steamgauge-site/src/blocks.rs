@@ -342,7 +342,6 @@ const TOOL_GROUPS: &[(&str, &[&str])] = &[
         &[
             "overview",
             "library",
-            "games",
             "find_games",
             "look_up",
             "art",
@@ -383,13 +382,9 @@ const TOOL_GROUPS: &[(&str, &[&str])] = &[
             "work",
             "read_offer",
             "queue",
-            "queue_reads",
-            "queue_updates",
             "stop_job",
             "clear_finished",
             "open_report",
-            "export_data",
-            "export_report",
         ],
     ),
     (
@@ -412,7 +407,6 @@ const TOOL_GROUPS: &[(&str, &[&str])] = &[
         &[
             "about",
             "check_for_updates",
-            "newer_version",
             "whats_new",
             "saw_what_changed",
             "open_notices",
@@ -483,7 +477,7 @@ fn tool_card(text: &mut String, tool: &reference::Tool) {
         said.push_str(" Only looks.");
     }
     if tool.destructive {
-        said.push_str(" What it removes has to be downloaded or worked out again.");
+        said.push_str(" It deletes some of what was there.");
     }
     text.push_str(&wrap(&said, "", ""));
     text.push_str("\n\n");

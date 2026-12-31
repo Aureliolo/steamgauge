@@ -346,10 +346,15 @@ pub(super) async fn storage(app: AppHandle) -> Storage {
 #[derive(Debug, Clone, Copy, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Removal {
+    /// What the reader made of the newest download, so the game needs reading again.
     Reads,
+    /// What search by meaning needs, so the game needs preparing again.
     Search,
+    /// Downloads older than the newest.
     Earlier,
+    /// Files left half written.
     Partial,
+    /// The whole game, also taken out of its groups.
     Game,
 }
 
