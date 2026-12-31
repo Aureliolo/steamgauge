@@ -337,8 +337,8 @@ mod filled_in {
 }
 use filled_in::FilledIn;
 
-async fn queue(app: AppHandle, tasks: Vec<Asked>) -> Result<Vec<Option<u64>>, String> {
-    for asked in &tasks {
+fn may_be_queued(tasks: &[Asked]) -> Result<(), String> {
+    for asked in tasks {
         match asked {
             Asked::Task(task) => work::full_paths(std::slice::from_ref(task))?,
             Asked::FilledIn(FilledIn::Export { app_ids }) if app_ids.is_empty() => {
@@ -347,6 +347,19 @@ async fn queue(app: AppHandle, tasks: Vec<Asked>) -> Result<Vec<Option<u64>>, St
             Asked::FilledIn(_) => {}
         }
     }
+    Ok(())
+}
+
+fn stopped(why: String, queued: &[Option<u64>]) -> String {
+    if queued.is_empty() {
+        why
+    } else {
+        format!("{why}. Queued before it: {queued:?}")
+    }
+}
+
+async fn queue(app: AppHandle, tasks: Vec<Asked>) -> Result<Vec<Option<u64>>, String> {
+    may_be_queued(&tasks)?;
     let mut ids = Vec::new();
     for asked in tasks {
         let app = app.clone();
@@ -373,8 +386,7 @@ async fn queue(app: AppHandle, tasks: Vec<Asked>) -> Result<Vec<Option<u64>>, St
         };
         match queued {
             Ok(queued) => ids.extend(queued.into_iter().map(Some)),
-            Err(why) if ids.is_empty() => return Err(why),
-            Err(why) => return Err(format!("{why}. Queued before it: {ids:?}")),
+            Err(why) => return Err(stopped(why, &ids)),
         }
     }
     Ok(ids)
@@ -1346,6 +1358,42 @@ mod tests {
                 "path": "kept",
                 "games": [{ "app_id": 1, "reviews": 3, "stage": "read" }],
             })
+        );
+    }
+
+    #[test]
+    fn a_request_is_refused_whole_before_anything_is_queued() {
+        let refusal = |tasks: serde_json::Value| {
+            may_be_queued(&serde_json::from_value::<Vec<Asked>>(tasks).unwrap()).err()
+        };
+        assert_eq!(
+            refusal(serde_json::json!([
+                { "kind": "read", "app_id": 1 },
+                { "kind": "export", "app_ids": [1] },
+                { "kind": "update" },
+            ])),
+            None
+        );
+        assert_eq!(
+            refusal(serde_json::json!([
+                { "kind": "read", "app_id": 1 },
+                { "kind": "export", "app_ids": [] },
+            ]))
+            .as_deref(),
+            Some("choose at least one game to report on")
+        );
+        assert!(
+            refusal(serde_json::json!([{ "kind": "export_data", "app_id": 1, "to": "x" }]))
+                .is_some_and(|why| why.starts_with("x is not a full path"))
+        );
+    }
+
+    #[test]
+    fn a_job_that_fails_to_queue_names_the_ones_queued_before_it() {
+        assert_eq!(stopped("no room".to_owned(), &[]), "no room");
+        assert_eq!(
+            stopped("no room".to_owned(), &[Some(4), None]),
+            "no room. Queued before it: [Some(4), None]"
         );
     }
 
