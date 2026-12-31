@@ -40,22 +40,20 @@ developer's updates against the four weeks before.
 
 ### `overview`
 
-The cockpit: what changed since the person last looked, what is running, what needs a look and what
-this machine reads with. Only looks.
+Sums up the whole library: what changed since the person last looked, running jobs, games not read
+or with new reviews, and what this machine reads with. Start here for news across games. library
+lists every game, and since_last_look covers one. Only looks.
 
 ### `library`
 
-The games kept, each with how far it has got (downloaded, read), and where the library folder is.
-Only looks.
-
-### `games`
-
-Every game kept, with its figures, its latest change and whether Steam has new reviews for it. Only
-looks.
+Lists every game kept, with the library folder: how far each has got (downloaded, read), its
+figures, its latest change, its groups and whether Steam has new reviews. Use it for games already
+here, and find_games for games on the store. Only looks.
 
 ### `find_games`
 
-Finds games on the Steam store by name, with their app ids. Only looks.
+Searches the Steam store by name and gives matching games with their app ids. Use it to get the app
+id other tools need; library lists the games already kept. Only looks.
 
 - `words`, required: A game's name, or part of it.
 
@@ -68,17 +66,20 @@ Only looks.
 
 ### `art`
 
-A game's header picture from the store. Only looks.
+Gets a game's header picture from the Steam store, as an image, and keeps it on this machine. Use
+look_up for the store's figures instead. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 
 ### `groups`
 
-The groups the person sorts their games into. Only looks.
+Lists the person's saved groups of games, each with its name and app ids. group_reading gives what
+players of one group say, and save_groups changes the groups. Only looks.
 
 ### `save_groups`
 
-Replaces the groups the person sorts their games into.
+Replaces all the person's groups of games with the ones given, so a group left out is deleted. Read
+them with groups first. Nameless and repeated names are dropped. It deletes some of what was there.
 
 - `groups`, required: Every group, as `groups` gives them. A group left out is deleted.
 
@@ -97,7 +98,7 @@ as new there.
 
 ### `show`
 
-Brings the window forward on the page asked for. Only looks.
+Brings the window forward on the page asked for.
 
 - `app_id`: The game, for a game's page, a subject or a search.
 - `app_ids`: The games to compare.
@@ -152,8 +153,9 @@ side, term, kind of reviewer or theme. Only looks.
 
 ### `search_game`
 
-Every claim of a read game that says the words searched, counted by side and subject, with a page of
-them. Only looks.
+Finds the claims of a read game that contain the words given, counted by side and subject, and gives
+one page of them. Use it for a particular word or phrase, search_by_meaning for an idea worded
+differently, and claims_behind for a whole subject. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 - `count`, required: How many claims to give.
@@ -164,8 +166,9 @@ them. Only looks.
 
 ### `who_wrote`
 
-One kind of reviewer beside another, or beside everyone else: how each subject's figures differ
-between them. Only looks.
+Compares how two kinds of reviewer of one read game write about each subject, or one kind against
+everyone else. Take the kinds from reading with who set to true. Use compare to set games side by
+side instead. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 - `others`: The kind to set them beside, or none for everyone else.
@@ -173,22 +176,25 @@ between them. Only looks.
 
 ### `induced`
 
-What a read game's players talk about that the fixed subjects do not name, with quoted reviews,
-where SteamGauge has any. Only looks.
+Lists things players of a downloaded game talk about that the fixed subjects of reading do not name,
+with quoted reviews. An empty list means this copy has none for the game, which is usual. Only
+looks.
 
 - `app_id`, required: The game's Steam app id.
 
 ### `game_updates`
 
-The updates a game's developer has posted on Steam, with what moved in the reviews around each. Only
-looks.
+Lists the updates a game's developer has posted on Steam, as fetched by the game's last download or
+update job, with each update's id, title, date and link. Pass an id to before_after to see what
+moved in the reviews around it. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 
 ### `before_after`
 
-Each subject in the four weeks before one of a game's updates against the four weeks after. Only
-looks.
+Compares each subject's figures in a read game's reviews from the four weeks before one developer
+update with the four weeks after. Get the update's id from game_updates. Use since_last_look for
+what is new to the person instead. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 - `gid`, required: The update's id, as `game_updates` gives it.
@@ -197,15 +203,17 @@ looks.
 
 ### `compare`
 
-Games side by side: each subject's figures for each. Only looks.
+Sets read games side by side and gives, for each, its reviews, the share recommending it and every
+subject's counts. Use it for games you name, group_reading for a saved group, and who_wrote for
+kinds of reviewer within one game. Only looks.
 
 - `app_ids`, required: Steam app ids.
 
 ### `group_reading`
 
-What players say across one group's read games: each subject's share, praise and complaint, how many
-games raise it and which most. Shares come with every game counting the same and with every review
-counting the same, beside each game's own figures. Only looks.
+Adds up what players say across the read games of one saved group: each subject's share, praise and
+complaint, and which games raise it most, with unread games listed. Take the name from groups, and
+use compare for games not in a group. Only looks.
 
 - `name`, required: The group's name, as `groups` gives it.
 
@@ -213,8 +221,9 @@ counting the same, beside each game's own figures. Only looks.
 
 ### `meaning_offer`
 
-Whether a game is ready for search by meaning, and what preparing it would take on this machine.
-Only looks.
+Says whether a read game is ready for search_by_meaning and what preparing it would take on this
+machine: time, disk, download, and any job already doing it. It starts nothing; queue a prepare task
+for that. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 
@@ -226,16 +235,18 @@ Sets whether every game read from now on is also prepared for search by meaning.
 
 ### `search_by_meaning`
 
-The claims of a prepared game nearest in meaning to what was searched, beyond those its words found,
-best first. Only looks.
+Finds up to 50 claims of a prepared game closest in meaning to the query, best first, leaving out
+those search_game finds by its words. The game needs a prepare task in queue first, and this fails
+while another game is being prepared. Only looks.
 
 - `app_id`, required: A prepared game's Steam app id.
 - `query`, required: The meaning to find claims for.
 
 ### `writer_offer`
 
-Whether a paragraph is written when a game is prepared, and what the writer would take to download
-and run on this machine. Only looks.
+Says whether preparing a game also writes a paragraph of what stands out, and how much of the writer
+model is still to download. choose_writer changes it; meaning_offer prices one game's preparation.
+Only looks.
 
 ### `choose_writer`
 
@@ -248,16 +259,18 @@ a model on this machine.
 
 ### `work`
 
-The jobs on the board: what each is, where it stands, how far it has got and how long is left. Gives
-every running job and the nearest few of each other state, with how many were left out. Only looks.
+Shows the jobs already queued: what each is, its state, progress and time left. It starts nothing,
+which queue does. Without app_id it gives every running job and a few of each other state, counting
+those left out. Only looks.
 
 - `app_id`: Only the jobs about this game, every one of them.
 - `jobs`: How many jobs of each other state: the next queued, the latest ended. The default is 10.
 
 ### `read_offer`
 
-What reading a game would take on this machine, for each reader size, and which is recommended. Only
-looks.
+Says which reader this machine reads with, whether it is here and how much is left to download. On a
+machine reading on the processor it also estimates a game's reading time per reader size.
+reader_options compares the sizes themselves. Only looks.
 
 - `app_id`: The game to price a read of, or none for a typical game.
 - `language`: The Steam tag of the language to read, such as english or schinese, or none for every
@@ -266,24 +279,12 @@ looks.
 ### `queue`
 
 Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model
-downloads and exports to a given path, which must be a full one. Returns their ids at once. `work`
-shows how they go.
+downloads and exports. An export takes a full path, or with none the person is asked where to save
+and the call waits. Returns the ids in order, with null for an export the person cancelled; follow
+them with work.
 
 - `tasks`, required: The jobs to start. Jobs that share the network, the graphics card or the disk
   run one after another, in the order given.
-
-### `queue_reads`
-
-Queues a read of each game, in the language it was last read in or the one set for first readings.
-
-- `app_ids`, required: Steam app ids.
-
-### `queue_updates`
-
-Queues an update of these games, or every game: new and edited reviews, then a new read of any game
-read before.
-
-- `app_ids`: Steam app ids, or none for every game in the library.
 
 ### `stop_job`
 
@@ -301,27 +302,13 @@ Opens a finished report job's page in the person's browser.
 
 - `id`, required: The job's id, from `queue` or `work`.
 
-### `export_data`
-
-Asks the person where to save a read game's data, then starts writing it. To write to a known path
-without asking, use `queue` with a task of kind `export_data`.
-
-- `app_id`, required: The game's Steam app id.
-
-### `export_report`
-
-Asks the person where to save a report of these games, then starts writing it. To write to a known
-path without asking, use `queue` with a task of kind `export`.
-
-- `app_ids`, required: Steam app ids.
-
 ## Settings and storage
 
 ### `settings`
 
-The app's settings: the share of the graphics card a read may take, reader size, first-reading
-language, checks and library folder. Also the MCP clients on this computer and how assistants reach
-the app. Only looks.
+Returns the app's settings, such as reader size, graphics card share, first-reading language and
+checks, plus the library folder, the MCP clients on this computer and the HTTP server's address.
+save_settings changes them. Only looks.
 
 ### `save_settings`
 
@@ -332,25 +319,33 @@ Replaces every setting at once, so give all of them.
 
 ### `reader_options`
 
-The reader sizes this machine can read with, what each costs to download, and the room left for
-them. Only looks.
+Lists the reader sizes, how accurate each is, what it needs and has left to download, whether it
+runs on this machine, and the free room. read_offer is about reading one game. Only looks.
 
 ### `storage`
 
-What the library and the models take on disk, game by game and part by part, and the room left on
-each drive. Only looks.
+Measures what the library and the models take on disk, per game and per part, with the free room on
+each drive. It removes nothing: free_room and remove_model do. Only looks.
 
 ### `free_room`
 
-Removes a part of one game or of every game, or a whole game, to free disk space. What it removes
-has to be downloaded or worked out again.
+Deletes one part of a game's files, or the whole game, to free disk space; without app_id it does so
+for every game. Check storage first and ask the person, since removed data has to be downloaded or
+read again. It deletes some of what was there.
 
 - `app_id`: The game to remove from, or none to remove that part from every game.
-- `what`, required: What to remove. One of `reads`, `search`, `earlier`, `partial` or `game`.
+- `what`, required: What to remove.
+  - `reads`: What the reader made of the newest download, so the game needs reading again.
+  - `search`: What search by meaning needs, so the game needs preparing again.
+  - `earlier`: Downloads older than the newest.
+  - `partial`: Files left half written.
+  - `game`: The whole game, also taken out of its groups.
 
 ### `remove_model`
 
-Removes a downloaded model. What it removes has to be downloaded or worked out again.
+Deletes one downloaded model, named by its key from storage, to free disk space. It refuses while a
+job may need the model, a job that needs it later downloads it again, and removing the writer turns
+paragraphs off. It deletes some of what was there.
 
 - `key`, required: The model's key, as `storage` lists it.
 
@@ -378,23 +373,19 @@ token are shut out.
 
 ### `about`
 
-This copy's version, whether its build was checked on install, and the version it was updated from.
-Also the newest release GitHub last named, who makes SteamGauge, what it is built on and where it is
-published. Only looks.
+Tells this copy's version, how it was installed and checked, the newer release last heard of, the
+version it was updated from, and who makes it and where. It asks nothing online: check_for_updates
+asks GitHub, and whats_new lists the changes. Only looks.
 
 ### `check_for_updates`
 
 Asks GitHub now for the newest SteamGauge release and returns what `about` returns.
 
-### `newer_version`
-
-The newer SteamGauge release last heard of, if there is one. Only looks.
-
 ### `whats_new`
 
-What each release up to the newest changes, as the About page lists it. With no newer release, it
-gives the changes since the version this copy was updated from. Asks GitHub's releases API. Only
-looks.
+Lists what changed in each release, from this version to a newer one, or else since the version this
+copy was updated from, asking GitHub's releases API. It gives nothing where there is neither. about
+gives the versions alone. Only looks.
 
 ### `saw_what_changed`
 
@@ -404,11 +395,13 @@ it.
 ### `open_notices`
 
 Opens the licences and notices of the open-source software SteamGauge is built on, in the system's
-text viewer. Only looks.
+text viewer.
 
 ### `update_state`
 
-Where an update of SteamGauge stands, or what keeps this copy from updating itself. Only looks.
+Says where an update of SteamGauge stands (idle, downloading, verifying, installing or failed) and,
+when idle, what keeps this copy from updating itself. Check it after update_now; about says whether
+a newer release exists. Only looks.
 
 ### `update_now`
 

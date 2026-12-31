@@ -1815,7 +1815,7 @@ pub(super) fn work(work: tauri::State<'_, Work>) -> Vec<Job> {
     work.jobs()
 }
 
-fn full_paths(tasks: &[Task]) -> Result<(), String> {
+pub(super) fn full_paths(tasks: &[Task]) -> Result<(), String> {
     for task in tasks {
         if let Task::Export { to, .. } | Task::ExportData { to, .. } = task
             && !to.is_absolute()

@@ -31,8 +31,8 @@ const INSTRUCTIONS: &str = "SteamGauge downloads every Steam review of a game an
 claim in them with a model on this machine, then shows what players praise and criticise, with \
 the reviews behind every figure. Each tool here is something the SteamGauge window can do, and \
 the person sees its effects there. A game is named by its Steam app id: find_games looks one up \
-by name. Downloads, reads, updates and exports are jobs: queue starts them and returns at once, \
-work shows where each stands. A game can be read only after its download finishes. Once it is \
+by name. Downloads, reads, updates and exports are jobs: queue starts them and returns at once \
+(an export with no path first waits for the person to choose one), work shows where each stands. A game can be read only after its download finishes. Once it is \
 read, reading gives its subjects and figures, and claims_behind and search_game the reviews \
 behind them. show puts a \
 page in front of the person. SteamGauge answers only while its window is open. When a tool says it \
@@ -41,6 +41,7 @@ is not open, ask the person to open it rather than trying to start it.";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Effect {
     Looks,
+    Opens,
     Changes,
     Removes,
 }
@@ -52,8 +53,8 @@ impl Effect {
             .destructive(self == Self::Removes)
     }
 
-    fn steers(self) -> bool {
-        self != Self::Looks
+    const fn steers(self) -> bool {
+        matches!(self, Self::Changes | Self::Removes)
     }
 }
 
@@ -280,13 +281,6 @@ struct MaybeGame {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct MaybeGames {
-    /// Steam app ids, or none for every game in the library.
-    app_ids: Option<Vec<u32>>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 struct Words {
     /// A game's name, or part of it.
     words: String,
@@ -304,7 +298,115 @@ struct OneJob {
 struct Tasks {
     /// The jobs to start. Jobs that share the network, the graphics card or the disk run one
     /// after another, in the order given.
-    tasks: Vec<work::Task>,
+    tasks: Vec<Asked>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(
+    untagged,
+    expecting = "a task with its `kind` and that kind's fields, and no others"
+)]
+enum Asked {
+    Task(work::Task),
+    FilledIn(FilledIn),
+}
+
+mod filled_in {
+    #![expect(
+        clippy::empty_enums,
+        reason = "serde's derive for a variant with no fields writes an enum with no variants"
+    )]
+
+    /// A job whose missing part `SteamGauge` fills in.
+    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+    pub(super) enum FilledIn {
+        /// A read in the language the game was last read in, or the one set for first readings.
+        ReadAsBefore { app_id: u32 },
+        /// An update of every game in the library.
+        #[expect(
+            clippy::empty_enum_variants_with_brackets,
+            reason = "a unit variant would let a misspelt field through"
+        )]
+        Update {},
+        /// A report of these games. The person is asked where to save it.
+        Export { app_ids: Vec<u32> },
+        /// A read game's figures and claims. The person is asked where to save them.
+        ExportData { app_id: u32 },
+    }
+}
+use filled_in::FilledIn;
+
+async fn queue(app: AppHandle, tasks: Vec<Asked>) -> Result<Vec<Option<u64>>, String> {
+    for asked in &tasks {
+        match asked {
+            Asked::Task(task) => work::full_paths(std::slice::from_ref(task))?,
+            Asked::FilledIn(FilledIn::Export { app_ids }) if app_ids.is_empty() => {
+                return Err("choose at least one game to report on".to_owned());
+            }
+            Asked::FilledIn(_) => {}
+        }
+    }
+    let mut ids = Vec::new();
+    for asked in tasks {
+        let app = app.clone();
+        let queued = match asked {
+            Asked::Task(task) => off_thread_trying(move || work::queue(app, vec![task])).await,
+            Asked::FilledIn(FilledIn::ReadAsBefore { app_id }) => {
+                off_thread(move || cockpit::queue_reads(app, vec![app_id])).await
+            }
+            Asked::FilledIn(FilledIn::Update {}) => {
+                off_thread(move || cockpit::queue_updates(app, None)).await
+            }
+            Asked::FilledIn(FilledIn::Export { app_ids }) => {
+                cockpit::export_report(app, app_ids).await.map(|id| {
+                    ids.push(id);
+                    Vec::new()
+                })
+            }
+            Asked::FilledIn(FilledIn::ExportData { app_id }) => {
+                data_export::export_data(app, app_id).await.map(|id| {
+                    ids.push(id);
+                    Vec::new()
+                })
+            }
+        };
+        match queued {
+            Ok(queued) => ids.extend(queued.into_iter().map(Some)),
+            Err(why) if ids.is_empty() => return Err(why),
+            Err(why) => return Err(format!("{why}. Queued before it: {ids:?}")),
+        }
+    }
+    Ok(ids)
+}
+
+async fn library(app: AppHandle) -> Result<serde_json::Value, String> {
+    let rows = cockpit::games(app.clone()).await?;
+    let shelf = off_thread(move || super::library(app)).await?;
+    with_stages(
+        serde_json::to_value(shelf).map_err(text)?,
+        serde_json::to_value(rows).map_err(text)?,
+    )
+}
+
+fn with_stages(
+    mut shelf: serde_json::Value,
+    mut rows: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    for row in rows.as_array_mut().into_iter().flatten() {
+        let stage = shelf["games"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|game| game["app_id"] == row["app_id"])
+            .map(|game| game["stage"].clone());
+        if let (Some(row), Some(stage)) = (row.as_object_mut(), stage) {
+            row.insert("stage".to_owned(), stage);
+        }
+    }
+    let games = shelf.get_mut("games").ok_or("the library lists no games")?;
+    *games = rows;
+    Ok(shelf)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -530,24 +632,18 @@ const fn picture_type(bytes: &[u8]) -> &'static str {
     reason = "one entry per window command, each a few lines; split up, the list stops being one to check"
 )]
 fn entries() -> Vec<Entry> {
-    use Effect::{Changes, Looks, Removes};
+    use Effect::{Changes, Looks, Opens, Removes};
     vec![
         tool(
             "library",
             Looks,
-            "The games kept, each with how far it has got (downloaded, read), and where the library folder is.",
-            |app, Nothing {}| off_thread(move || super::library(app)),
-        ),
-        tool(
-            "games",
-            Looks,
-            "Every game kept, with its figures, its latest change and whether Steam has new reviews for it.",
-            |app, Nothing {}| cockpit::games(app),
+            "Lists every game kept, with the library folder: how far each has got (downloaded, read), its figures, its latest change, its groups and whether Steam has new reviews. Use it for games already here, and find_games for games on the store.",
+            |app, Nothing {}| library(app),
         ),
         tool(
             "overview",
             Looks,
-            "The cockpit: what changed since the person last looked, what is running, what needs a look and what this machine reads with.",
+            "Sums up the whole library: what changed since the person last looked, running jobs, games not read or with new reviews, and what this machine reads with. Start here for news across games. library lists every game, and since_last_look covers one.",
             |app, Nothing {}| cockpit::overview(app),
         ),
         tool(
@@ -559,13 +655,13 @@ fn entries() -> Vec<Entry> {
         tool(
             "find_games",
             Looks,
-            "Finds games on the Steam store by name, with their app ids.",
+            "Searches the Steam store by name and gives matching games with their app ids. Use it to get the app id other tools need; library lists the games already kept.",
             |_, Words { words }| super::find_games(words),
         ),
         answering(
             "art",
             Looks,
-            "A game's header picture from the store.",
+            "Gets a game's header picture from the Steam store, as an image, and keeps it on this machine. Use look_up for the store's figures instead.",
             |app, OneGame { app_id }| async move {
                 let bytes = super::art_bytes(&app, app_id).await?;
                 let kind = picture_type(&bytes);
@@ -589,13 +685,13 @@ fn entries() -> Vec<Entry> {
         tool(
             "induced",
             Looks,
-            "What a read game's players talk about that the fixed subjects do not name, with quoted reviews, where SteamGauge has any.",
+            "Lists things players of a downloaded game talk about that the fixed subjects of reading do not name, with quoted reviews. An empty list means this copy has none for the game, which is usual.",
             |app, OneGame { app_id }| off_thread_trying(move || super::induced(app, app_id)),
         ),
         tool(
             "who_wrote",
             Looks,
-            "One kind of reviewer beside another, or beside everyone else: how each subject's figures differ between them.",
+            "Compares how two kinds of reviewer of one read game write about each subject, or one kind against everyone else. Take the kinds from reading with who set to true. Use compare to set games side by side instead.",
             |app,
              WhoWrote {
                  app_id,
@@ -616,7 +712,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "search_game",
             Looks,
-            "Every claim of a read game that says the words searched, counted by side and subject, with a page of them.",
+            "Finds the claims of a read game that contain the words given, counted by side and subject, and gives one page of them. Use it for a particular word or phrase, search_by_meaning for an idea worded differently, and claims_behind for a whole subject.",
             |app, a: SearchGame| async move {
                 let last = app.state::<LastSearch>();
                 super::search_game(
@@ -635,7 +731,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "meaning_offer",
             Looks,
-            "Whether a game is ready for search by meaning, and what preparing it would take on this machine.",
+            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It starts nothing; queue a prepare task for that.",
             |app, OneGame { app_id }| {
                 off_thread_trying(move || {
                     let work = app.state::<work::Work>();
@@ -654,7 +750,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "writer_offer",
             Looks,
-            "Whether a paragraph is written when a game is prepared, and what the writer would take to download and run on this machine.",
+            "Says whether preparing a game also writes a paragraph of what stands out, and how much of the writer model is still to download. choose_writer changes it; meaning_offer prices one game's preparation.",
             |app, Nothing {}| off_thread(move || super::writer_offer(app)),
         ),
         tool(
@@ -668,7 +764,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "search_by_meaning",
             Looks,
-            "The claims of a prepared game nearest in meaning to what was searched, beyond those its words found, best first.",
+            "Finds up to 50 claims of a prepared game closest in meaning to the query, best first, leaving out those search_game finds by its words. The game needs a prepare task in queue first, and this fails while another game is being prepared.",
             |app, a: ByMeaning| async move {
                 let models = app.state::<Models>();
                 let last = app.state::<LastSearch>();
@@ -678,7 +774,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "read_offer",
             Looks,
-            "What reading a game would take on this machine, for each reader size, and which is recommended.",
+            "Says which reader this machine reads with, whether it is here and how much is left to download. On a machine reading on the processor it also estimates a game's reading time per reader size. reader_options compares the sizes themselves.",
             |app, ReadOffer { app_id, language }| {
                 off_thread_trying(move || super::read_offer(app, app_id, language))
             },
@@ -686,13 +782,13 @@ fn entries() -> Vec<Entry> {
         tool(
             "game_updates",
             Looks,
-            "The updates a game's developer has posted on Steam, with what moved in the reviews around each.",
+            "Lists the updates a game's developer has posted on Steam, as fetched by the game's last download or update job, with each update's id, title, date and link. Pass an id to before_after to see what moved in the reviews around it.",
             |app, OneGame { app_id }| off_thread(move || game_updates::game_updates(app, app_id)),
         ),
         tool(
             "before_after",
             Looks,
-            "Each subject in the four weeks before one of a game's updates against the four weeks after.",
+            "Compares each subject's figures in a read game's reviews from the four weeks before one developer update with the four weeks after. Get the update's id from game_updates. Use since_last_look for what is new to the person instead.",
             |app, BeforeAfter { app_id, gid, kind }| {
                 game_updates::before_after(app, app_id, gid, kind)
             },
@@ -712,25 +808,25 @@ fn entries() -> Vec<Entry> {
         tool(
             "compare",
             Looks,
-            "Games side by side: each subject's figures for each.",
+            "Sets read games side by side and gives, for each, its reviews, the share recommending it and every subject's counts. Use it for games you name, group_reading for a saved group, and who_wrote for kinds of reviewer within one game.",
             |app, SomeGames { app_ids }| cockpit::compare(app, app_ids),
         ),
         tool(
             "groups",
             Looks,
-            "The groups the person sorts their games into.",
+            "Lists the person's saved groups of games, each with its name and app ids. group_reading gives what players of one group say, and save_groups changes the groups.",
             |app, Nothing {}| off_thread(move || cockpit::groups(app)),
         ),
         tool(
             "group_reading",
             Looks,
-            "What players say across one group's read games: each subject's share, praise and complaint, how many games raise it and which most. Shares come with every game counting the same and with every review counting the same, beside each game's own figures.",
+            "Adds up what players say across the read games of one saved group: each subject's share, praise and complaint, and which games raise it most, with unread games listed. Take the name from groups, and use compare for games not in a group.",
             |app, OneGroup { name }| cockpit::group_reading(app, name),
         ),
         tool(
             "save_groups",
-            Changes,
-            "Replaces the groups the person sorts their games into.",
+            Removes,
+            "Replaces all the person's groups of games with the ones given, so a group left out is deleted. Read them with groups first. Nameless and repeated names are dropped.",
             |app, SaveGroups { groups }| {
                 off_thread_trying(move || cockpit::save_groups(app, groups))
             },
@@ -738,7 +834,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "work",
             Looks,
-            "The jobs on the board: what each is, where it stands, how far it has got and how long is left. Gives every running job and the nearest few of each other state, with how many were left out.",
+            "Shows the jobs already queued: what each is, its state, progress and time left. It starts nothing, which queue does. Without app_id it gives every running job and a few of each other state, counting those left out.",
             |app, asked: WorkAsked| {
                 off_thread(move || work_as_asked(work::work(app.state::<work::Work>()), &asked))
             },
@@ -746,20 +842,8 @@ fn entries() -> Vec<Entry> {
         tool(
             "queue",
             Changes,
-            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports to a given path, which must be a full one. Returns their ids at once. `work` shows how they go.",
-            |app, Tasks { tasks }| off_thread_trying(move || work::queue(app.clone(), tasks)),
-        ),
-        tool(
-            "queue_reads",
-            Changes,
-            "Queues a read of each game, in the language it was last read in or the one set for first readings.",
-            |app, SomeGames { app_ids }| off_thread(move || cockpit::queue_reads(app, app_ids)),
-        ),
-        tool(
-            "queue_updates",
-            Changes,
-            "Queues an update of these games, or every game: new and edited reviews, then a new read of any game read before.",
-            |app, MaybeGames { app_ids }| off_thread(move || cockpit::queue_updates(app, app_ids)),
+            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports. An export takes a full path, or with none the person is asked where to save and the call waits. Returns the ids in order, with null for an export the person cancelled; follow them with work.",
+            |app, Tasks { tasks }| queue(app, tasks),
         ),
         tool(
             "stop_job",
@@ -780,21 +864,9 @@ fn entries() -> Vec<Entry> {
             |app, OneJob { id }| off_thread_trying(move || work::open_report(app.clone(), id)),
         ),
         tool(
-            "export_data",
-            Changes,
-            "Asks the person where to save a read game's data, then starts writing it. To write to a known path without asking, use `queue` with a task of kind `export_data`.",
-            |app, OneGame { app_id }| data_export::export_data(app, app_id),
-        ),
-        tool(
-            "export_report",
-            Changes,
-            "Asks the person where to save a report of these games, then starts writing it. To write to a known path without asking, use `queue` with a task of kind `export`.",
-            |app, SomeGames { app_ids }| cockpit::export_report(app, app_ids),
-        ),
-        tool(
             "settings",
             Looks,
-            "The app's settings: the share of the graphics card a read may take, reader size, first-reading language, checks and library folder. Also the MCP clients on this computer and how assistants reach the app.",
+            "Returns the app's settings, such as reader size, graphics card share, first-reading language and checks, plus the library folder, the MCP clients on this computer and the HTTP server's address. save_settings changes them.",
             |app, Nothing {}| off_thread(move || settings::settings(app)),
         ),
         tool(
@@ -834,19 +906,19 @@ fn entries() -> Vec<Entry> {
         tool(
             "reader_options",
             Looks,
-            "The reader sizes this machine can read with, what each costs to download, and the room left for them.",
+            "Lists the reader sizes, how accurate each is, what it needs and has left to download, whether it runs on this machine, and the free room. read_offer is about reading one game.",
             |app, Nothing {}| off_thread(move || settings::reader_options(app)),
         ),
         tool(
             "storage",
             Looks,
-            "What the library and the models take on disk, game by game and part by part, and the room left on each drive.",
+            "Measures what the library and the models take on disk, per game and per part, with the free room on each drive. It removes nothing: free_room and remove_model do.",
             |app, Nothing {}| async move { Ok::<_, String>(storage::storage(app).await) },
         ),
         tool(
             "free_room",
             Removes,
-            "Removes a part of one game or of every game, or a whole game, to free disk space.",
+            "Deletes one part of a game's files, or the whole game, to free disk space; without app_id it does so for every game. Check storage first and ask the person, since removed data has to be downloaded or read again.",
             |app, FreeRoom { app_id, what }| async move {
                 let work = app.state::<work::Work>();
                 storage::free_room(app.clone(), work, app_id, what).await
@@ -855,28 +927,22 @@ fn entries() -> Vec<Entry> {
         tool(
             "remove_model",
             Removes,
-            "Removes a downloaded model.",
+            "Deletes one downloaded model, named by its key from storage, to free disk space. It refuses while a job may need the model, a job that needs it later downloads it again, and removing the writer turns paragraphs off.",
             |app, RemoveModel { key }| async move {
                 let work = app.state::<work::Work>();
                 storage::remove_model(app.clone(), work, key).await
             },
         ),
         tool(
-            "newer_version",
-            Looks,
-            "The newer SteamGauge release last heard of, if there is one.",
-            |app, Nothing {}| off_thread(move || newer::newer_version(app)),
-        ),
-        tool(
             "about",
             Looks,
-            "This copy's version, whether its build was checked on install, and the version it was updated from. Also the newest release GitHub last named, who makes SteamGauge, what it is built on and where it is published.",
+            "Tells this copy's version, how it was installed and checked, the newer release last heard of, the version it was updated from, and who makes it and where. It asks nothing online: check_for_updates asks GitHub, and whats_new lists the changes.",
             |app, Nothing {}| off_thread(move || newer::about(app)),
         ),
         tool(
             "whats_new",
             Looks,
-            "What each release up to the newest changes, as the About page lists it. With no newer release, it gives the changes since the version this copy was updated from. Asks GitHub's releases API.",
+            "Lists what changed in each release, from this version to a newer one, or else since the version this copy was updated from, asking GitHub's releases API. It gives nothing where there is neither. about gives the versions alone.",
             |app, Nothing {}| newer::whats_new(app),
         ),
         tool(
@@ -887,7 +953,7 @@ fn entries() -> Vec<Entry> {
         ),
         tool(
             "open_notices",
-            Looks,
+            Opens,
             "Opens the licences and notices of the open-source software SteamGauge is built on, in the system's text viewer.",
             |app, Nothing {}| off_thread_trying(move || newer::open_notices(app)),
         ),
@@ -900,7 +966,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "update_state",
             Looks,
-            "Where an update of SteamGauge stands, or what keeps this copy from updating itself.",
+            "Says where an update of SteamGauge stands (idle, downloading, verifying, installing or failed) and, when idle, what keeps this copy from updating itself. Check it after update_now; about says whether a newer release exists.",
             |app, Nothing {}| off_thread(move || update::update_state(app)),
         ),
         tool(
@@ -917,7 +983,7 @@ fn entries() -> Vec<Entry> {
         ),
         tool(
             "show",
-            Looks,
+            Opens,
             "Brings the window forward on the page asked for.",
             |app, page: Show| async move {
                 if let Some(missing) = page.missing() {
@@ -1258,15 +1324,72 @@ mod tests {
         assert_eq!(ids(&fewer).len(), 12 + 2 + 1 + 2);
     }
 
+    const ANSWERED_BY: [(&str, &str); 6] = [
+        ("games", "library"),
+        ("newer_version", "about"),
+        ("queue_reads", "queue"),
+        ("queue_updates", "queue"),
+        ("export_data", "queue"),
+        ("export_report", "queue"),
+    ];
+
     #[test]
-    fn every_window_command_is_a_tool() {
+    fn a_library_game_keeps_how_far_it_has_got() {
+        let shelf = serde_json::json!({
+            "path": "kept",
+            "games": [{ "app_id": 1, "stage": "read" }],
+        });
+        let rows = serde_json::json!([{ "app_id": 1, "reviews": 3 }]);
+        assert_eq!(
+            with_stages(shelf, rows).unwrap(),
+            serde_json::json!({
+                "path": "kept",
+                "games": [{ "app_id": 1, "reviews": 3, "stage": "read" }],
+            })
+        );
+    }
+
+    #[test]
+    fn queue_takes_a_whole_task_or_one_to_fill_in() {
+        let asked = |task: serde_json::Value| serde_json::from_value::<Asked>(task);
+        for whole in [
+            serde_json::json!({ "kind": "read", "app_id": 1 }),
+            serde_json::json!({ "kind": "update", "app_id": 1 }),
+            serde_json::json!({ "kind": "export_data", "app_id": 1, "to": "x" }),
+        ] {
+            assert!(matches!(asked(whole), Ok(Asked::Task(_))));
+        }
+        for part in [
+            serde_json::json!({ "kind": "read_as_before", "app_id": 1 }),
+            serde_json::json!({ "kind": "update" }),
+            serde_json::json!({ "kind": "export", "app_ids": [1] }),
+            serde_json::json!({ "kind": "export_data", "app_id": 1 }),
+        ] {
+            assert!(matches!(asked(part), Ok(Asked::FilledIn(_))));
+        }
+        for wrong in [
+            serde_json::json!({ "kind": "update", "appid": 1 }),
+            serde_json::json!({ "kind": "export", "app_ids": [1], "path": "x" }),
+        ] {
+            assert!(asked(wrong).is_err());
+        }
+    }
+
+    #[test]
+    fn every_window_command_is_a_tool_or_answered_by_one() {
         let tools: Vec<String> = entries()
             .iter()
             .map(|entry| entry.tool.name.to_string())
             .collect();
         let missing: Vec<String> = window_commands()
             .into_iter()
-            .filter(|command| !tools.contains(command))
+            .filter(|command| {
+                let answering = ANSWERED_BY
+                    .iter()
+                    .find(|(answered, _)| answered == command)
+                    .map_or(command.as_str(), |(_, tool)| tool);
+                !tools.iter().any(|tool| tool == answering)
+            })
             .collect();
         assert!(missing.is_empty(), "no tool for {missing:?}");
     }
@@ -1416,6 +1539,7 @@ mod tests {
     #[test]
     fn only_a_tool_that_looks_leaves_the_page_as_it_was() {
         assert!(!Effect::Looks.steers());
+        assert!(!Effect::Opens.steers());
         assert!(Effect::Changes.steers());
         assert!(Effect::Removes.steers());
     }
