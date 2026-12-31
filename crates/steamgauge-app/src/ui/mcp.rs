@@ -18,7 +18,10 @@ use rmcp::{
     service::RequestContext,
 };
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, Error as _},
+};
 use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use super::{
@@ -301,14 +304,55 @@ struct Tasks {
     tasks: Vec<Asked>,
 }
 
-#[derive(Deserialize, JsonSchema)]
-#[serde(
-    untagged,
-    expecting = "a task with its `kind` and that kind's fields, and no others"
-)]
+#[derive(JsonSchema)]
+#[serde(untagged)]
 enum Asked {
     Task(work::Task),
     FilledIn(FilledIn),
+}
+
+const KINDS: [&str; 11] = [
+    "download",
+    "update",
+    "read",
+    "read_as_before",
+    "recount",
+    "prepare",
+    "write",
+    "check",
+    "export",
+    "export_data",
+    "fetch_model",
+];
+
+impl<'de> Deserialize<'de> for Asked {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let task = serde_json::Value::deserialize(deserializer)?;
+        let kinds = KINDS.join(", ");
+        let Some(kind) = task.get("kind").and_then(serde_json::Value::as_str) else {
+            return Err(D::Error::custom(format!(
+                "a task needs a `kind`, one of {kinds}"
+            )));
+        };
+        if !KINDS.contains(&kind) {
+            return Err(D::Error::custom(format!(
+                "there is no kind of task called `{kind}`, only {kinds}"
+            )));
+        }
+        let whole = work::Task::deserialize(&task);
+        let filled_in = FilledIn::deserialize(&task);
+        match (whole, filled_in) {
+            (Ok(whole), _) => Ok(Self::Task(whole)),
+            (_, Ok(filled_in)) => Ok(Self::FilledIn(filled_in)),
+            (Err(whole), Err(filled_in)) => {
+                let meant_whole = task.get("to").is_some()
+                    || (kind == "update" && task.get("app_id").is_some())
+                    || !matches!(kind, "read_as_before" | "update" | "export" | "export_data");
+                let why = if meant_whole { whole } else { filled_in };
+                Err(D::Error::custom(format!("the {kind} task: {why}")))
+            }
+        }
+    }
 }
 
 mod filled_in {
@@ -1183,6 +1227,8 @@ async fn serve(app: AppHandle, stream: Stream) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     fn window_commands() -> Vec<String> {
@@ -1421,6 +1467,81 @@ mod tests {
         ] {
             assert!(asked(wrong).is_err());
         }
+    }
+
+    #[test]
+    fn a_task_that_does_not_fit_says_what_is_wrong() {
+        let why = |task: serde_json::Value| {
+            serde_json::from_value::<Asked>(task)
+                .err()
+                .expect("the task is refused")
+                .to_string()
+        };
+        let kinds = KINDS.join(", ");
+        assert_eq!(
+            why(serde_json::json!({ "kind": "dance", "app_id": 1 })),
+            format!("there is no kind of task called `dance`, only {kinds}")
+        );
+        for unnamed in [serde_json::json!({ "app_id": 1 }), serde_json::json!(7)] {
+            assert_eq!(
+                why(unnamed),
+                format!("a task needs a `kind`, one of {kinds}")
+            );
+        }
+        for (task, said) in [
+            (
+                serde_json::json!({ "kind": "download" }),
+                "the download task: missing field `app_id`",
+            ),
+            (
+                serde_json::json!({ "kind": "export" }),
+                "the export task: missing field `app_ids`",
+            ),
+            (
+                serde_json::json!({ "kind": "export", "to": "x" }),
+                "the export task: missing field `app_ids`",
+            ),
+            (
+                serde_json::json!({ "kind": "update", "appid": 1 }),
+                "the update task: unknown field `appid`, there are no fields",
+            ),
+            (
+                serde_json::json!({ "kind": "update", "app_id": "x" }),
+                "the update task: invalid type: string \"x\", expected u32",
+            ),
+            (
+                serde_json::json!({ "kind": "export", "app_ids": [1], "path": "x" }),
+                "the export task: unknown field `path`, expected `app_ids`",
+            ),
+        ] {
+            assert_eq!(why(task), said);
+        }
+    }
+
+    #[test]
+    fn the_kinds_named_are_the_kinds_the_schema_takes() {
+        fn kinds(schema: &serde_json::Value, found: &mut BTreeSet<String>) {
+            if let Some(kind) = schema["properties"]["kind"]["const"].as_str() {
+                found.insert(kind.to_owned());
+            }
+            match schema {
+                serde_json::Value::Object(fields) => {
+                    for field in fields.values() {
+                        kinds(field, found);
+                    }
+                }
+                serde_json::Value::Array(items) => {
+                    for item in items {
+                        kinds(item, found);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let schema = serde_json::to_value(schema_for_type::<Tasks>()).unwrap();
+        let mut found = BTreeSet::new();
+        kinds(&schema, &mut found);
+        assert_eq!(found, KINDS.iter().map(|&kind| kind.to_owned()).collect());
     }
 
     #[test]

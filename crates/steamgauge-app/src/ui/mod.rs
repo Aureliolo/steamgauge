@@ -31,8 +31,22 @@ use kept::Kept;
 
 use current_format::library_dir;
 
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
+fn text(error: impl std::fmt::Display + 'static) -> String {
+    use steamgauge_core::Error;
+
+    let any: &dyn std::any::Any = &error;
+    match any.downcast_ref::<Error>() {
+        Some(Error::NoCapture { .. }) => "this game's reviews are not downloaded yet. \
+            Download them first (over MCP: queue a download)"
+            .to_owned(),
+        Some(Error::NoClassifications { .. }) => {
+            "this game has not been read yet. Read it first (over MCP: queue a read)".to_owned()
+        }
+        Some(Error::NoEmbeddings { .. }) => "this game is not prepared for search by meaning yet. \
+            Prepare it first (over MCP: queue a prepare)"
+            .to_owned(),
+        _ => error.to_string(),
+    }
 }
 
 fn now_unix() -> i64 {
@@ -424,12 +438,7 @@ fn measured<T>(
 }
 
 fn read_report(snapshot: &Path) -> Result<steamgauge_core::read::ReadReport, String> {
-    steamgauge_core::read::ReadReport::load(snapshot).map_err(|error| match error {
-        steamgauge_core::Error::NoClassifications { .. } => {
-            "this game has not been read yet; run the reading pass first".to_owned()
-        }
-        other => text(other),
-    })
+    steamgauge_core::read::ReadReport::load(snapshot).map_err(text)
 }
 
 #[tauri::command(async)]
@@ -804,7 +813,7 @@ fn words_found(
 ) -> Result<Arc<steamgauge_core::search::Said>, String> {
     use steamgauge_core::search::{Readings, search};
 
-    let mut held = last.lock().map_err(text)?;
+    let mut held = last.lock().map_err(|poisoned| poisoned.to_string())?;
     let game: ReadingsKey = (
         snapshot.to_path_buf(),
         std::fs::metadata(snapshot.join("readings.parquet"))
@@ -1306,6 +1315,30 @@ pub(crate) fn run() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_is_missing_is_said_without_a_command_line() {
+        use steamgauge_core::Error;
+
+        let path = PathBuf::from("appid=1");
+        for (error, said) in [
+            (
+                Error::NoCapture { path: path.clone() },
+                "this game's reviews are not downloaded yet. Download them first (over MCP: queue a download)",
+            ),
+            (
+                Error::NoClassifications { path: path.clone() },
+                "this game has not been read yet. Read it first (over MCP: queue a read)",
+            ),
+            (
+                Error::NoEmbeddings { path },
+                "this game is not prepared for search by meaning yet. Prepare it first (over MCP: queue a prepare)",
+            ),
+            (Error::Stopped, "stopped before it finished"),
+        ] {
+            assert_eq!(text(error), said);
+        }
+    }
+
     use std::{
         collections::HashSet,
         path::{Path, PathBuf},

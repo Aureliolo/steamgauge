@@ -34,14 +34,17 @@ impl<T> Clone for Kept<T> {
 
 impl<T> Kept<T> {
     pub(super) fn lock(&self) -> Result<Held<'_, T>, String> {
-        self.0.lock().map(Held).map_err(text)
+        self.0
+            .lock()
+            .map(Held)
+            .map_err(|poisoned| poisoned.to_string())
     }
 
     pub(super) fn try_lock(&self) -> Result<Option<Held<'_, T>>, String> {
         match self.0.try_lock() {
             Ok(slot) => Ok(Some(Held(slot))),
             Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Poisoned(poisoned)) => Err(text(poisoned)),
+            Err(TryLockError::Poisoned(poisoned)) => Err(poisoned.to_string()),
         }
     }
 

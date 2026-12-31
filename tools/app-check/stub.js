@@ -601,7 +601,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
   const reading = (appId) => {
     const game = games.find((one) => one.app_id === appId);
     if (!game.read) {
-      throw new Error('this game has not been read yet; run the reading pass first');
+      throw new Error('this game has not been read yet. Read it first (over MCP: queue a read)');
     }
     return {
       app_id: appId,
@@ -1238,7 +1238,7 @@ const STUB_DELTA_SEARCH = /delta/iu;
         name: game.name,
         reviews: game.reviews,
         snapshot: game.downloaded,
-        stage: game.read ? 'read' : 'crawled',
+        stage: game.read ? 'read' : 'downloaded',
         valve_total: game.valve_total,
         verdict: game.verdict,
       })),

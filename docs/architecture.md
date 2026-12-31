@@ -192,6 +192,8 @@ in thirty.
 - **The library is brought to the current format once per app version**, in the background. The
   library's `current-format-version` file records the version it last ran for. A command that
   needs the library waits for it off the window's thread.
+- **An error names no command line**, since the window and an assistant see the same sentence.
+  `text` in `ui/mod.rs` words what a game is missing for both.
 - A page that reopens shows what it showed last, then refreshes.
 - It opens on a **cockpit** of what moved since the last look, which `last-seen.json` in the
   library keeps.

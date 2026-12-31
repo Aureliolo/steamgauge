@@ -3217,7 +3217,7 @@ mod tests {
             coverage: None,
             verdict: "Positive".to_owned(),
             snapshot: 1,
-            stage: "crawled",
+            stage: "downloaded",
         };
         let dir = steamgauge_stand_ins::tempdir::Dir::new();
         let before = || super::super::cockpit::SteamTotals {
