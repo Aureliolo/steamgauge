@@ -802,7 +802,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "looked",
             Changes,
-            "Marks a game's page, or the cockpit when no game is named, as seen now, so only later changes count as new there.",
+            "Marks a game's page, or the cockpit when no game is named, as seen now. Notifications count from this look at once, but overview, since_last_look and the cockpit only from the next app start.",
             |app, MaybeGame { app_id }| since::looked(app, app_id),
         ),
         tool(

@@ -96,8 +96,8 @@ Only looks.
 
 ### `looked`
 
-Marks a game's page, or the cockpit when no game is named, as seen now, so only later changes count
-as new there.
+Marks a game's page, or the cockpit when no game is named, as seen now. Notifications count from
+this look at once, but overview, since_last_look and the cockpit only from the next app start.
 
 - `app_id`: A game's Steam app id, or none.
 
