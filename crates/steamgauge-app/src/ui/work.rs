@@ -1727,6 +1727,37 @@ async fn check(app: &AppHandle, id: u64) -> Result<Ended, String> {
     Ok(Ended::said("Checked every game against Steam."))
 }
 
+pub(super) fn of_game(library: &std::path::Path, app_id: u32, said: String) -> String {
+    let Some(rest) = said.strip_prefix("This game") else {
+        return said;
+    };
+    let name =
+        name_in(library, &Task::Download { app_id }).unwrap_or_else(|| format!("App {app_id}"));
+    format!("{name}{rest}")
+}
+
+fn built(
+    dir: &std::path::Path,
+    app_ids: &[u32],
+) -> Result<steamgauge_core::report::Report, String> {
+    use steamgauge_core::Error;
+
+    let options = report_options(dir.to_owned());
+    steamgauge_core::report::build(app_ids, &options).map_err(|error| {
+        let missing = match &error {
+            Error::NoCapture { path } | Error::NoClassifications { path } => path
+                .iter()
+                .find_map(|part| part.to_str()?.strip_prefix("appid=")?.parse().ok()),
+            _ => None,
+        };
+        let said = text(error);
+        match missing {
+            Some(app_id) => of_game(dir, app_id, said),
+            None => said,
+        }
+    })
+}
+
 fn report_options(out_dir: std::path::PathBuf) -> steamgauge_core::report::ReportOptions {
     steamgauge_core::report::ReportOptions {
         out_dir,
@@ -1745,8 +1776,7 @@ async fn export(
     tell(app, id, "Writing the report", Unit::Games, 0.0, Some(games));
     let written = to.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let options = report_options(dir);
-        let report = steamgauge_core::report::build(&app_ids, &options).map_err(text)?;
+        let report = built(&dir, &app_ids)?;
         if stop.load(Ordering::Relaxed) {
             return Err("stopped".to_owned());
         }
@@ -3127,6 +3157,20 @@ mod tests {
             .to_string(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_report_of_several_games_names_the_one_that_is_missing_something() {
+        let dir = steamgauge_stand_ins::tempdir::Dir::new();
+        let (unread, absent) = (4_000_000_011, 4_000_000_012);
+        crawled(dir.path(), unread, "Portal");
+        let why = |app_id| built(dir.path(), &[app_id]).unwrap_err();
+        assert_eq!(why(unread), "Portal has not been read yet. Read it first.");
+        assert_eq!(
+            why(absent),
+            "App 4000000012's reviews are not downloaded yet. Download them first."
+        );
+        assert_eq!(of_game(dir.path(), unread, "no room".to_owned()), "no room");
     }
 
     #[test]

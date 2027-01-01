@@ -36,15 +36,15 @@ fn text(error: impl std::fmt::Display + 'static) -> String {
 
     let any: &dyn std::any::Any = &error;
     match any.downcast_ref::<Error>() {
-        Some(Error::NoCapture { .. }) => "this game's reviews are not downloaded yet. \
-            Download them first (over MCP: queue a download)"
-            .to_owned(),
-        Some(Error::NoClassifications { .. }) => {
-            "this game has not been read yet. Read it first (over MCP: queue a read)".to_owned()
+        Some(Error::NoCapture { .. }) => {
+            "This game's reviews are not downloaded yet. Download them first.".to_owned()
         }
-        Some(Error::NoEmbeddings { .. }) => "this game is not prepared for search by meaning yet. \
-            Prepare it first (over MCP: queue a prepare)"
-            .to_owned(),
+        Some(Error::NoClassifications { .. }) => {
+            "This game has not been read yet. Read it first.".to_owned()
+        }
+        Some(Error::NoEmbeddings { .. }) => {
+            "This game is not prepared for search by meaning yet. Prepare it first.".to_owned()
+        }
         _ => error.to_string(),
     }
 }
@@ -1323,15 +1323,15 @@ mod tests {
         for (error, said) in [
             (
                 Error::NoCapture { path: path.clone() },
-                "this game's reviews are not downloaded yet. Download them first (over MCP: queue a download)",
+                "This game's reviews are not downloaded yet. Download them first.",
             ),
             (
                 Error::NoClassifications { path: path.clone() },
-                "this game has not been read yet. Read it first (over MCP: queue a read)",
+                "This game has not been read yet. Read it first.",
             ),
             (
                 Error::NoEmbeddings { path },
-                "this game is not prepared for search by meaning yet. Prepare it first (over MCP: queue a prepare)",
+                "This game is not prepared for search by meaning yet. Prepare it first.",
             ),
             (Error::Stopped, "stopped before it finished"),
         ] {

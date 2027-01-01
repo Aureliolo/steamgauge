@@ -394,11 +394,28 @@ fn may_be_queued(tasks: &[Asked]) -> Result<(), String> {
     Ok(())
 }
 
+fn with_the_step(why: String) -> String {
+    let step = [
+        ("Download them first.", "download"),
+        ("Read it first.", "read"),
+        ("Prepare it first.", "prepare"),
+    ]
+    .into_iter()
+    .find(|(said, _)| why.ends_with(said));
+    match step {
+        Some((_, kind)) => format!("{why} To do so, call queue with a {kind} task."),
+        None => why,
+    }
+}
+
 fn stopped(why: String, queued: &[Option<u64>]) -> String {
     if queued.is_empty() {
         why
     } else {
-        format!("{why}. Queued before it: {queued:?}")
+        format!(
+            "{}. Queued before it: {queued:?}",
+            why.trim_end_matches('.')
+        )
     }
 }
 
@@ -1150,7 +1167,7 @@ impl ServerHandler for Server {
         }
         Ok(match answer {
             Ok(content) => CallToolResult::success(content),
-            Err(why) => CallToolResult::error(vec![ContentBlock::text(why)]),
+            Err(why) => CallToolResult::error(vec![ContentBlock::text(with_the_step(why))]),
         }
         .into())
     }
@@ -1441,6 +1458,25 @@ mod tests {
             stopped("no room".to_owned(), &[Some(4), None]),
             "no room. Queued before it: [Some(4), None]"
         );
+        assert_eq!(
+            stopped("No room.".to_owned(), &[Some(4)]),
+            "No room. Queued before it: [Some(4)]"
+        );
+    }
+
+    #[test]
+    fn an_assistant_is_told_which_task_brings_what_is_missing() {
+        for (why, kind) in [
+            ("Download them first.", "download"),
+            ("Read it first.", "read"),
+            ("Prepare it first.", "prepare"),
+        ] {
+            assert_eq!(
+                with_the_step(why.to_owned()),
+                format!("{why} To do so, call queue with a {kind} task.")
+            );
+        }
+        assert_eq!(with_the_step("no room".to_owned()), "no room");
     }
 
     #[test]
