@@ -110,7 +110,7 @@ fn load(dir: &Path, app_id: u32, stamp: &Stamp) -> Option<Facts> {
     } else if stamp.embeddings.is_some() {
         "embedded"
     } else {
-        "crawled"
+        "downloaded"
     };
     Some(Facts {
         app_id,
@@ -289,7 +289,7 @@ mod tests {
         crawled(dir.path(), 2, "Alpha");
         let mut held = Held::default();
         let before = held.refresh(dir.path());
-        assert_eq!(before.games[1].stage, "crawled");
+        assert_eq!(before.games[1].stage, "downloaded");
 
         std::fs::write(changed.join("embeddings.parquet"), b"x").unwrap();
         assert_eq!(held.refresh(dir.path()).games[1].stage, "embedded");

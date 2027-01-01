@@ -675,28 +675,31 @@ pub(super) struct Compared {
 
 #[tauri::command]
 pub(super) async fn compare(app: AppHandle, app_ids: Vec<u32>) -> Result<Vec<Compared>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dir = library_dir(&app);
-        app_ids
-            .into_iter()
-            .map(|app_id| {
-                let snapshot =
-                    steamgauge_core::embed::latest_snapshot(&dir, app_id).map_err(text)?;
-                let reading = read_report(&snapshot)?;
-                let facts = steamgauge_core::report::crawl_facts(&dir, app_id).map_err(text)?;
-                Ok(Compared {
-                    app_id,
-                    name: facts.title(),
-                    reviews: reading.reviews,
-                    language: reading.language.clone(),
-                    recommended: share(reading.positive, reading.reviews),
-                    subjects: reading.subjects,
-                })
+    tauri::async_runtime::spawn_blocking(move || compared(&library_dir(&app), app_ids))
+        .await
+        .map_err(text)?
+}
+
+fn compared(dir: &Path, app_ids: Vec<u32>) -> Result<Vec<Compared>, String> {
+    app_ids
+        .into_iter()
+        .map(|app_id| {
+            let said = |said| work::of_game(dir, app_id, said);
+            let snapshot = steamgauge_core::embed::latest_snapshot(dir, app_id)
+                .map_err(text)
+                .map_err(said)?;
+            let reading = read_report(&snapshot).map_err(said)?;
+            let facts = steamgauge_core::report::crawl_facts(dir, app_id).map_err(text)?;
+            Ok(Compared {
+                app_id,
+                name: facts.title(),
+                reviews: reading.reviews,
+                language: reading.language.clone(),
+                recommended: share(reading.positive, reading.reviews),
+                subjects: reading.subjects,
             })
-            .collect()
-    })
-    .await
-    .map_err(text)?
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -821,6 +824,23 @@ pub(super) fn file_safe(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_comparison_names_the_game_that_is_missing_something() {
+        let dir = steamgauge_stand_ins::tempdir::Dir::new();
+        let snapshot = dir.path().join("appid=4000000021").join("snapshot=1");
+        std::fs::create_dir_all(&snapshot).unwrap();
+        std::fs::write(snapshot.join("shard-0000.parquet"), b"x").unwrap();
+        let why = |app_id| compared(dir.path(), vec![app_id]).unwrap_err();
+        assert_eq!(
+            why(4_000_000_021),
+            "App 4000000021 has not been read yet. Read it first."
+        );
+        assert_eq!(
+            why(4_000_000_022),
+            "App 4000000022's reviews are not downloaded yet. Download them first."
+        );
+    }
 
     #[test]
     fn the_subjects_that_moved_are_all_counted_though_only_the_biggest_are_sent() {
