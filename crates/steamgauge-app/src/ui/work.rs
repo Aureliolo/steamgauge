@@ -478,6 +478,16 @@ impl Work {
         }
     }
 
+    fn stop_listed(&self, id: u64) -> Result<(), String> {
+        if !self.lock().jobs.iter().any(|job| job.id == id) {
+            return Err(format!(
+                "no job has the id {id}. Take the id from the list of jobs."
+            ));
+        }
+        self.stop(id);
+        Ok(())
+    }
+
     pub(super) fn clear(&self, app: &AppHandle) {
         self.lock()
             .jobs
@@ -1879,10 +1889,11 @@ pub(super) fn queue(app: AppHandle, tasks: Vec<Task>) -> Result<Vec<u64>, String
     clippy::needless_pass_by_value,
     reason = "tauri hands a command its arguments by value"
 )]
-pub(super) fn stop_job(app: AppHandle, id: u64) {
+pub(super) fn stop_job(app: AppHandle, id: u64) -> Result<(), String> {
     let work = app.state::<Work>();
-    work.stop(id);
+    work.stop_listed(id)?;
     work.send(&app, true);
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -2172,6 +2183,21 @@ mod tests {
 
     fn job(work: &Work, id: u64) -> Job {
         work.jobs().into_iter().find(|job| job.id == id).unwrap()
+    }
+
+    #[test]
+    fn stopping_a_job_that_is_not_listed_is_refused() {
+        let work = Work::default();
+        let check = put(&work, Task::Check, false);
+        assert_eq!(
+            work.stop_listed(check + 1),
+            Err(format!(
+                "no job has the id {}. Take the id from the list of jobs.",
+                check + 1
+            ))
+        );
+        assert_eq!(work.stop_listed(check), Ok(()));
+        assert_eq!(job(&work, check).state, State::Stopped);
     }
 
     #[test]
