@@ -476,9 +476,6 @@ fn tool_card(text: &mut String, tool: &reference::Tool) {
     if tool.read_only {
         said.push_str(" Only looks.");
     }
-    if tool.destructive {
-        said.push_str(" It deletes some of what was there.");
-    }
     text.push_str(&wrap(&said, "", ""));
     text.push_str("\n\n");
     let required: Vec<&str> = tool.input["required"]
