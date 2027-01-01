@@ -402,10 +402,17 @@ use filled_in::FilledIn;
 fn may_be_queued(tasks: &[Asked]) -> Result<(), String> {
     for asked in tasks {
         match asked {
-            Asked::Task(task) => work::full_paths(std::slice::from_ref(task))?,
-            Asked::FilledIn(FilledIn::Export { app_ids }) if app_ids.is_empty() => {
-                return Err("choose at least one game to report on".to_owned());
+            Asked::Task(work::Task::Export { app_ids, .. })
+            | Asked::FilledIn(FilledIn::Export { app_ids })
+                if app_ids.is_empty() =>
+            {
+                return Err(
+                    "an export needs at least one game, so nothing was queued. Give its \
+                            app id in `app_ids`."
+                        .to_owned(),
+                );
             }
+            Asked::Task(task) => work::full_paths(std::slice::from_ref(task))?,
             Asked::FilledIn(_) => {}
         }
     }
@@ -538,7 +545,7 @@ struct ClaimsBehind {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ReadOffer {
-    /// The game to price a read of, or none for a typical game.
+    /// The game to price a read of. With none, no time is estimated.
     app_id: Option<u32>,
     /// The Steam tag of the language to read, such as english or schinese, or none for every
     /// language.
@@ -824,7 +831,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "meaning_offer",
             Looks,
-            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It starts nothing. To prepare it, call queue with a prepare task.",
+            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It gives a time only once this machine has timed a preparation. It starts nothing. To prepare it, call queue with a prepare task.",
             |app, OneGame { app_id }| {
                 off_thread_trying(move || {
                     let work = app.state::<work::Work>();
@@ -867,7 +874,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "read_offer",
             Looks,
-            "Says which reader this machine reads with, whether it is here and how much is left to download. On a machine reading on the processor it also estimates a game's reading time per reader size. reader_options compares the sizes themselves.",
+            "Says which reader this machine reads with, whether it is here and how much is left to download. On a machine reading on the processor it also estimates a game's reading time for each reader size it has timed here, and gives none for the others. reader_options compares the sizes themselves.",
             |app, ReadOffer { app_id, language }| {
                 off_thread_trying(move || super::read_offer(app, app_id, language))
             },
@@ -942,7 +949,7 @@ fn entries() -> Vec<Entry> {
             "stop_job",
             Changes,
             "Stops a job, or takes it off the board if it has not started.",
-            |app, OneJob { id }| off_thread(move || work::stop_job(app.clone(), id)),
+            |app, OneJob { id }| off_thread_trying(move || work::stop_job(app.clone(), id)),
         ),
         tool(
             "clear_finished",
@@ -1457,14 +1464,19 @@ mod tests {
             ])),
             None
         );
-        assert_eq!(
-            refusal(serde_json::json!([
-                { "kind": "read", "app_id": 1 },
-                { "kind": "export", "app_ids": [] },
-            ]))
-            .as_deref(),
-            Some("choose at least one game to report on")
-        );
+        let to = std::env::temp_dir().join("report.html");
+        for export in [
+            serde_json::json!({ "kind": "export", "app_ids": [] }),
+            serde_json::json!({ "kind": "export", "app_ids": [], "to": to }),
+        ] {
+            assert_eq!(
+                refusal(serde_json::json!([{ "kind": "read", "app_id": 1 }, export])).as_deref(),
+                Some(
+                    "an export needs at least one game, so nothing was queued. Give its app id \
+                     in `app_ids`."
+                )
+            );
+        }
         assert!(
             refusal(serde_json::json!([{ "kind": "export_data", "app_id": 1, "to": "x" }]))
                 .is_some_and(|why| why.starts_with("x is not a full path"))
@@ -1768,6 +1780,16 @@ mod tests {
         assert_eq!(tool_called(&first).unwrap().tool.name, first);
         assert_eq!(tool_called(&last).unwrap().tool.name, last);
         assert!(tool_called("no such tool").is_none());
+        for (name, said) in [
+            ("read_offer", "has timed here"),
+            ("meaning_offer", "has timed a preparation"),
+        ] {
+            let tool = &tool_called(name).unwrap().tool;
+            assert!(
+                tool.description.as_deref().unwrap().contains(said),
+                "{name}"
+            );
+        }
     }
 
     #[test]

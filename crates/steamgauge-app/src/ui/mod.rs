@@ -1083,7 +1083,13 @@ fn theme_members(
 ) -> Result<Members, String> {
     let side = side.ok_or_else(|| "a theme is of one side; name the side".to_owned())?;
     let found = steamgauge_core::themes::Themes::load(snapshot).ok_or_else(|| {
-        "this game's themes were found for an earlier reading; prepare it again".to_owned()
+        if snapshot.join("themes.json").exists() {
+            "this game's themes were found for an earlier reading; prepare it again".to_owned()
+        } else {
+            text(steamgauge_core::Error::NoEmbeddings {
+                path: snapshot.to_path_buf(),
+            })
+        }
     })?;
     let said = found
         .subjects
@@ -1729,7 +1735,17 @@ mod tests {
     fn a_themes_claims_are_found_by_subject_side_and_place() {
         let dir = Dir::new();
         let snapshot = dir.path().join("snapshot");
-        let _ = theme_members(&snapshot, "performance", Some("praise"), 0).unwrap_err();
+        let refused = || theme_members(&snapshot, "performance", Some("praise"), 0).unwrap_err();
+        assert_eq!(
+            refused(),
+            "This game is not prepared for search by meaning yet. Prepare it first."
+        );
+        std::fs::create_dir_all(&snapshot).unwrap();
+        std::fs::write(snapshot.join("themes.json"), "{}").unwrap();
+        assert_eq!(
+            refused(),
+            "this game's themes were found for an earlier reading; prepare it again"
+        );
         write_themes(
             &snapshot,
             vec![

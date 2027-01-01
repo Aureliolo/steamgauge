@@ -231,8 +231,9 @@ use compare for games not in a group. Only looks.
 ### `meaning_offer`
 
 Says whether a read game is ready for search_by_meaning and what preparing it would take on this
-machine: time, disk, download, and any job already doing it. It starts nothing. To prepare it, call
-queue with a prepare task. Only looks.
+machine: time, disk, download, and any job already doing it. It gives a time only once this machine
+has timed a preparation. It starts nothing. To prepare it, call queue with a prepare task. Only
+looks.
 
 - `app_id`, required: The game's Steam app id.
 
@@ -278,10 +279,10 @@ those left out. Only looks.
 ### `read_offer`
 
 Says which reader this machine reads with, whether it is here and how much is left to download. On a
-machine reading on the processor it also estimates a game's reading time per reader size.
-reader_options compares the sizes themselves. Only looks.
+machine reading on the processor it also estimates a game's reading time for each reader size it has
+timed here, and gives none for the others. reader_options compares the sizes themselves. Only looks.
 
-- `app_id`: The game to price a read of, or none for a typical game.
+- `app_id`: The game to price a read of. With none, no time is estimated.
 - `language`: The Steam tag of the language to read, such as english or schinese, or none for every
   language.
 
