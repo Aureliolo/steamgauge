@@ -1,8 +1,8 @@
 # Written by tools/release/package-managers.sh for each release, from the release's own signed
 # checksums.
 cask "steamgauge" do
-  version "1.0.2"
-  sha256 "1015671ce9fde9610ef0ad60639d9bb7c4ab43a2552dd14edab968cffbddf1cc"
+  version "1.1.0"
+  sha256 "6a1fb2919b0a7bafde1b6a7f1d081fdaebdb43e8ebfcf9ccf5d7516a06ef6df4"
 
   url "https://github.com/Aureliolo/steamgauge/releases/download/v#{version}/steamgauge-#{version}-macos-arm64.dmg"
   name "SteamGauge"
