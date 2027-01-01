@@ -345,6 +345,9 @@ impl<'de> Deserialize<'de> for Asked {
             (Ok(whole), _) => Ok(Self::Task(whole)),
             (_, Ok(filled_in)) => Ok(Self::FilledIn(filled_in)),
             (Err(whole), Err(filled_in)) => {
+                if let Some(why) = misnamed(kind, &task) {
+                    return Err(D::Error::custom(format!("the {kind} task: {why}")));
+                }
                 let meant_whole = task.get("to").is_some()
                     || (kind == "update" && task.get("app_id").is_some())
                     || !matches!(kind, "read_as_before" | "update" | "export" | "export_data");
@@ -352,6 +355,21 @@ impl<'de> Deserialize<'de> for Asked {
                 Err(D::Error::custom(format!("the {kind} task: {why}")))
             }
         }
+    }
+}
+
+fn misnamed(kind: &str, task: &serde_json::Value) -> Option<String> {
+    match kind {
+        "update" if task.get("app_id").is_none() => {
+            let field = task.as_object()?.keys().find(|field| *field != "kind")?;
+            Some(format!(
+                "unknown field `{field}`. Give `app_id` for one game, one task each, or only `kind` to update every game in the library"
+            ))
+        }
+        "export" | "export_data" if task.get("path").is_some() => {
+            Some("unknown field `path`, the field for a path is `to`".to_owned())
+        }
+        _ => None,
     }
 }
 
@@ -409,12 +427,14 @@ fn with_the_step(why: String) -> String {
 }
 
 fn stopped(why: String, queued: &[Option<u64>]) -> String {
-    if queued.is_empty() {
+    let ids: Vec<String> = queued.iter().flatten().map(u64::to_string).collect();
+    if ids.is_empty() {
         why
     } else {
         format!(
-            "{}. Queued before it: {queued:?}",
-            why.trim_end_matches('.')
+            "{}. Queued before it: {}",
+            why.trim_end_matches('.'),
+            ids.join(", ")
         )
     }
 }
@@ -804,7 +824,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "meaning_offer",
             Looks,
-            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It starts nothing. Queue a prepare task for that.",
+            "Says whether a read game is ready for search_by_meaning and what preparing it would take on this machine: time, disk, download, and any job already doing it. It starts nothing. To prepare it, call queue with a prepare task.",
             |app, OneGame { app_id }| {
                 off_thread_trying(move || {
                     let work = app.state::<work::Work>();
@@ -837,7 +857,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "search_by_meaning",
             Looks,
-            "Finds up to 50 claims of a prepared game closest in meaning to the query, best first, leaving out those search_game finds by its words. The game needs a prepare task in queue first, and this fails while another game is being prepared.",
+            "Finds up to 50 claims of a prepared game closest in meaning to the query, best first, leaving out those search_game finds by its words. The game must be prepared first: queue a prepare task and wait until work shows it done. This fails while another game is being prepared.",
             |app, a: ByMeaning| async move {
                 let models = app.state::<Models>();
                 let last = app.state::<LastSearch>();
@@ -915,7 +935,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "queue",
             Changes,
-            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports. An export takes a full path, or with none the person is asked where to save and the call waits. Returns the ids in order, with null for an export the person cancelled. Follow them with work.",
+            "Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model downloads and exports. An export takes a full path, or with none the person is asked where to save and the call waits. Returns the ids in order, one per game for an update of every game, with null for an export the person cancelled. Follow them with work.",
             |app, Tasks { tasks }| queue(app, tasks),
         ),
         tool(
@@ -991,7 +1011,7 @@ fn entries() -> Vec<Entry> {
         tool(
             "free_room",
             Removes,
-            "Deletes one part of a game's files, or the whole game, to free disk space. Without app_id it does so for every game. Check storage first and ask the person, since removed data has to be downloaded or read again.",
+            "Deletes one part of a game's files, or the whole game, to free disk space. Without app_id it does so for every game. Check storage first and ask the person. Reads and search preparations can be made again and reviews downloaded again as Steam has them then, but removed earlier downloads cannot be got back.",
             |app, FreeRoom { app_id, what }| async move {
                 let work = app.state::<work::Work>();
                 storage::free_room(app.clone(), work, app_id, what).await
@@ -1456,11 +1476,12 @@ mod tests {
         assert_eq!(stopped("no room".to_owned(), &[]), "no room");
         assert_eq!(
             stopped("no room".to_owned(), &[Some(4), None]),
-            "no room. Queued before it: [Some(4), None]"
+            "no room. Queued before it: 4"
         );
+        assert_eq!(stopped("no room".to_owned(), &[None]), "no room");
         assert_eq!(
-            stopped("No room.".to_owned(), &[Some(4)]),
-            "No room. Queued before it: [Some(4)]"
+            stopped("No room.".to_owned(), &[Some(4), None, Some(7)]),
+            "No room. Queued before it: 4, 7"
         );
     }
 
@@ -1539,7 +1560,11 @@ mod tests {
             ),
             (
                 serde_json::json!({ "kind": "update", "appid": 1 }),
-                "the update task: unknown field `appid`, there are no fields",
+                "the update task: unknown field `appid`. Give `app_id` for one game, one task each, or only `kind` to update every game in the library",
+            ),
+            (
+                serde_json::json!({ "kind": "update", "app_ids": [1] }),
+                "the update task: unknown field `app_ids`. Give `app_id` for one game, one task each, or only `kind` to update every game in the library",
             ),
             (
                 serde_json::json!({ "kind": "update", "app_id": "x" }),
@@ -1547,7 +1572,11 @@ mod tests {
             ),
             (
                 serde_json::json!({ "kind": "export", "app_ids": [1], "path": "x" }),
-                "the export task: unknown field `path`, expected `app_ids`",
+                "the export task: unknown field `path`, the field for a path is `to`",
+            ),
+            (
+                serde_json::json!({ "kind": "export_data", "app_id": 1, "path": "x" }),
+                "the export_data task: unknown field `path`, the field for a path is `to`",
             ),
         ] {
             assert_eq!(why(task), said);

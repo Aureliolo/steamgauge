@@ -79,7 +79,7 @@ players of one group say, and save_groups changes the groups. Only looks.
 ### `save_groups`
 
 Replaces all the person's groups of games with the ones given, so a group left out is deleted. Read
-them with groups first. Nameless and repeated names are dropped. It deletes some of what was there.
+them with groups first. Nameless and repeated names are dropped.
 
 - `groups`, required: Every group, as `groups` gives them. A group left out is deleted.
 
@@ -231,8 +231,8 @@ use compare for games not in a group. Only looks.
 ### `meaning_offer`
 
 Says whether a read game is ready for search_by_meaning and what preparing it would take on this
-machine: time, disk, download, and any job already doing it. It starts nothing. Queue a prepare task
-for that. Only looks.
+machine: time, disk, download, and any job already doing it. It starts nothing. To prepare it, call
+queue with a prepare task. Only looks.
 
 - `app_id`, required: The game's Steam app id.
 
@@ -245,8 +245,8 @@ Sets whether every game read from now on is also prepared for search by meaning.
 ### `search_by_meaning`
 
 Finds up to 50 claims of a prepared game closest in meaning to the query, best first, leaving out
-those search_game finds by its words. The game needs a prepare task in queue first, and this fails
-while another game is being prepared. Only looks.
+those search_game finds by its words. The game must be prepared first: queue a prepare task and wait
+until work shows it done. This fails while another game is being prepared. Only looks.
 
 - `app_id`, required: A prepared game's Steam app id.
 - `query`, required: The meaning to find claims for.
@@ -289,8 +289,8 @@ reader_options compares the sizes themselves. Only looks.
 
 Starts jobs: downloads, updates, reads, recounts, preparations for search by meaning, checks, model
 downloads and exports. An export takes a full path, or with none the person is asked where to save
-and the call waits. Returns the ids in order, with null for an export the person cancelled. Follow
-them with work.
+and the call waits. Returns the ids in order, one per game for an update of every game, with null
+for an export the person cancelled. Follow them with work.
 
 - `tasks`, required: The jobs to start. Jobs that share the network, the graphics card or the disk
   run one after another, in the order given.
@@ -341,8 +341,9 @@ each drive. It removes nothing: free_room and remove_model do. Only looks.
 ### `free_room`
 
 Deletes one part of a game's files, or the whole game, to free disk space. Without app_id it does so
-for every game. Check storage first and ask the person, since removed data has to be downloaded or
-read again. It deletes some of what was there.
+for every game. Check storage first and ask the person. Reads and search preparations can be made
+again and reviews downloaded again as Steam has them then, but removed earlier downloads cannot be
+got back.
 
 - `app_id`: The game to remove from, or none to remove that part from every game.
 - `what`, required: What to remove.
@@ -356,7 +357,7 @@ read again. It deletes some of what was there.
 
 Deletes one downloaded model, named by its key from storage, to free disk space. It refuses while a
 job may need the model, a job that needs it later downloads it again, and removing the writer turns
-paragraphs off. It deletes some of what was there.
+paragraphs off.
 
 - `key`, required: The model's key, as `storage` lists it.
 

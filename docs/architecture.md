@@ -247,8 +247,8 @@ in thirty.
   several: `library` covers the cockpit's rows of games, `about` the newer release, and `queue`
   queues reads, updates and exports that lack a language, a game or a path. A test fails on a command
   no tool covers.
-- **A tool is marked read-only only if it changes nothing and opens nothing**, and destructive if it
-  deletes what was there.
+- **A tool is marked read-only only if it changes nothing of the person's and opens nothing**, and
+  destructive if it deletes what was there.
 - **`steamgauge mcp`** lists the tools itself and hands each call to the open app. Its socket is a
   randomly named pipe on Windows, or sits in a mode-700 folder elsewhere.
 - **The prompts** (`prompts.rs`) are text alone, so they answer whether the app is open or not. A
