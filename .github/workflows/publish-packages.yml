@@ -1,0 +1,27 @@
+name: publish packages
+
+# A dry run: yaship plans the packages and tests them, and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag. Empty means the newest full release.
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: publish-packages-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish packages
+    if: github.repository == 'Aureliolo/steamgauge'
+    uses: Aureliolo/yaship/.github/workflows/publish.yml@a90483d101e5bc1d14910ef5ef6669fbe0054704 # v1.1.0
+    permissions:
+      contents: read # Reads this repository and its releases.
+      pull-requests: read # Reads the open pull requests.
+    with:
+      tag: ${{ inputs.tag || '' }}
+      dry-run: true
