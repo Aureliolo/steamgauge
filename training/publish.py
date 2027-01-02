@@ -279,8 +279,8 @@ def dataset_card(
                 f"{found.left_out_reviews:,} review{'' if found.left_out_reviews == 1 else 's'} "
                 "are not published."
             ),
-            "Either no copy of the review's text was kept, the kept copy does not hold the label's",
-            "words, or the text is no longer cut into a claim there.",
+            "Either no copy of the review's text was kept, or the kept copy does not hold",
+            "the label's words.",
         ]
         if found.left_out
         else []
@@ -364,7 +364,10 @@ def dataset_card(
             "| Field | Meaning |",
             "|---|---|",
             "| `app_id`, `review_id` | The Steam game and review. |",
-            "| `index` | The claim's position among its review's claims. |",
+            (
+                "| `index` | The claim's position among its review's claims when it was labelled. "
+                "Two claims of a review can share one. |"
+            ),
             "| `start`, `end` | The claim's UTF-8 byte offsets in the review text. |",
             "| `language` | The review's language, as Steam gives it. |",
             "| `subject` | What the claim is about. |",
@@ -399,7 +402,13 @@ def dataset_card(
             "- `retrieved`: claims found by meaning for rarely mentioned subjects.",
             "- `multilingual`: claims from reviews in languages other than English.",
             "",
+            "A review's labels can come from different cuts of its text, so two of its claims",
+            "can overlap. Tell claims apart, and join the files above, by `app_id`,",
+            "`review_id`, `start` and `end`.",
+            "",
             "`acceptable.jsonl`: `app_id`, `review_id`, `index`, `subject`, `acceptable`, `by`.",
+            "A row belongs to the `gold.jsonl` answer with the same `app_id`, `review_id` and",
+            "`index`, whose `produced_by` is its `by`.",
             "",
             "`review-facts.jsonl`: `app_id`, `review_id`, `language`, `created` and `updated`",
             "(Unix time), `voted_up`, `votes_up`, `votes_funny`, `weighted_vote_score`,",
@@ -681,10 +690,7 @@ def refuse_repeats(rows: list[Row], what: str) -> None:
 def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], list[Row]]:
     rows, again, gold, acceptable = read
     spans = {
-        fact["review_id"]: {
-            tuple(span) for span in (*fact.get("other_words", ()), *fact.get("recut", ()))
-        }
-        for fact in reviews
+        fact["review_id"]: {tuple(span) for span in fact.get("other_words", ())} for fact in reviews
     }
     words = {
         (fact["review_id"], *span[:2]): span[2:]
@@ -709,17 +715,23 @@ def publishable(read: Labels, reviews: list[Row]) -> tuple[Labels, list[Row], li
         for label in gold
         if left_out(label)
     }
-    judged = [
-        judgement
-        for judgement in acceptable
-        if (
+    answers = Counter(
+        (label.get("app_id"), label["review_id"], label.get("index"), label.get("produced_by"))
+        for label in gold
+    )
+    judged: list[Row] = []
+    for judgement in acceptable:
+        key = (
             judgement.get("app_id"),
             judgement["review_id"],
             judgement.get("index"),
             judgement.get("by"),
         )
-        not in answers_gone
-    ]
+        if answers[key] > 1:
+            msg = f"a judgement names {key}, which more than one gold answer carries"
+            raise SystemExit(msg)
+        if key not in answers_gone:
+            judged.append(judgement)
     published = {label["review_id"] for group in kept for label in group}
     facts = [
         {name: value for name, value in fact.items() if name not in UNPUBLISHED_FACTS}
@@ -1038,8 +1050,7 @@ def stage_dataset(
     left_reviews = len({label["review_id"] for label in lost})
     if lost:
         print(
-            f"{len(lost):,} labels left out, on {left_reviews:,} reviews: no kept text holds them "
-            "or the splitter no longer cuts them there"
+            f"{len(lost):,} labels left out, on {left_reviews:,} reviews: no kept text holds them"
         )
     names = json.loads(Path(people_file).read_text(encoding="utf-8"))
     unnamed = sorted({row["produced_by"] for row in gold} - names.keys())
