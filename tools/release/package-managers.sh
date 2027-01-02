@@ -182,6 +182,7 @@ cat > "${out}/winget/${identifier}.installer.yaml" << INSTALLER
 
 PackageIdentifier: ${identifier}
 PackageVersion: ${version}
+InstallerLocale: en-US
 InstallerType: nullsoft
 Scope: user
 UpgradeBehavior: install
