@@ -494,15 +494,30 @@ def test_a_claim_two_draws_handed_out_goes_up_once_as_the_training_export_reads_
     assert [(row["start"], row["subject"]) for row in rows] == [(0, "story"), (6, "price")]
 
 
-def test_a_label_the_splitter_no_longer_cuts_is_not_published(tmp_path: Path) -> None:
+def test_a_label_the_splitter_no_longer_cuts_is_published_beside_one_of_its_index(
+    tmp_path: Path,
+) -> None:
     _, staging = stage(
         tmp_path,
-        [labelled("r", 0, 9), labelled("r", 0, 4, index=1)],
+        [labelled("r", 0, 9), labelled("r", 0, 4)],
         [{"review_id": "r", "recut": [[0, 9]]}],
+        second=[labelled("r", 0, 9)],
     )
 
-    assert [(row["start"], row["end"]) for row in lines_of(staging / "claims.jsonl")] == [(0, 4)]
+    claims = lines_of(staging / "claims.jsonl")
+    assert [(row["index"], row["start"], row["end"]) for row in claims] == [(0, 0, 9), (0, 0, 4)]
+    assert len(lines_of(staging / "second-labels.jsonl")) == 1
     assert "recut" not in lines_of(staging / "review-facts.jsonl")[0]
+    card = (staging / f"{publish.DATASET}.md").read_text(encoding="utf-8")
+    assert "are not published" not in card
+
+
+def test_a_judgement_that_could_belong_to_two_gold_answers_stops_the_publish() -> None:
+    gold = [labelled_row("r"), {**labelled_row("r"), "start": 5, "end": 9}]
+    judged: list[dict[str, object]] = [{"app_id": 7, "review_id": "r", "index": 0}]
+
+    with pytest.raises(SystemExit, match="more than one gold answer"):
+        publish.publishable(([], [], gold, judged), [{"review_id": "r"}])
 
 
 def test_two_labels_that_land_on_the_same_words_are_one_row(tmp_path: Path) -> None:

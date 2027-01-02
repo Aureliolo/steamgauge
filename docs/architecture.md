@@ -37,7 +37,8 @@ How the parts of SteamGauge fit and the rules they keep, for anyone changing it.
 - **A published label is cut from the kept text.** `export-review-facts` fingerprints the kept
   text and lists its censor marks, and `publish.py` puts the kept text up beside the labels,
   held to that fingerprint. A label whose words the kept text does not hold at
-  its bytes is not published, nor is a label on a review with no kept text.
+  its bytes is not published, nor is a label on a review with no kept text. Every other label is,
+  one the splitter no longer cuts there included.
 - **After a splitter change**, labels at spans the build no longer cuts are left out of
   measurement and training, and counted. A label whose words the kept text does not hold at its
   bytes is left out the same way, under its own count. The library is then read again.
@@ -303,7 +304,7 @@ in thirty.
   out the next review of its draw in its place. A `retrieved` place goes to the keyword draw. A
   `declined` place in a game the library holds no reading of goes to the random draw.
 - The published dataset holds one label per claim, chosen as the training export chooses it, and
-  leaves out a label on a span the splitter no longer cuts.
+  keeps a label on a span the splitter no longer cuts, which the training export leaves out.
 - Games are split into training, validation and held-out by a hash of their app ID. The held-out
   games choose nothing, and every public figure is theirs.
 - Teaching draws (`declined`, `rare-claims`, `retrieved`, `multilingual`) never count in a
