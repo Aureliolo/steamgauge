@@ -375,6 +375,10 @@ mod tests {
         assert_eq!(state.unwrap().0, on("new"));
         assert_eq!(serving.len(), 1);
         assert!(!serving[0].1.is_cancelled());
+        let mut second = None;
+        turn_to(&mut second, &bearer, on("new"), |_, _, _| {});
+        let why = "another program has it; choose another port".to_owned();
+        assert_eq!(second.unwrap().0, Answering::Failed { port, why });
     }
 
     #[test]

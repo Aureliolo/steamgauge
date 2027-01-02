@@ -3325,6 +3325,7 @@ pub(crate) mod tests {
             complaining: Vec::new(),
         };
         assert_eq!(month(0, 0).rate(0), None);
+        assert_eq!(month(0, 0).positive_share(), None);
         assert_eq!(month(10, 5).rate(0), Some(0.5));
         assert_eq!(month(10, 5).rate(1), None);
         assert_eq!(
