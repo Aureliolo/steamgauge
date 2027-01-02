@@ -128,9 +128,9 @@ const OTHERS: &[Other] = &[
     },
     Other {
         id: "other",
-        name: "Something else",
+        name: "Any assistant",
         code: "\"<path to steamgauge>\" mcp",
-        note: "Any assistant that starts an MCP server from a command. `steamgauge clients` \
+        note: "For one that starts an MCP server from a command. `steamgauge clients` \
                prints this copy's path.",
     },
 ];
@@ -176,6 +176,7 @@ fn assistants() -> Vec<Assistant> {
         code: other.code.to_owned(),
         note: other.note.to_owned(),
     }));
+    all.sort_by_cached_key(|assistant| (assistant.id != "other", assistant.name.to_lowercase()));
     all
 }
 
@@ -842,7 +843,7 @@ mod tests {
         let picker = clients_picker();
         assert!(
             picker.contains(
-                "id=\"pick-assistant-claude\" aria-controls=\"panel-assistant-claude\" checked>"
+                "id=\"pick-assistant-other\" aria-controls=\"panel-assistant-other\" checked>"
             ),
             "{picker}"
         );
@@ -855,6 +856,7 @@ mod tests {
                 "`claude mcp add --scope user steamgauge -- \"<path to steamgauge>\" mcp`"
             )
         );
+        assert!(list.starts_with("- **Any assistant**"), "{list}");
         assert_eq!(
             picker.matches("<label for=\"pick-assistant-claude").count(),
             1

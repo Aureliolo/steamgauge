@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "SteamGauge: local AI analysis of every Steam review of a game",
-  "description": "Reads every Steam review of a game on your own computer, in every language, with a local model. It shows what players praise and criticise, how often, and the reviews behind every figure. A desktop app for Windows, macOS and Linux, a command line, and an MCP server that lets Claude, Cursor, VS Code, Codex, Gemini CLI and other AI assistants find, download, read and compare games.",
+  "description": "Reads every Steam review of a game on your own computer, in every language, with a local model. It shows what players praise and criticise, how often, and the reviews behind every figure. A desktop app for Windows, macOS and Linux, a command line, and an MCP server that lets Claude, Codex, Cursor, Gemini CLI, VS Code and other AI assistants find, download, read and compare games.",
   "folders": ["docs"],
   "rules": [
     "Name a game by its Steam app id. The find_games tool looks one up by name.",

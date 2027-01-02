@@ -222,7 +222,7 @@ pub(crate) fn html(version: &str, picture: &Picture) -> String {
          read games, and ask what their players say. Paste this to yours:</p>\n\
          <pre tabindex=\"0\"><code>{}</code></pre>\n\
          <p class=\"note\"><a href=\"assistants.html\">AI assistants</a> has the setup for \
-         {} assistants, and for any other.</p>\n</section>\n\
+         any assistant, and for {} by name.</p>\n</section>\n\
          <p class=\"smallprint\">{}</p>\n",
         in_a_terminal(),
         thousands(tools as u64),
