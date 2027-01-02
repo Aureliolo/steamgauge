@@ -29,6 +29,8 @@ From a terminal:
   and Linux, `%USERPROFILE%\.aws\amazonq\mcp.json` on Windows.
 - **Amp**: `steamgauge connect amp`. Writes `~/.config/amp/settings.json` on macOS and Linux,
   `%USERPROFILE%\.config\amp\settings.json` on Windows.
+- **Antigravity CLI**: `steamgauge connect antigravity`. Writes `~/.gemini/config/mcp_config.json`
+  on macOS and Linux, `%USERPROFILE%\.gemini\config\mcp_config.json` on Windows.
 - **Autohand**: `steamgauge connect autohand`. Writes `~/.autohand/config.json` on macOS and Linux,
   `%USERPROFILE%\.autohand\config.json` on Windows. Restart Autohand.
 - **Claude Code**: `steamgauge connect claude-code`. Runs
@@ -148,9 +150,9 @@ stays as it was, comments included. `steamgauge disconnect <name>` takes it out 
 
 <!-- steamgauge-site: entries -->
 
-Amazon Q Developer, Claude Desktop, Cline, Deep Code, Devin Desktop and Devin CLI, Gemini CLI,
-Junie, Kiro, LM Studio, pi, Qoder CLI, Roo Code, Tabnine CLI, Tabnine in the editor, Warp and
-Windsurf:
+Amazon Q Developer, Antigravity CLI, Claude Desktop, Cline, Deep Code, Devin Desktop and Devin CLI,
+Gemini CLI, Junie, Kiro, LM Studio, pi, Qoder CLI, Roo Code, Tabnine CLI, Tabnine in the editor,
+Warp and Windsurf:
 
 ```json
 {

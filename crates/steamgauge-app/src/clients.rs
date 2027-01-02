@@ -128,6 +128,21 @@ pub(crate) const CLIENTS: &[Client] = &[
         then: None,
     },
     Client {
+        id: "antigravity",
+        name: "Antigravity CLI",
+        file: |folders| {
+            folders
+                .home
+                .join(".gemini")
+                .join("config")
+                .join("mcp_config.json")
+        },
+        format: JSON_MCP_SERVERS,
+        by: By::Editing,
+        installed: |folders| vec![folders.home.join(".gemini").join("antigravity-cli")],
+        then: None,
+    },
+    Client {
         id: "autohand",
         name: "Autohand",
         file: |folders| autohand_folder(folders).join("config.json"),
