@@ -144,7 +144,7 @@ impl AppReport {
     )]
     pub fn positive_baseline(&self) -> Option<f64> {
         (self.reading.reviews > 0)
-            .then(|| self.reading.positive as f64 / self.reading.reviews as f64)
+            .then_some(self.reading.positive as f64 / self.reading.reviews as f64)
     }
 
     #[must_use]
@@ -176,7 +176,7 @@ impl AppReport {
         reason = "review counts are far below 2^53"
     )]
     pub fn rate(&self, part: u64) -> Option<f64> {
-        (self.reading.reviews > 0).then(|| part as f64 / self.reading.reviews as f64)
+        (self.reading.reviews > 0).then_some(part as f64 / self.reading.reviews as f64)
     }
 
     #[must_use]
@@ -185,7 +185,7 @@ impl AppReport {
         reason = "the top of the pile is a few dozen reviews"
     )]
     pub fn top_rate(&self, part: u64) -> Option<f64> {
-        (self.reading.top_helpful > 0).then(|| part as f64 / self.reading.top_helpful as f64)
+        (self.reading.top_helpful > 0).then_some(part as f64 / self.reading.top_helpful as f64)
     }
 }
 
@@ -212,7 +212,7 @@ impl Pooled {
         reason = "review counts are far below 2^53"
     )]
     pub fn rate(&self) -> Option<f64> {
-        (self.reviews > 0).then(|| self.mentions as f64 / self.reviews as f64)
+        (self.reviews > 0).then_some(self.mentions as f64 / self.reviews as f64)
     }
 
     #[must_use]
@@ -221,7 +221,7 @@ impl Pooled {
         reason = "the top of the pile is a few dozen reviews a game"
     )]
     pub fn top_rate(&self) -> Option<f64> {
-        (self.top_reviews > 0).then(|| self.top_mentions as f64 / self.top_reviews as f64)
+        (self.top_reviews > 0).then_some(self.top_mentions as f64 / self.top_reviews as f64)
     }
 
     #[must_use]

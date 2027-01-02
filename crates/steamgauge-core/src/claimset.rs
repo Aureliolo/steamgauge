@@ -507,7 +507,7 @@ impl ClaimKey {
 }
 
 impl Question {
-    fn names_claims(&self) -> bool {
+    const fn names_claims(&self) -> bool {
         !self.claims.is_empty()
             || !self.words.is_empty()
             || !self.subjects.is_empty()

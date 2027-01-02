@@ -3712,7 +3712,7 @@ fn run_measure_claims(
             reason = "reference sets are thousands of claims"
         )]
         {
-            let share = |part: u64, whole: u64| (whole > 0).then(|| part as f64 / whole as f64);
+            let share = |part: u64, whole: u64| (whole > 0).then_some(part as f64 / whole as f64);
             println!(
                 "  split by how the labeller called it: {} on {} clear-cut, {} on {} contested",
                 measured_share(share(found.clear_agreed, found.clear_answered)),
@@ -3773,7 +3773,7 @@ fn print_pooled(
         clippy::cast_precision_loss,
         reason = "reference sets are thousands of claims"
     )]
-    let answered = (found.matched > 0).then(|| found.answered as f64 / found.matched as f64);
+    let answered = (found.matched > 0).then_some(found.answered as f64 / found.matched as f64);
     writeln!(
         out,
         "\npooled over {} games: {} labelled claims, {} answered ({}), {} agreement, macro F1 {}",

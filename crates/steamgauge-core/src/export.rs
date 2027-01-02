@@ -254,7 +254,7 @@ fn decimal(value: f64) -> String {
     reason = "review and point counts are far below 2^53"
 )]
 fn share(part: u64, whole: u64) -> Option<f64> {
-    (whole > 0).then(|| part as f64 / whole as f64)
+    (whole > 0).then_some(part as f64 / whole as f64)
 }
 
 struct Column {
