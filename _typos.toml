@@ -54,7 +54,7 @@ extend-ignore-re = [
   "ScriptAnalyzer",
   # clap's own error for a command the parser does not know, which a test reads as printed
   '"unrecognized subcommand"',
-  "(?m)^UpgradeBehavior: ",
+  "(?m)^ *UpgradeBehavior: ",
   '\binclude-flate\b',
   '\btokenizers::normalizer\b',
   '(?i)\bbeat[ _]saber\b',
