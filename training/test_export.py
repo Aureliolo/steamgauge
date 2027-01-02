@@ -247,7 +247,7 @@ def test_a_weight_reaching_its_product_through_a_transpose_still_counts(tmp_path
 
 
 def test_claims_on_their_line_may_change_side_one_at_a_time_and_not_in_bulk() -> None:
-    wanted = np.tile(np.array([[1.0, 0.0, 0.0]]), (40, 1))
+    wanted = np.tile(np.array([[1.0, 0.0, 0.0]], dtype=np.float32), (40, 1))
     on_the_line = float(np.exp(1.0) / (np.exp(1.0) + 2.0))
     lines = [on_the_line, 0.5, 0.5]
     one = wanted.copy()
@@ -258,7 +258,12 @@ def test_claims_on_their_line_may_change_side_one_at_a_time_and_not_in_bulk() ->
     with pytest.raises(SystemExit, match="unsteady"):
         crossed_the_line(wanted, every, lines, 0.25)
     with pytest.raises(SystemExit, match="further than"):
-        crossed_the_line(np.array([[4.0, 0.0]]), np.array([[0.1, 0.0]]), [0.6, 0.6], 0.01)
+        crossed_the_line(
+            np.array([[4.0, 0.0]], dtype=np.float32),
+            np.array([[0.1, 0.0]], dtype=np.float32),
+            [0.6, 0.6],
+            0.01,
+        )
 
 
 def test_the_example_on_the_card_is_python() -> None:

@@ -107,7 +107,7 @@ def main() -> None:
     subject_mean = np.mean(answered, axis=0)
     polarity_mean = np.mean(judged, axis=0)
     favourites = np.array([answer.argmax(axis=1) for answer in answered])
-    unanimous = float(np.mean(np.all(favourites == favourites[0], axis=0)))
+    unanimous = float(np.mean(np.all(favourites == favourites[:1], axis=0)))
     print(
         f"teachers agree on {unanimous:.1%} of claims; the average is sure of its answer at "
         f"{subject_mean.max(axis=1).mean():.3f} on average"

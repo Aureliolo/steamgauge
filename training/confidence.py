@@ -140,11 +140,11 @@ def most_coverage(score: FloatArray, correct: FloatArray, floor: float) -> float
     order = np.argsort(-score)
     ranked_score, ranked_correct = score[order], correct[order]
     sizes = cut_points(score)
-    accuracy = np.cumsum(ranked_correct)[sizes - 1] / sizes
-    meeting = sizes[accuracy >= floor]
-    if not len(meeting):
+    accuracy: FloatArray = np.cumsum(ranked_correct)[sizes - 1] / sizes
+    meeting: list[int] = sizes[accuracy >= floor].tolist()
+    if not meeting:
         return None
-    return float(ranked_score[meeting.max() - 1])
+    return float(ranked_score[max(meeting) - 1])
 
 
 def mondrian(
@@ -194,7 +194,7 @@ def held_out_by_game(
     classes: Sequence[str],
 ) -> tuple[dict[str, FloatArray], dict[str, dict[str, BoolArray]]]:
     correct, predicted, app_ids = answers.correct, answers.predicted, answers.app_ids
-    games = sorted(set(app_ids))
+    games: list[int] = sorted(set(app_ids.tolist()))
     scored = scores_of(logits)
     pooled: dict[str, dict[str, BoolArray]] = {}
 
@@ -244,12 +244,12 @@ def game_interval(
     draws: int,
     rng: np.random.Generator,
 ) -> tuple[Interval, Interval]:
-    games = sorted(set(app_ids))
+    games: list[int] = sorted(set(app_ids.tolist()))
     where = {game: np.flatnonzero(app_ids == game) for game in games}
     coverages: list[float] = []
     accuracies: list[float] = []
     for _ in range(draws):
-        drawn = np.concatenate([where[game] for game in rng.choice(games, len(games))])
+        drawn = np.concatenate([where[game] for game in rng.choice(games, len(games)).tolist()])
         said = answered[drawn]
         coverages.append(said.mean())
         accuracies.append(float(correct[drawn][said].mean()) if said.any() else float("nan"))
