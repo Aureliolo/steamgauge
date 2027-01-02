@@ -1010,12 +1010,7 @@
           </header>
           <form class="flow" id="assistants-form">
             <fieldset>
-              <legend>On this computer</legend>
-              <ul class="mcp-clients" id="mcp-clients"></ul>
-              <p class="note" id="mcp-clients-none" hidden>None of the assistants SteamGauge knows how to add itself to is on this computer.</p>
-            </fieldset>
-            <fieldset>
-              <legend>Any other assistant</legend>
+              <legend>Any assistant</legend>
               <div class="setting stacked">
                 <div class="setting-text">
                   <strong>Paste this to it</strong>
@@ -1035,6 +1030,11 @@
                   <button type="button" class="quiet-button small" data-copies="mcp-command">Copy</button>
                 </div>
               </div>
+            </fieldset>
+            <fieldset>
+              <legend>On this computer</legend>
+              <ul class="mcp-clients" id="mcp-clients"></ul>
+              <p class="note" id="mcp-clients-none" hidden>None of the assistants SteamGauge knows how to add itself to is on this computer.</p>
             </fieldset>
             <fieldset>
               <legend>Over HTTP</legend>

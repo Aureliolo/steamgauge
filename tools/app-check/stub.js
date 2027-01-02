@@ -473,14 +473,6 @@ const STUB_DELTA_SEARCH = /delta/iu;
   const program = 'C:\\Users\\someone\\AppData\\Local\\SteamGauge\\steamgauge.exe';
   let clients = [
     {
-      file: 'C:\\Users\\someone\\.cursor\\mcp.json',
-      id: 'cursor',
-      name: 'Cursor',
-      state: 'installed',
-      // biome-ignore lint/suspicious/noThenProperty: `then` is the field name of the window's client records, which the stub mirrors.
-      then: null,
-    },
-    {
       command: 'D:\\Old\\steamgauge.exe',
       file: 'C:\\Users\\someone\\AppData\\Roaming\\Claude\\claude_desktop_config.json',
       id: 'claude-desktop',
@@ -488,6 +480,14 @@ const STUB_DELTA_SEARCH = /delta/iu;
       state: 'elsewhere',
       // biome-ignore lint/suspicious/noThenProperty: `then` is the field name of the window's client records, which the stub mirrors.
       then: 'Quit Claude Desktop and open it again.',
+    },
+    {
+      file: 'C:\\Users\\someone\\.cursor\\mcp.json',
+      id: 'cursor',
+      name: 'Cursor',
+      state: 'installed',
+      // biome-ignore lint/suspicious/noThenProperty: `then` is the field name of the window's client records, which the stub mirrors.
+      then: null,
     },
     {
       file: 'C:\\Users\\someone\\AppData\\Roaming\\Zed\\settings.json',
