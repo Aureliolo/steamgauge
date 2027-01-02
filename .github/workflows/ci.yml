@@ -340,8 +340,8 @@ jobs:
       - name: Install Vale
         env:
           # renovate: datasource=github-release-attachments depName=errata-ai/vale versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          VALE_TAG: v3.33.1
-          VALE_SHA256: 72ea3b5b3fd73a06c036e30327feba0d0f90b76bb0921164be389f3feeea6bf1
+          VALE_TAG: v3.34.0
+          VALE_SHA256: 1d87129c8880debaef220c3df3262a9f587830669a65d5adca6b9d790d6be708
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/vale.tar.gz"
@@ -512,7 +512,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check spelling
-        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+        uses: crate-ci/typos@d54990fd889907c6ba191fbe393a529b46d8fd92 # v1.54.1
 
   # No em dash anywhere. The ONNX Runtime notices are Microsoft's text, shipped in every archive
   # byte for byte, and are the one file that may carry one.
@@ -602,8 +602,8 @@ jobs:
       - name: Install hadolint
         env:
           # renovate: datasource=github-release-attachments depName=hadolint/hadolint versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-          HADOLINT_TAG: v2.17.0
-          HADOLINT_SHA256: f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3
+          HADOLINT_TAG: v2.20.0
+          HADOLINT_SHA256: dd80566ef40c34262073b2a01cef83e1d7c7aabafcc389723cc8e2d8a1688c3a
         run: |
           set -euo pipefail
           tool="${RUNNER_TEMP}/hadolint/hadolint"
@@ -644,9 +644,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint
-        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.2 lint
+        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.12 lint
       - name: Check the format
-        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.2 format --check
+        run: git ls-files -z '*.toml' | xargs -0 pipx run tombi==1.12.12 format --check
 
   # JavaScript, CSS and JSON, held by Biome to every rule biome.jsonc does not turn off, and to its
   # format. Biome is the exact version tools/package.json pins.

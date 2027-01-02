@@ -20,7 +20,7 @@ impl FieldAgreement {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn rate(&self) -> Option<f64> {
-        (self.compared > 0).then(|| self.agreed as f64 / self.compared as f64)
+        (self.compared > 0).then_some(self.agreed as f64 / self.compared as f64)
     }
 
     #[must_use]
@@ -174,13 +174,13 @@ impl Contested {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn clear_rate(&self) -> Option<f64> {
-        (self.clear > 0).then(|| self.clear_agreed as f64 / self.clear as f64)
+        (self.clear > 0).then_some(self.clear_agreed as f64 / self.clear as f64)
     }
 
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn flagged_rate(&self) -> Option<f64> {
-        (self.flagged > 0).then(|| self.flagged_agreed as f64 / self.flagged as f64)
+        (self.flagged > 0).then_some(self.flagged_agreed as f64 / self.flagged as f64)
     }
 }
 

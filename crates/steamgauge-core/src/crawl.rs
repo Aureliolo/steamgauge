@@ -93,7 +93,7 @@ impl CrawlReport {
     reason = "review counts are far below 2^53"
 )]
 fn coverage_of(unique: u64, valve_total: u64) -> Option<f64> {
-    (valve_total > 0).then(|| unique as f64 / valve_total as f64)
+    (valve_total > 0).then_some(unique as f64 / valve_total as f64)
 }
 
 /// # Errors

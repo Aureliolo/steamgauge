@@ -219,7 +219,7 @@ impl EmbedReport {
         reason = "review counts are far below 2^53"
     )]
     pub fn dedupe_rate(&self) -> Option<f64> {
-        (self.reviews > 0).then(|| 1.0 - (self.unique_texts as f64 / self.reviews as f64))
+        (self.reviews > 0).then_some(1.0 - (self.unique_texts as f64 / self.reviews as f64))
     }
 
     #[must_use]

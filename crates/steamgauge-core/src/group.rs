@@ -53,7 +53,7 @@ pub struct Across {
     reason = "review counts are far below 2^52"
 )]
 fn share(part: u64, whole: u64) -> Option<f64> {
-    (whole > 0).then(|| part as f64 / whole as f64)
+    (whole > 0).then_some(part as f64 / whole as f64)
 }
 
 #[expect(clippy::cast_precision_loss, reason = "game counts are far below 2^52")]

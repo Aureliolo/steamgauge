@@ -182,7 +182,7 @@ impl SubjectCount {
     )]
     pub fn positive_share(&self) -> Option<f64> {
         (self.mention_reviews > 0)
-            .then(|| self.positive_mentions as f64 / self.mention_reviews as f64)
+            .then_some(self.positive_mentions as f64 / self.mention_reviews as f64)
     }
 }
 
@@ -205,7 +205,7 @@ impl Month {
         reason = "review counts are far below 2^53"
     )]
     pub fn positive_share(&self) -> Option<f64> {
-        (self.reviews > 0).then(|| self.positive as f64 / self.reviews as f64)
+        (self.reviews > 0).then_some(self.positive as f64 / self.reviews as f64)
     }
 
     #[must_use]
@@ -222,7 +222,7 @@ impl Month {
     )]
     pub fn rate(&self, slot: usize) -> Option<f64> {
         let raised = *self.subjects.get(slot)?;
-        (self.reviews > 0).then(|| raised as f64 / self.reviews as f64)
+        (self.reviews > 0).then_some(raised as f64 / self.reviews as f64)
     }
 }
 
@@ -290,14 +290,14 @@ impl ReadReport {
         reason = "claim counts are far below 2^53"
     )]
     pub fn unclassified_share(&self) -> Option<f64> {
-        (self.claims > 0).then(|| self.unclassified_claims as f64 / self.claims as f64)
+        (self.claims > 0).then_some(self.unclassified_claims as f64 / self.claims as f64)
     }
 
     #[must_use]
     pub fn declined_against_usual(&self) -> Option<f64> {
         let usual = f64::from(self.usual_declined?);
         let here = self.unclassified_share()?;
-        (usual > 0.0).then(|| here / usual)
+        (usual > 0.0).then_some(here / usual)
     }
 
     #[must_use]
@@ -873,8 +873,8 @@ impl Prelude {
     fn of(provenance: &Provenance, app_id: u32, out_dir: &Path) -> Result<Self> {
         let snapshot = crate::embed::latest_snapshot(out_dir, app_id)?;
         let captured = finished_download(out_dir, app_id)?;
-        let headset_only = if provenance.headset_marker {
-            crate::facts::Facts::load(&out_dir.join(format!("appid={app_id}")))
+        let headset_only = provenance.headset_marker
+            && crate::facts::Facts::load(&out_dir.join(format!("appid={app_id}")))
                 .ok_or_else(|| {
                     Error::Refused(format!(
                         "app {app_id}: this reader is told whether a game is played only in a \
@@ -882,10 +882,7 @@ impl Prelude {
                          `steamgauge store-facts {app_id}` does"
                     ))
                 })?
-                .headset_only
-        } else {
-            false
-        };
+                .headset_only;
         Ok(Self {
             snapshot,
             captured_unix: captured.changed_unix(),

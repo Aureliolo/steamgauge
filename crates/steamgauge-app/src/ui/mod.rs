@@ -375,7 +375,7 @@ struct Language {
     reason = "review counts are far below 2^53"
 )]
 fn share_of(part: u64, whole: u64) -> Option<f64> {
-    (whole > 0).then(|| part as f64 / whole as f64)
+    (whole > 0).then_some(part as f64 / whole as f64)
 }
 
 fn subject_row(

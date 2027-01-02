@@ -19,13 +19,13 @@ impl SubjectAgreement {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn precision(&self) -> Option<f64> {
-        (self.read > 0).then(|| self.agreed as f64 / self.read as f64)
+        (self.read > 0).then_some(self.agreed as f64 / self.read as f64)
     }
 
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn recall(&self) -> Option<f64> {
-        (self.labelled > 0).then(|| self.agreed as f64 / self.labelled as f64)
+        (self.labelled > 0).then_some(self.agreed as f64 / self.labelled as f64)
     }
 
     #[must_use]
@@ -41,7 +41,7 @@ impl SubjectAgreement {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn sensitivity(&self) -> Option<f64> {
-        (self.labelled > 0).then(|| self.agreed as f64 / self.labelled as f64)
+        (self.labelled > 0).then_some(self.agreed as f64 / self.labelled as f64)
     }
 
     #[must_use]
@@ -97,13 +97,13 @@ impl Beyond {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn precision(&self) -> Option<f64> {
-        (self.read > 0).then(|| self.agreed as f64 / self.read as f64)
+        (self.read > 0).then_some(self.agreed as f64 / self.read as f64)
     }
 
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn recall(&self) -> Option<f64> {
-        (self.labelled > 0).then(|| self.agreed as f64 / self.labelled as f64)
+        (self.labelled > 0).then_some(self.agreed as f64 / self.labelled as f64)
     }
 }
 
@@ -111,13 +111,13 @@ impl ClaimAgreement {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn rate(&self) -> Option<f64> {
-        (self.answered > 0).then(|| self.agreed as f64 / self.answered as f64)
+        (self.answered > 0).then_some(self.agreed as f64 / self.answered as f64)
     }
 
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn declined_share(&self) -> Option<f64> {
-        (self.matched > 0).then(|| self.declined as f64 / self.matched as f64)
+        (self.matched > 0).then_some(self.declined as f64 / self.matched as f64)
     }
 
     #[must_use]
@@ -129,7 +129,7 @@ impl ClaimAgreement {
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn polarity_rate(&self) -> Option<f64> {
         (self.polarity_answered > 0)
-            .then(|| self.polarity_agreed as f64 / self.polarity_answered as f64)
+            .then_some(self.polarity_agreed as f64 / self.polarity_answered as f64)
     }
 
     #[must_use]
@@ -163,7 +163,7 @@ impl ClaimAgreement {
         let subject = self
             .subject(id)
             .filter(|subject| subject.labelled >= ENOUGH_TO_CORRECT_A_ROW)?;
-        let observed = (of_claims > 0).then(|| claims as f64 / of_claims as f64)?;
+        let observed = (of_claims > 0).then_some(claims as f64 / of_claims as f64)?;
         subject.corrected(observed)
     }
 }
@@ -188,7 +188,7 @@ pub fn wilson(part: u64, whole: u64) -> Option<(f64, f64)> {
 
 #[expect(clippy::cast_precision_loss, reason = "counts are far below 2^53")]
 fn rate(part: u64, whole: u64) -> Option<f64> {
-    (whole > 0).then(|| part as f64 / whole as f64)
+    (whole > 0).then_some(part as f64 / whole as f64)
 }
 
 #[must_use]
@@ -528,21 +528,21 @@ impl Ceiling {
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn between_labellers(&self) -> Option<f64> {
-        (self.compared > 0).then(|| self.labellers_agreed as f64 / self.compared as f64)
+        (self.compared > 0).then_some(self.labellers_agreed as f64 / self.compared as f64)
     }
 
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn against_the_settled(&self) -> Option<f64> {
         (self.labellers_agreed > 0)
-            .then(|| self.model_agreed_where_they_did as f64 / self.labellers_agreed as f64)
+            .then_some(self.model_agreed_where_they_did as f64 / self.labellers_agreed as f64)
     }
 
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn where_they_split(&self) -> Option<f64> {
         (self.labellers_split > 0)
-            .then(|| self.model_matched_either as f64 / self.labellers_split as f64)
+            .then_some(self.model_matched_either as f64 / self.labellers_split as f64)
     }
 
     #[must_use]
@@ -554,7 +554,7 @@ impl Ceiling {
     #[expect(clippy::cast_precision_loss, reason = "label counts are small")]
     pub fn on_the_clear(&self) -> Option<f64> {
         (self.settled_and_clear > 0)
-            .then(|| self.model_agreed_on_the_clear as f64 / self.settled_and_clear as f64)
+            .then_some(self.model_agreed_on_the_clear as f64 / self.settled_and_clear as f64)
     }
 
     pub const fn extend(&mut self, other: &Self) {
