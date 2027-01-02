@@ -59,7 +59,7 @@ def confusions(
     came_from = np.bincount(truth[(predicted == index) & (truth != index)], minlength=len(subjects))
 
     def top(counts: IntArray) -> Ranked:
-        order = np.argsort(-counts)[:most]
+        order: list[int] = np.argsort(-counts)[:most].tolist()
         return [(subjects[at], int(counts[at])) for at in order if counts[at]]
 
     return top(became), top(came_from)

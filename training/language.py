@@ -118,7 +118,8 @@ def main() -> None:
 
     whole = int((languages != "").sum())
     rows: list[Row] = []
-    for name in sorted(set(languages.tolist())):
+    names: list[str] = sorted(set(languages.tolist()))
+    for name in names:
         if not name:
             continue
         mine = languages == name

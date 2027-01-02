@@ -78,7 +78,8 @@ def per_game(
 ) -> Flags:
     score, correct, app_ids = evidence.score, evidence.correct, evidence.app_ids
     answered = np.zeros(len(correct), dtype=bool)
-    for game in sorted(set(app_ids.tolist())):
+    games: list[int] = sorted(set(app_ids.tolist()))
+    for game in games:
         held = app_ids == game
         fit = ~held
         if not fit.any():
@@ -94,7 +95,8 @@ def per_game(
 
 def one_line(score: Floats, correct: Floats, app_ids: Ints, floor: float) -> Flags:
     answered = np.zeros(len(correct), dtype=bool)
-    for game in sorted(set(app_ids.tolist())):
+    games: list[int] = sorted(set(app_ids.tolist()))
+    for game in games:
         held = app_ids == game
         line = most_coverage(score[~held], correct[~held], floor)
         if line is not None:

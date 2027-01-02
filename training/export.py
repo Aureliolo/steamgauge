@@ -784,7 +784,8 @@ def abstention_lines(
             )
             lines.append(None if line is None else round(float(line), 4))
         by_language: dict[str, float | None] = {}
-        for name in sorted(set(spoken[rows].tolist())):
+        heard: list[str] = sorted(set(spoken[rows].tolist()))
+        for name in heard:
             if not name:
                 continue
             mine = rows & (spoken == name)

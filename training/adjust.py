@@ -82,7 +82,7 @@ def main() -> None:
     args = parser.parse_args()
 
     logits, truth, app_ids, subjects = pooled_folds(Path(args.oof).glob("*.npz"))
-    games = sorted(set(app_ids.tolist()))
+    games: list[int] = sorted(set(app_ids.tolist()))
     print(f"{len(truth):,} out-of-fold claims over {len(games):,} games\n")
 
     found: dict[str, TauResult] = {}
