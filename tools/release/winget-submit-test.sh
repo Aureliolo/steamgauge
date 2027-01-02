@@ -16,23 +16,23 @@ chmod +x "${work}/bin/gh"
 export PATH="${work}/bin:${PATH}"
 
 version=1.2.3
-names=(Aureliolo.SteamGauge.yaml Aureliolo.SteamGauge.installer.yaml Aureliolo.SteamGauge.locale.en-GB.yaml)
+names=(Example.Widget.yaml Example.Widget.installer.yaml Example.Widget.locale.en-GB.yaml)
 
 # A manifest folder named ${1}, holding the three files for ${2} unless a case changes it.
 make_folder() {
   local folder="${work}/$1" name
   mkdir "${folder}"
   for name in "${names[@]}"; do
-    printf 'PackageIdentifier: Aureliolo.SteamGauge\nPackageVersion: %s\n' "$2" > "${folder}/${name}"
+    printf 'PackageIdentifier: Example.Widget\nPackageVersion: %s\n' "$2" > "${folder}/${name}"
   done
 }
 make_folder manifests "${version}"
 make_folder stale 9.9.9
 make_folder two "${version}"
-rm "${work}/two/Aureliolo.SteamGauge.locale.en-GB.yaml"
+rm "${work}/two/Example.Widget.locale.en-GB.yaml"
 make_folder foreign "${version}"
 printf 'PackageIdentifier: Other.Package\nPackageVersion: %s\n' "${version}" > "${work}/foreign/Other.Package.yaml"
-rm "${work}/foreign/Aureliolo.SteamGauge.locale.en-GB.yaml"
+rm "${work}/foreign/Example.Widget.locale.en-GB.yaml"
 
 cat > "${work}/template.md" << 'TEMPLATE'
 <!-- PR Title Format: "New package: Publisher.Name version X.Y.Z" or "Update: Publisher.Name to X.Y.Z" -->
@@ -60,6 +60,7 @@ fail() {
 # are ${folder} and ${submit}, which a case may change.
 folder=manifests
 submit="${version}"
+package=Example.Widget
 run_case() {
   local name="$1"
   export FAKE_LOG="${work}/${name}.log" FAKE_WRITES="${work}/${name}.writes"
@@ -67,7 +68,7 @@ run_case() {
   : > "${FAKE_LOG}"
   : > "${FAKE_WRITES}"
   status=0
-  GH_TOKEN=fake bash "${here}/winget-submit.sh" "${submit}" "${work}/${folder}" \
+  GH_TOKEN=fake bash "${here}/winget-submit.sh" "${package}" "${submit}" "${work}/${folder}" \
     > "${work}/${name}.out" 2> "${work}/${name}.err" || status=$?
   sed -i -E 's# --input .*# --input FILE#' "${FAKE_WRITES}"
 }
@@ -106,34 +107,37 @@ expect_calls() {
 }
 
 printf -v head_id '%040d' 1
-printf -v base_tree_id '%040d' 2
-printf -v tree_id '%040d' 3
-printf -v commit_id '%040d' 4
 printf -v upstream_head_id '%040d' 9
 
-new_package="New package: Aureliolo.SteamGauge version ${version}"
-new_version="New version: Aureliolo.SteamGauge version ${version}"
-branch="Aureliolo.SteamGauge-${version}"
-paths="manifests/a/Aureliolo/SteamGauge/${version}"
-tree_call="gh api repos/releaser/winget-pkgs/git/trees --input FILE"
-tree_body="{\"base_tree\":\"${base_tree_id}\",\"paths\":[\"${paths}/Aureliolo.SteamGauge.installer.yaml\",\"${paths}/Aureliolo.SteamGauge.locale.en-GB.yaml\",\"${paths}/Aureliolo.SteamGauge.yaml\"]}"
-commit_prefix="gh api repos/releaser/winget-pkgs/git/commits -f message="
-commit_suffix=" -f tree=${tree_id} -f parents[]=${head_id} --jq .sha"
+new_package="New package: Example.Widget version ${version}"
+new_version="New version: Example.Widget version ${version}"
+branch="Example.Widget-${version}"
+paths="manifests/e/Example/Widget/${version}"
+commit_call="gh api graphql --input FILE"
+additions=""
+for name in Example.Widget.installer.yaml Example.Widget.locale.en-GB.yaml Example.Widget.yaml; do
+  additions+="${additions:+,}{\"path\":\"${paths}/${name}\",\"contents\":\"PackageIdentifier: Example.Widget\\nPackageVersion: ${version}\\n\"}"
+done
+# The request the commit call sends, with the files' contents decoded, around its headline.
+request_start="{\"branch\":{\"repositoryNameWithOwner\":\"releaser/winget-pkgs\",\"branchName\":\"${branch}\"},\"expectedHeadOid\":\"${head_id}\",\"message\":{\"headline\":\""
+request_end="\"},\"fileChanges\":{\"additions\":[${additions}]}}"
+commit_package="${commit_call}
+${request_start}${new_package}${request_end}"
+commit_version="${commit_call}
+${request_start}${new_version}${request_end}"
 pull_prefix="gh api repos/microsoft/winget-pkgs/pulls -f title="
 pull_suffix=" -f head=releaser:${branch} -f base=master -f body="
-commit_package="${commit_prefix}${new_package}${commit_suffix}"
-commit_version="${commit_prefix}${new_version}${commit_suffix}"
 pull_package="${pull_prefix}${new_package}${pull_suffix}"
 pull_version="${pull_prefix}${new_version}${pull_suffix}"
-ref_call="gh api repos/releaser/winget-pkgs/git/refs -f ref=refs/heads/${branch} -f sha=${commit_id}"
-patch_call="gh api --method PATCH repos/releaser/winget-pkgs/git/refs/heads/${branch} -f sha=${commit_id} -F force=true"
-opened="Opened pull request #42 on microsoft/winget-pkgs for Aureliolo.SteamGauge ${version}."
-already_open="A pull request for Aureliolo.SteamGauge ${version} is already open on microsoft/winget-pkgs: nothing to submit."
+ref_call="gh api repos/releaser/winget-pkgs/git/refs -f ref=refs/heads/${branch} -f sha=${head_id}"
+patch_call="gh api --method PATCH repos/releaser/winget-pkgs/git/refs/heads/${branch} -f sha=${head_id} -F force=true"
+opened="Opened pull request #42 on microsoft/winget-pkgs for Example.Widget ${version}."
+already_open="A pull request for Example.Widget ${version} is already open on microsoft/winget-pkgs: nothing to submit."
 
 # The template with the two boxes the job proves ticked, as the pull request body carries it.
 ticked="$(sed -e 's/^- \[ \] \(This PR only\)/- [x] \1/' -e 's/^- \[ \] \(Validated\)/- [x] \1/' "${work}/template.md")"
 
-export FAKE_FORK=1 FAKE_UPSTREAM=0 FAKE_PACKAGE=0 FAKE_OPEN=none FAKE_DECOY=1 FAKE_BRANCH=0 FAKE_PROBE=ok
+export FAKE_FORK=1 FAKE_UPSTREAM=0 FAKE_PACKAGE=0 FAKE_OPEN=none FAKE_DECOY=1 FAKE_BRANCH=0 FAKE_PROBE=ok FAKE_VERIFIED=true
 
 # A package upstream does not hold yet gets the "New package" title. One branch, one commit of
 # exactly the three files and one pull request, with only the two boxes the job proves ticked.
@@ -142,10 +146,8 @@ run_case new-package
 expect_status new-package 0
 expect_file new-package out "${opened}"
 expect_file new-package err ""
-expect_file new-package writes "${tree_call}
-${tree_body}
+expect_file new-package writes "${ref_call}
 ${commit_package}
-${ref_call}
 ${pull_package}${ticked} --jq .number"
 
 # A package upstream already holds gets the "New version" title.
@@ -154,22 +156,20 @@ run_case new-version
 expect_status new-version 0
 expect_file new-version out "${opened}"
 expect_file new-version err ""
-expect_file new-version writes "${tree_call}
-${tree_body}
+expect_file new-version writes "${ref_call}
 ${commit_version}
-${ref_call}
 ${pull_version}${ticked} --jq .number"
 # The commit's parent is the fork's newest commit, never upstream's.
 expect_calls new-version "repos/releaser/winget-pkgs/commits/HEAD" 1 "one read of the fork's newest commit"
 expect_calls new-version "repos/microsoft/winget-pkgs/commits/HEAD" 0 "no read of upstream's newest commit"
-expect_writes new-version "parents[]=${upstream_head_id}" 0 "no commit on upstream's newest commit"
-expect_writes new-version "parents[]=${head_id}" 1 "one commit on the fork's newest commit"
+expect_writes new-version "${upstream_head_id}" 0 "no commit on upstream's newest commit"
+expect_writes new-version "\"expectedHeadOid\":\"${head_id}\"" 1 "one commit on the fork's newest commit"
 
 # The version is already in winget-pkgs.
 export FAKE_UPSTREAM=1
 run_case upstream
 expect_status upstream 0
-expect_file upstream out "microsoft/winget-pkgs already holds Aureliolo.SteamGauge ${version}: nothing to submit."
+expect_file upstream out "microsoft/winget-pkgs already holds Example.Widget ${version}: nothing to submit."
 expect_no_writes upstream
 export FAKE_UPSTREAM=0
 
@@ -183,25 +183,33 @@ for open in branch search search-version; do
 done
 export FAKE_OPEN=none
 
-# An earlier run failed after making the branch: it is moved to the new commit, not made again,
-# and one pull request is opened.
+# An earlier run failed after making the branch: it is moved back to the fork's newest commit,
+# not made again, then committed on, and one pull request is opened.
 export FAKE_BRANCH=1
 run_case branch
 expect_status branch 0
 expect_file branch out "${opened}"
 expect_file branch err ""
-expect_writes branch "${tree_call}" 1 "one tree"
-expect_writes branch "${commit_version}" 1 "one commit"
-expect_writes branch "${patch_call}" 1 "the existing branch moved to the new commit"
-expect_writes branch 'git/refs ' 0 "no second branch"
-expect_writes branch "${pull_version}" 1 "one pull request"
+expect_file branch writes "${patch_call}
+${commit_version}
+${pull_version}${ticked} --jq .number"
 export FAKE_BRANCH=0
+
+# GitHub does not report the commit as verified: no pull request is opened.
+export FAKE_VERIFIED=false
+run_case unverified
+expect_status unverified 1
+expect_file unverified err "::error::GitHub does not report the commit on releaser/winget-pkgs as verified."
+expect_file unverified out ""
+expect_writes unverified "${commit_call}" 1 "one commit"
+expect_writes unverified "repos/microsoft/winget-pkgs/pulls" 0 "no pull request"
+export FAKE_VERIFIED=true
 
 # GitHub answers the upstream probe with neither 200 nor 404.
 export FAKE_PROBE=error
 run_case probe
 expect_status probe 1
-expect_file probe err "::error::GitHub did not answer whether Aureliolo.SteamGauge ${version} upstream exists."
+expect_file probe err "::error::GitHub did not answer whether Example.Widget ${version} upstream exists."
 expect_file probe out ""
 expect_no_writes probe
 export FAKE_PROBE=ok
@@ -216,13 +224,13 @@ expect_no_writes two-files
 folder=foreign
 run_case foreign-file
 expect_status foreign-file 1
-expect_file foreign-file err "::error::${work}/foreign/Other.Package.yaml is not a manifest of Aureliolo.SteamGauge."
+expect_file foreign-file err "::error::${work}/foreign/Other.Package.yaml is not a manifest of Example.Widget."
 expect_no_writes foreign-file
 
 folder=stale
 run_case version-mismatch
 expect_status version-mismatch 1
-expect_file version-mismatch err "::error::${work}/stale/Aureliolo.SteamGauge.yaml is not for version ${version}."
+expect_file version-mismatch err "::error::${work}/stale/Example.Widget.yaml is not for version ${version}."
 expect_no_writes version-mismatch
 folder=manifests
 
@@ -234,12 +242,20 @@ expect_file malformed err "::error::1.2 is not a release version."
 expect_file malformed log ""
 submit="${version}"
 
+# Neither is an identifier that is not Publisher.Name.
+package=Example/Widget
+run_case identifier
+expect_status identifier 1
+expect_file identifier err "::error::Example/Widget is not a package identifier."
+expect_file identifier log ""
+package=Example.Widget
+
 # The token's account has no fork, or a fork of something else.
 for fork in 0 2; do
   export FAKE_FORK="${fork}"
   run_case "fork-${fork}"
   expect_status "fork-${fork}" 1
-  expect_file "fork-${fork}" err "::error::The token's account has no fork of microsoft/winget-pkgs. Fork it to that account, as .github/release-process.md says."
+  expect_file "fork-${fork}" err "::error::The token's account has no fork of microsoft/winget-pkgs. Fork it to that account."
   expect_file "fork-${fork}" out ""
   expect_no_writes "fork-${fork}"
 done

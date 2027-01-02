@@ -164,4 +164,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
           VERSION: ${{ needs.write.outputs.version }}
-        run: bash tools/release/winget-submit.sh "${VERSION}" package-managers/winget
+        run: bash tools/release/winget-submit.sh Aureliolo.SteamGauge "${VERSION}" package-managers/winget
